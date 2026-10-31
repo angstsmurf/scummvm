@@ -107,7 +107,8 @@ bool FilmLoopCastMember::isModified() {
 Common::Array<Channel> *FilmLoopCastMember::getSubChannels(Common::Rect &bbox, uint frame) {
 
 	_subchannels.clear();
-
+	// _scoreCache is 0-indexed
+	frame--;
 	if (!_score || frame >= _score->_scoreCache.size()) {
 		warning("FilmLoopCastMember::getSubChannels(): Film loop frame %d requested, only %d available", frame, _score ? _score->_scoreCache.size() : 0);
 		return &_subchannels;
@@ -189,6 +190,8 @@ Common::Array<Channel> *FilmLoopCastMember::getSubChannels(Common::Rect &bbox, u
 }
 
 CastMemberID FilmLoopCastMember::getSubChannelSound1(uint frame) {
+	// _scoreCache is 0-indexed
+	frame--;
 	if (!_score || frame >= _score->_scoreCache.size()) {
 		warning("FilmLoopCastMember::getSubChannelSound1(): Film loop frame %d requested, only %d available", frame, _score ? _score->_scoreCache.size() : 0);
 		return CastMemberID();
@@ -198,6 +201,8 @@ CastMemberID FilmLoopCastMember::getSubChannelSound1(uint frame) {
 }
 
 CastMemberID FilmLoopCastMember::getSubChannelSound2(uint frame) {
+	// _scoreCache is 0-indexed
+	frame--;
 	if (!_score || frame >= _score->_scoreCache.size()) {
 		warning("FilmLoopCastMember::getSubChannelSound2(): Film loop frame %d requested, only %d available", frame, _score ? _score->_scoreCache.size() : 0);
 		return CastMemberID();
