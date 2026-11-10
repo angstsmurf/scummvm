@@ -291,6 +291,8 @@ public:
 	AudioFileDecoder(Common::String &path);
 	~AudioFileDecoder();
 
+	bool isValidFile();
+
 	void setPath(Common::String &path);
 
 	Audio::AudioStream *getAudioStream(bool looping = false, bool forPuppet = false, DisposeAfterUse::Flag disposeAfterUse = DisposeAfterUse::YES) override;

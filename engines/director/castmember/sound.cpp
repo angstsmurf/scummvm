@@ -19,6 +19,8 @@
  *
  */
 
+#include "common/macresman.h"
+
 #include "director/director.h"
 #include "director/cast.h"
 #include "director/sound.h"
@@ -32,6 +34,7 @@ SoundCastMember::SoundCastMember(Cast *cast, uint16 castId)
 	_type = kCastSound;
 	_audio = nullptr;
 	_looping = 0;
+	_external = false;
 }
 
 SoundCastMember::SoundCastMember(Cast *cast, uint16 castId, Common::SeekableReadStreamEndian &stream, uint16 version)
@@ -39,6 +42,7 @@ SoundCastMember::SoundCastMember(Cast *cast, uint16 castId, Common::SeekableRead
 	_type = kCastSound;
 	_audio = nullptr;
 	_looping = 0;
+	_external = false;
 }
 
 SoundCastMember::SoundCastMember(Cast *cast, uint16 castId, SoundCastMember &source)
@@ -46,6 +50,7 @@ SoundCastMember::SoundCastMember(Cast *cast, uint16 castId, SoundCastMember &sou
 	_type = kCastSound;
 	_loaded = false;
 	_audio = nullptr;
+	_external = false;
 	_looping = source._looping;
 	if (cast == source._cast)
 		_children = source._children;
@@ -66,6 +71,14 @@ Common::String SoundCastMember::formatInfo() {
 void SoundCastMember::load() {
 	if (_loaded)
 		return;
+
+	if (_external) {
+		Common::String res = _cast->getLinkedPath(_castId);
+		debugC(2, kDebugLoading, "****** Loading file '%s', cast id: %d", res.c_str(), _castId);
+		_audio = new AudioFileDecoder(res);
+		_loaded = true;
+		return;
+	}
 
 	uint32 tag = 0;
 	uint16 sndId = 0;
@@ -224,6 +237,7 @@ bool SoundCastMember::hasField(int field) {
 	case kTheCuePointNames:		// D6
 	case kTheCuePointTimes:		// D6
 	case kTheCurrentTime:		// D6
+	case kTheFileName:
 	case kTheLoop:
 	case kTheSampleRate:
 	case kTheSampleSize:
@@ -266,6 +280,9 @@ Datum SoundCastMember::getField(int field) {
 			d.u.farr = arr;
 		}
 		break;
+	case kTheFileName:
+		d = _cast->getLinkedPath(_castId);
+		break;
 	case kTheLoop:
 		d = _looping ? 1 : 0;
 		break;
@@ -284,6 +301,23 @@ Datum SoundCastMember::getField(int field) {
 
 void SoundCastMember::setField(int field, const Datum &d) {
 	switch (field) {
+	case kTheFileName:
+		{
+			Common::String filename = d.asString();
+			AudioFileDecoder afd(filename);
+			if (!afd.isValidFile()) {
+				warning("SoundCastMember::setField: invalid sound file %s", filename.c_str());
+				break;
+			}
+			CastMemberInfo *info = _cast->getCastMemberInfo(_castId);
+			info->fileName = filename;
+			if (_audio)
+				delete _audio;
+			_loaded = false;
+			_external = true;
+			load();
+		}
+		break;
 	case kTheChannelCount:
 	case kTheSampleRate:
 	case kTheSampleSize:

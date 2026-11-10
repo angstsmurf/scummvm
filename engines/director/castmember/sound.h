@@ -49,6 +49,8 @@ public:
 	void writeCastData(Common::SeekableWriteStream *writeStream) override;
 	bool canWriteCastData() override;
 
+	bool _external;
+	Common::String _filename;
 	bool _looping;
 	AudioDecoder *_audio;
 

@@ -1087,6 +1087,31 @@ AudioFileDecoder::AudioFileDecoder(Common::String &path)
 AudioFileDecoder::~AudioFileDecoder() {
 }
 
+bool AudioFileDecoder::isValidFile() {
+	if (_path.empty())
+		return false;
+
+	Common::Path newPath = findAudioPath(_path);
+	Common::SeekableReadStream *stream = Common::MacResManager::openFileOrDataFork(newPath);
+	if (!stream) {
+		return false;
+	}
+
+	uint32 magic1 = stream->readUint32BE();
+	stream->readUint32BE();
+	uint32 magic2 = stream->readUint32BE();
+	stream->seek(0);
+	delete stream;
+
+	if (magic1 == MKTAG('R', 'I', 'F', 'F') &&
+		magic2 == MKTAG('W', 'A', 'V', 'E'))
+		return true;
+	if (magic1 == MKTAG('F', 'O', 'R', 'M') &&
+		(magic2 == MKTAG('A', 'I', 'F', 'F') || magic2 == MKTAG('A', 'I', 'F', 'C')))
+		return true;
+	return false;
+}
+
 Audio::AudioStream *AudioFileDecoder::getAudioStream(bool looping, bool forPuppet, DisposeAfterUse::Flag disposeAfterUse) {
 	if (_path.empty())
 		return nullptr;

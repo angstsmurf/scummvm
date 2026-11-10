@@ -2393,11 +2393,13 @@ bool Cast::importFileInto(int castId, const Common::Path &path) {
 		magic3 == MKTAG('W', 'A', 'V', 'E')) {
 		// WAV file
 		member = new SoundCastMember(this, castId);
+		((SoundCastMember *)member)->_external = true;
 	} else if (magic1 == MKTAG('F', 'O', 'R', 'M') &&
 		(magic3 == MKTAG('A', 'I', 'F', 'F') ||
 		 magic3 == MKTAG('A', 'I', 'F', 'C'))) {
 		// AIFF file
 		member = new SoundCastMember(this, castId);
+		((SoundCastMember *)member)->_external = true;
 	} else if (magic2 == MKTAG('m', 'o', 'o', 'v') ||
 		magic2 == MKTAG('m', 'd', 'a', 't')) {
 		// QuickTime file
