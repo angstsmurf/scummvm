@@ -1530,7 +1530,7 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 
 		if (debugChannelSet(5, kDebugLoading)) {
 			debugC(5, kDebugLoading, "Function %d code:", i);
-			Common::hexdump(codeStore, length, 16, startOffset);
+			Common::hexdump(codeStore + startOffset - codeStoreOffset, length, 16);
 		}
 
 		uint32 pointer = startOffset - codeStoreOffset;
