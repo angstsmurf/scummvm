@@ -387,6 +387,12 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 	if (!_sprite->isQDShape() && _sprite->_ink == kInkTypeCopy && _sprite->_thickness & kTHasBlend)
 		needsMatte = true;
 
+	// A Director 7 movie blends the white of a Copy ink sprite too. One
+	// updated from an older version has this byte set and still drops it.
+	if (_sprite->_ink == kInkTypeCopy && g_director->getVersion() >= 700 &&
+			g_director->getCurrentMovie()->getCast()->_readRate != 1)
+		needsMatte = false;
+
 	// A blended Mask ink sprite keeps its mask (seen in D7)
 	if (_sprite->_ink == kInkTypeMask && g_director->getVersion() >= 700)
 		needsMatte = false;
