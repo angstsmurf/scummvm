@@ -189,6 +189,7 @@ private:
 
 	bool isWaitingForNextFrame();
 	void updateCurrentFrame();
+	bool perFrameHookDue() const;
 	void updateNextFrameTime();
 	void update();
 	void playQueuedSound();
@@ -290,6 +291,7 @@ public:
 
 	// D6: the current frame has been loaded, but not drawn yet
 	bool _frameLoadedNotDrawn;
+	bool _perFrameHookSent;
 
 	bool _haveInteractivity;
 

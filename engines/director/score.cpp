@@ -110,6 +110,7 @@ Score::Score(Movie *movie, bool haveInteractivity) {
 	_sendingBeginOrPrepare = false;
 	_mouseWithinSent = false;
 	_frameLoadedNotDrawn = false;
+	_perFrameHookSent = false;
 }
 
 Score::~Score() {
@@ -700,6 +701,11 @@ void Score::updateCurrentFrame() {
 	return;
 }
 
+bool Score::perFrameHookDue() const {
+	return _haveInteractivity && !_window->_newMovieStarted && !_window->_playbackPaused &&
+		_currentFrame->_mainChannels.transType == 0 && _currentFrame->_mainChannels.trans.isNull();
+}
+
 void Score::updateNextFrameTime() {
 	byte tempo = _currentFrame->_mainChannels.tempo ? _currentFrame->_mainChannels.tempo : _currentFrame->_mainChannels.scoreCachedTempo;
 	// puppetTempo is overridden by changes in score tempo
@@ -962,16 +968,14 @@ void Score::update() {
 		// Director 5 and above actually check for recursion for the perFrameHook.
 		if (_version >= kFileVer500) {
 			// new frame, first call the perFrameHook (if one exists)
-			if (!_window->_newMovieStarted && !_window->_playbackPaused) {
-				// Call the perFrameHook as soon as a frame switch is done.
-				// If there is a transition, the perFrameHook is called
-				// after each transition subframe instead of here.
-				//
-				// This also sends stepFrame message to actorList
-				if (_currentFrame->_mainChannels.transType == 0 && _currentFrame->_mainChannels.trans.isNull()) {
-					_lingo->executePerFrameHook(_curFrameNumber, 0);
-				}
-			}
+			// Call the perFrameHook as soon as a frame switch is done.
+			// If there is a transition, the perFrameHook is called
+			// after each transition subframe instead of here.
+			//
+			// This also sends stepFrame message to actorList
+			if (perFrameHookDue() && !_perFrameHookSent)
+				_lingo->executePerFrameHook(_curFrameNumber, 0);
+			_perFrameHookSent = false;
 			if (_window->frozenLingoStateCount() > count)
 				return;
 		}
@@ -1128,6 +1132,7 @@ void Score::renderFrame(uint16 frameId, RenderMode mode, bool sound1Changed, boo
 		_cursorDirty = false;
 	}
 	_frameLoadedNotDrawn = false;
+	_perFrameHookSent = false;
 
 	uint32 end = g_system->getMillis(false);
 	debugC(5, kDebugEvents, "Score::renderFrame() finished in %d millis", end - start);
@@ -1287,6 +1292,12 @@ void Score::updateSprites(RenderMode mode, bool withClean) {
 		// (because we are creating widgets and setting active state when we rendering sprites)
 		if (channel->isActiveText())
 			_movie->_currentEditableTextChannel = i;
+	}
+
+	// D6 sends stepFrame to the actorList before beginSprite; D7 after it.
+	if (_version >= kFileVer600 && _version < kFileVer700 && withClean && _frameLoadedNotDrawn && perFrameHookDue()) {
+		_perFrameHookSent = true;
+		_lingo->executePerFrameHook(_curFrameNumber, 0);
 	}
 
 	createScriptInstances(_curFrameNumber);
