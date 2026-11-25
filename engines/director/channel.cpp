@@ -145,6 +145,7 @@ Channel::~Channel() {
 	delete _maskColor;
 	delete _quadSurface;
 	delete _quadMask;
+	delete _quadMaskColor;
 	if (_sprite)
 		delete _sprite;
 }
@@ -245,11 +246,13 @@ const Graphics::Surface *Channel::getMask(bool forceMatte) {
 	return getSourceMask(forceMatte);
 }
 
-// Valid after getMask(). A warped sprite keeps the plain mask.
+// Valid after getMask()
 const Graphics::Surface *Channel::getMaskColor() {
-	if (_sprite->_ink != kInkTypeMask || _sprite->_hasQuad || !_maskColor)
+	if (_sprite->_ink != kInkTypeMask)
 		return nullptr;
-	return &_maskColor->rawSurface();
+	if (_sprite->_hasQuad)
+		return _quadMaskColor ? &_quadMaskColor->rawSurface() : nullptr;
+	return _maskColor ? &_maskColor->rawSurface() : nullptr;
 }
 
 // Warps the sprite's surface, drawn at the bbox, to its quad: each pixel of
@@ -285,6 +288,15 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	// The widget keeps its size while the quad changes, so take the mask at
 	// the source's size: it then stays cached and lines up with the pixels.
 	const Graphics::Surface *srcMask = getSourceMask(forceMatte, srf->w, srf->h);
+
+	// The shares of a 32-bit mask are warped along with the pixels
+	const Graphics::ManagedSurface *srcColor = _sprite->_ink == kInkTypeMask && srcMask ? _maskColor : nullptr;
+	delete _quadMaskColor;
+	_quadMaskColor = nullptr;
+	if (srcColor) {
+		_quadMaskColor = new Graphics::ManagedSurface(_quadSurface->w, _quadSurface->h, srcColor->format);
+		_quadMaskColor->clear(srcColor->format.RGBToColor(0xff, 0xff, 0xff));
+	}
 
 	// Director spreads the picture evenly along the edges, with no
 	// perspective: p = p0 + u e + v f + u v g (seen in D7)
@@ -332,6 +344,8 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 				continue;
 			memcpy(_quadSurface->getBasePtr(x, y), srf->getBasePtr(su, sv), bpp);
 			*(byte *)_quadMask->getBasePtr(x, y) = 0xff;
+			if (srcColor && su < srcColor->w && sv < srcColor->h)
+				_quadMaskColor->setPixel(x, y, srcColor->getPixel(su, sv));
 		}
 	}
 }
@@ -357,10 +371,16 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 	if (!_sprite->isQDShape() && _sprite->_ink == kInkTypeCopy && _sprite->_thickness & kTHasBlend)
 		needsMatte = true;
 
+	// A blended Mask ink sprite keeps its mask (seen in D7)
+	if (_sprite->_ink == kInkTypeMask && g_director->getVersion() >= 700)
+		needsMatte = false;
+
 	Common::Rect bbox(getBbox());
 	if (w > 0 && h > 0) {
-		bbox.setWidth(w);
-		bbox.setHeight(h);
+		// The member's own box, for a mask placed by its registration point
+		bbox = _sprite->_cast->getBbox(w, h);
+		Common::Point pos = getPosition();
+		bbox.translate(pos.x, pos.y);
 	}
 
 	if (needsMatte || forceMatte) {

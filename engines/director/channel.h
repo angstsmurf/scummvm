@@ -175,6 +175,7 @@ private:
 	// a mask of the pixels inside the quad
 	Graphics::ManagedSurface *_quadSurface = nullptr;
 	Graphics::ManagedSurface *_quadMask = nullptr;
+	Graphics::ManagedSurface *_quadMaskColor = nullptr;
 	// What _quadSurface/_quadMask were last built from
 	bool _quadValid = false;
 	CastMemberID _widgetCastId;	// member the widget was built from

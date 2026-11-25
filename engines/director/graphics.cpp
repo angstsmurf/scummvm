@@ -1178,9 +1178,15 @@ void DirectorPlotData::inkBlitSurface(Common::Rect &srcRect, const Graphics::Sur
 				continue;
 
 			if (!(mask || srfMask) || (msk && (*msk++))) {
-				if (mask && maskColor && !alpha) {
+				if (mask && maskColor) {
 					byte rM, gM, bM, rS, gS, bS, rD, gD, bD;
 					maskColor->format.colorToRGB(maskColor->getPixel(srcPoint.x, srcPoint.y), rM, gM, bM);
+					if (alpha) {
+						// A blend adds its share of the background to the mask's
+						rM += (255 - rM) * alpha / 255;
+						gM += (255 - gM) * alpha / 255;
+						bM += (255 - bM) * alpha / 255;
+					}
 					uint32 srcColor = srf->getPixel(srcPoint.x, srcPoint.y);
 					uint32 dstColor = dst->getPixel(destRect.left + j, destRect.top + i);
 					if (d->_wm->_pixelformat.bytesPerPixel == 1) {
