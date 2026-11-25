@@ -253,9 +253,9 @@ const Graphics::Surface *Channel::getMaskColor() {
 }
 
 // Warps the sprite's surface, drawn at the bbox, to its quad: each pixel of
-// the bbox is mapped back through the projective transform of the unit
-// square onto the quad. Pixels outside the quad, or outside the ink's own
-// matte, are left out of the mask.
+// the bbox is mapped back through the bilinear map of the unit square onto
+// the quad. Pixels outside the quad, or outside the ink's own matte, are
+// left out of the mask.
 void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	Common::Rect bbox = getBbox();
 	int w = bbox.width(), h = bbox.height();
@@ -286,44 +286,44 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	// the source's size: it then stays cached and lines up with the pixels.
 	const Graphics::Surface *srcMask = getSourceMask(forceMatte, srf->w, srf->h);
 
-	// Square to quad (Heckbert): x = (a u + b v + c) / (g u + h v + 1)
+	// Director spreads the picture evenly along the edges, with no
+	// perspective: p = p0 + u e + v f + u v g (seen in D7)
 	const float (*q)[2] = _sprite->_quad;
-	double x0 = q[0][0], y0 = q[0][1], x1 = q[1][0], y1 = q[1][1];
-	double x2 = q[2][0], y2 = q[2][1], x3 = q[3][0], y3 = q[3][1];
-	double sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
-	double a, b, c, d, e, f, g = 0.0, hh = 0.0;
-	if (fabs(sx) < 1e-9 && fabs(sy) < 1e-9) {
-		a = x1 - x0; b = x3 - x0; d = y1 - y0; e = y3 - y0;
-	} else {
-		double dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;
-		double den = dx1 * dy2 - dx2 * dy1;
-		if (fabs(den) < 1e-9)
-			return;
-		g = (sx * dy2 - dx2 * sy) / den;
-		hh = (dx1 * sy - sx * dy1) / den;
-		a = x1 - x0 + g * x1; b = x3 - x0 + hh * x3;
-		d = y1 - y0 + g * y1; e = y3 - y0 + hh * y3;
-	}
-	c = x0;
-	f = y0;
-
-	// Inverse through the adjugate; the scale cancels out
-	double A = e - f * hh, B = c * hh - b, C = b * f - c * e;
-	double D = f * g - d, E = a - c * g, F = c * d - a * f;
-	double G = d * hh - e * g, H = b * g - a * hh, I = a * e - b * d;
-	if (fabs(I) < 1e-9 && fabs(G) < 1e-9 && fabs(H) < 1e-9)
-		return;
+	double ex = q[1][0] - q[0][0], ey = q[1][1] - q[0][1];
+	double fx = q[3][0] - q[0][0], fy = q[3][1] - q[0][1];
+	double gx = q[0][0] - q[1][0] + q[2][0] - q[3][0], gy = q[0][1] - q[1][1] + q[2][1] - q[3][1];
+	double k2 = gx * fy - gy * fx;
 
 	int bpp = srf->format.bytesPerPixel;
 	for (int y = 0; y < h; y++) {
-		double py = bbox.top + y + 0.5;
+		double py = bbox.top + y;
 		for (int x = 0; x < w; x++) {
-			double px = bbox.left + x + 0.5;
-			double ww = G * px + H * py + I;
-			if (fabs(ww) < 1e-12)
-				continue;
-			double u = (A * px + B * py + C) / ww;
-			double v = (D * px + E * py + F) / ww;
+			double px = bbox.left + x;
+			double hx = px - q[0][0], hy = py - q[0][1];
+			double k1 = ex * fy - ey * fx + hx * gy - hy * gx;
+			double k0 = hx * ey - hy * ex;
+			double u = -1.0, v = -1.0;
+			for (int root = 0; root < 2; root++) {
+				if (fabs(k2) < 1e-9) {
+					if (root || fabs(k1) < 1e-12)
+						break;
+					v = -k0 / k1;
+				} else {
+					double disc = k1 * k1 - 4.0 * k0 * k2;
+					if (disc < 0.0)
+						break;
+					v = (-k1 + (root ? sqrt(disc) : -sqrt(disc))) / (2.0 * k2);
+				}
+				double dx = ex + gx * v, dy = ey + gy * v;
+				if (fabs(dx) >= fabs(dy) && fabs(dx) > 1e-12)
+					u = (hx - fx * v) / dx;
+				else if (fabs(dy) > 1e-12)
+					u = (hy - fy * v) / dy;
+				else
+					u = -1.0;
+				if (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0)
+					break;
+			}
 			if (u < 0.0 || u >= 1.0 || v < 0.0 || v >= 1.0)
 				continue;
 			int su = CLIP<int>((int)(u * srf->w), 0, srf->w - 1);
