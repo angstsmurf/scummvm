@@ -298,6 +298,22 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 		_quadMaskColor->clear(srcColor->format.RGBToColor(0xff, 0xff, 0xff));
 	}
 
+	// A Mask ink sprite warps the part of its picture that the mask member
+	// covers (seen in D7)
+	Common::Rect crop(srf->w, srf->h);
+	if (_sprite->_ink == kInkTypeMask && srcMask && _sprite->_cast) {
+		CastMemberID maskID(_sprite->_castId.member + 1, _sprite->_castId.castLib);
+		CastMember *member = g_director->getCurrentMovie()->getCastMember(maskID);
+		if (member && member->_type == kCastBitmap) {
+			Common::Rect own = _sprite->_cast->getBbox(srf->w, srf->h);
+			Common::Rect maskBox = ((BitmapCastMember *)member)->getBbox();
+			maskBox.translate(-own.left, -own.top);
+			maskBox.clip(crop);
+			if (!maskBox.isEmpty())
+				crop = maskBox;
+		}
+	}
+
 	// Director spreads the picture evenly along the edges, with no
 	// perspective: p = p0 + u e + v f + u v g (seen in D7)
 	const float (*q)[2] = _sprite->_quad;
@@ -338,8 +354,8 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 			}
 			if (u < 0.0 || u >= 1.0 || v < 0.0 || v >= 1.0)
 				continue;
-			int su = CLIP<int>((int)(u * srf->w), 0, srf->w - 1);
-			int sv = CLIP<int>((int)(v * srf->h), 0, srf->h - 1);
+			int su = crop.left + CLIP<int>((int)(u * crop.width()), 0, crop.width() - 1);
+			int sv = crop.top + CLIP<int>((int)(v * crop.height()), 0, crop.height() - 1);
 			if (srcMask && (su >= srcMask->w || sv >= srcMask->h || !*(const byte *)srcMask->getBasePtr(su, sv)))
 				continue;
 			memcpy(_quadSurface->getBasePtr(x, y), srf->getBasePtr(su, sv), bpp);
