@@ -2074,16 +2074,33 @@ void LB::b_call(int nargs) {
 		g_lingo->push(result);
 }
 
+static Symbol getMovieScriptHandler(const Common::String &name) {
+	Movie *movie = g_director->getCurrentMovie();
+	Common::Array<LingoArchive *> archives;
+	for (auto &cast : *movie->getCasts())
+		archives.push_back(cast._value->_lingoArchive);
+	if (movie->getSharedLingoArch())
+		archives.push_back(movie->getSharedLingoArch());
+
+	for (auto &archive : archives) {
+		for (auto &it : archive->scriptContexts[kMovieScript]) {
+			if (it._value->_functionHandlers.contains(name))
+				return it._value->_functionHandlers[name];
+		}
+	}
+	return Symbol();
+}
+
 // A message no behavior took goes on to the movie's handlers. From D6 on,
 // a handler in a behavior (score) script is not among them: it only runs
 // for an instance, and calling it without one leaves 'me' void (Bad Milk
 // nav.dxr: sendSprite(n, #rotateAndFlyIn) to Dan's panel, which has no
-// fly-in behavior).
+// fly-in behavior). A movie script handler of the same name still runs.
 static Datum callUnhandledMessage(const Common::String &msgName, Common::Array<Datum> &extraArgs) {
 	Symbol h = g_lingo->getHandler(msgName);
+	if (g_director->getVersion() >= 600 && h.type != VOIDSYM && h.ctx && h.ctx->_scriptType == kScoreScript)
+		h = getMovieScriptHandler(msgName);
 	if (h.type == VOIDSYM)
-		return Datum();
-	if (g_director->getVersion() >= 600 && h.ctx && h.ctx->_scriptType == kScoreScript)
 		return Datum();
 
 	uint stackSize = g_lingo->_state->stack.size();
