@@ -615,7 +615,7 @@ bool Channel::isDirty(Sprite *nextSprite) {
 		if (nextSprite->_copyBackMask & kSCBSpriteType)
 			isDirtyFlag |= _sprite->_spriteType != nextSprite->_spriteType ||
 				_sprite->_enabled != nextSprite->_enabled;
-		if (g_director->getVersion() < 600) {
+		if (g_director->getVersion() < 700) {
 			// A moveable sprite with a drag position stays there, see
 			// updateDragPosition(); otherwise it follows the score.
 			Common::Point pos = (nextSprite->_moveable && _hasDragPosition) ? _dragPosition : nextSprite->getPosition();
@@ -1107,12 +1107,12 @@ void Channel::replaceSprite(Sprite *nextSprite) {
 	if (!_sprite->_autoPuppet)
 		_hasLingoBbox = false;
 
-	// Before D6 there is no auto-puppeting of the location, see
-	// updateDragPosition().
-	if (g_director->getVersion() < 600) {
+	// See updateDragPosition(). A location set from Lingo in D6 is kept
+	// by its auto-puppet instead.
+	if (g_director->getVersion() < 700) {
 		if (!_sprite->_moveable)
 			_hasDragPosition = false;
-		else if (_hasDragPosition)
+		else if (_hasDragPosition && !_sprite->getAutoPuppet(kAPLoc))
 			_sprite->_startPoint = _dragPosition;
 	}
 
@@ -1132,15 +1132,16 @@ void Channel::replaceSprite(Sprite *nextSprite) {
 	}
 }
 
-// Before D6 the projector keeps a drag position for every channel that was
+// Before D7 the projector keeps a drag position for every channel that was
 // moveable in the previous frame, and puts it over the score location
 // (Mac D4: Score_applyDragPositions @ 0x41df8). It is taken from the score
 // one frame after the sprite becomes moveable, unless Lingo or a drag set
 // it first, and dropped once the sprite stops being moveable. Real D4:
-// T_SPRT14. Without it a dragged sprite jumps back whenever the score
-// rewrites its location, e.g. on every go("LOOP") in Alice's STONE.DIR.
+// T_SPRT14, real D6: T_SPRT51. Without it a dragged sprite jumps back
+// whenever the score rewrites its location, e.g. on every go("LOOP") in
+// Alice's STONE.DIR.
 void Channel::updateDragPosition(Sprite *nextSprite) {
-	if (g_director->getVersion() >= 600 || !nextSprite || _sprite->_puppet)
+	if (g_director->getVersion() >= 700 || !nextSprite || _sprite->_puppet)
 		return;
 
 	// _sprite still holds the previous frame here
@@ -1164,7 +1165,7 @@ void Channel::setPosition(int x, int y, bool force) {
 		newPos.y = MIN(constraintBbox.bottom, MAX(constraintBbox.top, newPos.y));
 	}
 	_sprite->setPosition(newPos.x, newPos.y);
-	if (g_director->getVersion() < 600) {
+	if (g_director->getVersion() < 700) {
 		// Remember where a moveable sprite was dragged or moved by Lingo,
 		// see replaceSprite().
 		_hasDragPosition = _sprite->_moveable;
