@@ -80,11 +80,11 @@ struct Timer {
 };
 
 struct Position {
-	int16 levelId;
-	int16 roomIndex;
-	int16 cameraIndex;
-	int16 viewIndex;
-	int16 subViewIndex;
+	int16 levelId = 0;
+	int16 roomIndex = -1;
+	int16 cameraIndex = -1;
+	int16 viewIndex = -1;
+	int16 subViewIndex = -1;
 	Common::String roomName;
 	Common::String cameraName;
 	Common::String viewName;
@@ -310,8 +310,10 @@ struct StateTable {
 	uint32 gameStateSize = 0;
 	// GlobalActions globalActions;
 	uint32 globalActionsSize;
-	Common::SharedPtr<Position> curPosition;
-	Common::SharedPtr<Position> prevPosition;
+	// Nowhere until the game files are read; a game whose files
+	// cannot be read still asks for state variables
+	Common::SharedPtr<Position> curPosition = Common::SharedPtr<Position>(new Position());
+	Common::SharedPtr<Position> prevPosition = Common::SharedPtr<Position>(new Position());
 	short mouseOverActionIndex = -1;
 	Common::String itemNameInHand;
 	Common::Array<Common::SharedPtr<Item>> items;
