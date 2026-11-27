@@ -25,6 +25,7 @@
 #include "director/director.h"
 #include "director/cast.h"
 #include "director/movie.h"
+#include "director/score.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/script.h"
 #include "director/lingo/lingo-the.h"
@@ -168,6 +169,7 @@ bool CastMember::hasField(int field) {
 	case kTheRect:
 	case kThePreLoad:
 	case kThePurgePriority:
+	case kTheRegPoint:
 	case kTheScriptText:
 	case kTheSize:
 	case kTheType:
@@ -252,6 +254,10 @@ Datum CastMember::getField(int field) {
 		// not sure get the initial rect would be fine to castmember
 		d = Datum(_cast->getCastMember(_castId)->_initialRect);
 		break;
+	case kTheRegPoint:
+		// Every member has a regPoint; most just read point(0, 0)
+		d = Datum(getRegPoint());
+		break;
 	/*
 	ScummVM does not do preloading so we will always return false here.
 
@@ -314,6 +320,17 @@ void CastMember::setField(int field, const Datum &d) {
 		return;
 	case kTheHeight:
 		warning("BUILDBOT: CastMember::setField(): Attempt to set read-only field \"%s\" of cast %d", g_lingo->field2str(field), _castId);
+		return;
+	case kTheRegPoint:
+		if (d.type == POINT || (d.type == ARRAY && d.u.farr->arr.size() >= 2)) {
+			Movie *movie = g_director->getCurrentMovie();
+			if (movie && movie->getScore())
+				movie->getScore()->invalidateRectsForMember(this);
+			setRegPoint(Common::Point(d.u.farr->arr[0].asInt(), d.u.farr->arr[1].asInt()));
+			setModified(true);
+		} else {
+			warning("CastMember::setField(): Wrong Datum type %d for kTheRegPoint", d.type);
+		}
 		return;
 	case kTheHilite:
 		_hilite = (bool)d.asInt();

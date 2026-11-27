@@ -67,6 +67,8 @@ public:
 
 	Common::Point getRegistrationOffset() override;
 	Common::Point getRegistrationOffset(int16 width, int16 height) override;
+	Common::Point getRegPoint() override;
+	void setRegPoint(const Common::Point &point) override;
 
 	CollisionTest isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) override;
 

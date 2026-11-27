@@ -114,6 +114,10 @@ public:
 	// Offset is relative to the top-left corner of the widget.
 	virtual Common::Point getRegistrationOffset(int16 currentWidth, int16 currentHeight) { return Common::Point(0, 0); }
 
+	// The regPoint as Lingo reads and sets it
+	virtual Common::Point getRegPoint() { return Common::Point(0, 0); }
+	virtual void setRegPoint(const Common::Point &point) {}
+
 	virtual CollisionTest isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) { return bbox.contains(pos) ? kCollisionYes : kCollisionNo; }
 
 	// When writing the 'CASt' resource, the general structure is the same for all the CastMembers

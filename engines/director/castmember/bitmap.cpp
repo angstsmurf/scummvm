@@ -920,6 +920,26 @@ Common::Point BitmapCastMember::getRegistrationOffset(int16 width, int16 height)
 	return Common::Point(offset.x * width / MAX((int16)1, _initialRect.width()), offset.y * height / MAX((int16)1, _initialRect.height()));
 }
 
+// D4 reads and sets the regPoint in the stored canvas coordinates of the
+// rect. D5 makes both relative to the image's top left (T_SPRT04 cast 5,
+// rect 55,111,103,157 reg 79,134: point(79, 134) in Win D4, point(24, 23)
+// in Win D5, with the same stored values).
+Common::Point BitmapCastMember::getRegPoint() {
+	if (g_director->getVersion() < 500)
+		return Common::Point(_regX, _regY);
+	return Common::Point(_regX - _initialRect.left, _regY - _initialRect.top);
+}
+
+void BitmapCastMember::setRegPoint(const Common::Point &point) {
+	if (g_director->getVersion() < 500) {
+		_regX = point.x;
+		_regY = point.y;
+	} else {
+		_regX = point.x + _initialRect.left;
+		_regY = point.y + _initialRect.top;
+	}
+}
+
 
 CollisionTest BitmapCastMember::isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) {
 	if (!bbox.contains(pos))
@@ -935,7 +955,6 @@ CollisionTest BitmapCastMember::isWithin(const Common::Rect &bbox, const Common:
 bool BitmapCastMember::hasField(int field) {
 	switch (field) {
 	case kTheDepth:
-	case kTheRegPoint:
 	case kThePalette:
 	case kThePaletteRef:
 	case kThePicture:
@@ -953,12 +972,13 @@ Datum BitmapCastMember::getField(int field) {
 	case kTheDepth:
 		d = _bitsPerPixel;
 		break;
-	case kTheRegPoint:
-		d.type = POINT;
-		d.u.farr = new FArray;
-		d.u.farr->arr.push_back(_regX);
-		d.u.farr->arr.push_back(_regY);
-		break;
+	case kTheRect:
+		// D5 reports the rect at 0,0 like the regPoint, see getRegPoint()
+		if (g_director->getVersion() >= 500) {
+			d = Datum(Common::Rect(_initialRect.width(), _initialRect.height()));
+			break;
+		}
+		return CastMember::getField(field);
 	case kThePalette:
 		// D5 and below return an integer for this field
 		if (_clut.castLib > 0) {
@@ -1028,17 +1048,6 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 	switch (field) {
 	case kTheDepth:
 		warning("BitmapCastMember::setField(): Attempt to set read-only field %s of cast %d", g_lingo->field2str(field), _castId);
-		return;
-	case kTheRegPoint:
-		if (d.type == POINT || (d.type == ARRAY && d.u.farr->arr.size() >= 2)) {
-			Score *score = g_director->getCurrentMovie()->getScore();
-			score->invalidateRectsForMember(this);
-			_regX = d.u.farr->arr[0].asInt();
-			_regY = d.u.farr->arr[1].asInt();
-			setModified(true);
-		} else {
-			warning("BitmapCastMember::setField(): Wrong Datum type %d for kTheRegPoint", d.type);
-		}
 		return;
 	case kThePalette:
 		{
