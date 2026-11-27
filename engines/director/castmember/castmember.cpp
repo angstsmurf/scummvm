@@ -211,7 +211,10 @@ Datum CastMember::getField(int field) {
 		d.type = SYMBOL;
 		break;
 	case kTheFileName:
-		if (castInfo)
+		// A member stored in the movie has no file: "" (T_FILE01)
+		if (castInfo && castInfo->fileName.empty() && castInfo->directory.empty())
+			d = Datum("");
+		else if (castInfo)
 			d = Datum(castInfo->directory + g_director->_dirSeparator + castInfo->fileName);
 		break;
 	case kTheForeColor:

@@ -258,6 +258,8 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId, Image::ImageDecode
 	_external = false;
 	_editVersion = 0;
 	_updateFlags = 0;
+	// The picture is already decoded (importFileInto)
+	_loaded = (_picture != nullptr);
 
 	_version = g_director->getVersion();
 }
@@ -912,6 +914,18 @@ void BitmapCastMember::setPicture(Image::ImageDecoder &image, bool adjustSize) {
 	setModified(true);
 }
 
+bool BitmapCastMember::hasEmbeddedImage() {
+	for (auto &it : _children) {
+		if (it.tag == MKTAG('B', 'I', 'T', 'D')) {
+			Common::SeekableReadStream *pic = _cast->getResource(it.tag, it.index);
+			bool embedded = pic && pic->size() > 0;
+			delete pic;
+			return embedded;
+		}
+	}
+	return false;
+}
+
 Common::Point BitmapCastMember::getRegistrationOffset() {
 	return Common::Point(_regX - _initialRect.left, _regY - _initialRect.top);
 }
@@ -1127,8 +1141,24 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 		// The new file is imported at once (Egypt reads the width of
 		// its preview member straight after setting the fileName) and
 		// replaces any image stored in the cast
-		CastMember::setField(field, d);
-		if (_needsReload) {
+		{
+			CastMemberInfo *info = _cast->getCastMemberInfo(_castId);
+			Common::String oldFileName = info ? info->fileName : Common::String();
+			Common::String oldDirectory = info ? info->directory : Common::String();
+
+			// Director 4 only relinks a member imported as a linked
+			// file. Setting the fileName of a bitmap stored in the
+			// movie (or brought in with importFileInto) changes
+			// nothing and fails with -43 (T_FILE01).
+			if (g_director->getVersion() < 500 && (oldFileName.empty() || hasEmbeddedImage())) {
+				g_lingo->_theResult = -43;
+				return;
+			}
+
+			CastMember::setField(field, d);
+			if (!_needsReload)
+				return;
+
 			bool wasExternal = _external;
 			_external = false;
 			_loaded = false;
@@ -1138,10 +1168,15 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			// when not, as measured in real Win D4. Frankenstein falls
 			// back to a placeholder picture on a negative result.
 			g_lingo->_theResult = _external ? 0 : -43;
-			if (!_loaded) {
-				// Nothing was read: the previous picture stays
+			if (!_external) {
+				// Nothing was read: the previous picture and
+				// fileName stay
 				_external = wasExternal;
 				_loaded = (_picture != nullptr);
+				if (info) {
+					info->fileName = oldFileName;
+					info->directory = oldDirectory;
+				}
 			}
 			if (_external && _picture) {
 				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);

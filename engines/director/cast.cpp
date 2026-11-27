@@ -2425,7 +2425,10 @@ bool Cast::importFileInto(int castId, const Common::Path &path) {
 	if (member) {
 		setCastMember(castId, member);
 		CastMemberInfo *info = new CastMemberInfo();
-		info->fileName = path.toString(g_director->_dirSeparator);
+		// Director 4 stores an imported bitmap in the movie: its
+		// fileName reads empty and it cannot be relinked (T_FILE01)
+		if (!(member->_type == kCastBitmap && _version < kFileVer500))
+			info->fileName = path.toString(g_director->_dirSeparator);
 		_castsInfo[castId] = info;
 		return true;
 	}
