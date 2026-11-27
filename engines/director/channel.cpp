@@ -903,6 +903,10 @@ void Channel::setCast(CastMemberID memberID) {
 			DigitalVideoCastMember *dv = (DigitalVideoCastMember *)_sprite->_cast;
 			if (dv->loadVideoFromCast()) {
 				_movieTime = 0;
+				// The previous video's span must not cut this one short;
+				// startVideo() sets the stop time to the new video's end
+				_startTime = 0;
+				_stopTime = 0;
 				dv->setChannel(this);
 				dv->startVideo();
 			}
