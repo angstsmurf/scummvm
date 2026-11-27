@@ -797,6 +797,25 @@ void PICTDecoder::decodeCompressedQuickTime(Common::SeekableReadStream &stream) 
 	uint32 imageSize = stream.readUint32BE();
 	stream.skip(34);
 	uint16 bitsPerPixel = stream.readUint16BE();
+	int16 colorTableId = stream.readSint16BE();
+
+	// Indexed images (e.g. 'smc ') can carry their colour table in the
+	// image description. Without it the picture has no palette at all.
+	if (bitsPerPixel <= 8 && colorTableId == 0 && _palette.empty()) {
+		stream.readUint32BE(); // seed
+		stream.readUint16BE(); // flags
+		uint16 paletteColorCount = stream.readUint16BE() + 1;
+
+		_palette.resize(paletteColorCount, false);
+		for (uint16 i = 0; i < paletteColorCount; i++) {
+			stream.readUint16BE();
+			byte r = stream.readUint16BE() >> 8;
+			byte g = stream.readUint16BE() >> 8;
+			byte b = stream.readUint16BE() >> 8;
+			_palette.set(i, r, g, b);
+		}
+	}
+
 	stream.skip(idSize - (stream.pos() - idStart)); // more useless stuff
 
 	Common::SeekableSubReadStream imageStream(&stream, stream.pos(), stream.pos() + imageSize);
