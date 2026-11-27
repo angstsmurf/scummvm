@@ -2873,6 +2873,10 @@ HenryXObject::HenryXObject(ObjectType ObjectType) :Object<HenryXObject>("Henry")
 	_state = new HenryInternal::StateTable;
 }
 
+HenryXObject::HenryXObject(const HenryXObject &other) : Object<HenryXObject>(other) {
+	_state = new HenryInternal::StateTable(*other._state);
+}
+
 HenryXObject::~HenryXObject() {
 	if (_state) {
 		delete _state;

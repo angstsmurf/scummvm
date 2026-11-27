@@ -327,6 +327,9 @@ public:
 	HenryInternal::StateTable *_state;
 
 	HenryXObject(ObjectType objType);
+	// clone() copies the factory for each instance: copy the state,
+	// not the pointer, or both delete it
+	HenryXObject(const HenryXObject &other);
 	~HenryXObject();
 };
 
