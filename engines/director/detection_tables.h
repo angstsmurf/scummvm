@@ -4433,6 +4433,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 									 "MUSIC/ANMMUS.AIF", "5410aa67e91e805319da71a6aea32657", 505424,  Common::PT_BRA, 404),
 	MACDEMO1("frankenstein", "Demo", "Frankenstein (PowerMac)", "db9f5fce2025aa6c1f8755af849fd49b", 60978, 404),
 	MACDEMO1("frankenstein", "Demo", "Frankenstein Demo", "01be45e7241194dad07938e7059b88e3", 483526, 403),
+	// "The Awakening" demo disc; the PowerMac projector on it is the entry above
+	MACDEMO1("frankenstein", "Demo", "Frankenstein Demo", "5f737aebcdb948a2e8a560ec20214515", 288556, 404),
 	WINDEMO1("frankenstein", "Demo", "FRNKDEMO.EXE", "ed00aa67138b715a8bee6f41756852c5", 7365699, 400),
 
 	MACDEMO1("frankrw", "Demo", "Franklin's Reading World Demo", "b66a5580d7b10e365241932e941b1dda", 483490, 404),
