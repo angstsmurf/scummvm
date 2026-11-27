@@ -1206,7 +1206,7 @@ void Score::incrementFilmLoops() {
 					it->_filmLoopFrame += 1;
 					if (it->_filmLoopFrame > fl->_score->_scoreCache.size())
 						it->_filmLoopFrame = 1;
-				} else if (it->_filmLoopFrame < (fl->_score->_scoreCache.size() - 1)) {
+				} else if (it->_filmLoopFrame < fl->_score->_scoreCache.size()) {
 					it->_filmLoopFrame += 1;
 				}
 			} else {
