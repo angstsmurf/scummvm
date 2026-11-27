@@ -1145,8 +1145,13 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			}
 			if (_external && _picture) {
 				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
-				_regX = (_picture->_surface.w + 1) / 2;
-				_regY = (_picture->_surface.h + 1) / 2;
+				// Director 4 keeps the stored registration point.
+				// Frankenstein relinks placeholders registered at 0,0
+				// and places its sprites by their top left corner.
+				if (g_director->getVersion() >= 500) {
+					_regX = (_picture->_surface.w + 1) / 2;
+					_regY = (_picture->_surface.h + 1) / 2;
+				}
 				redrawSprites();
 			}
 		}
