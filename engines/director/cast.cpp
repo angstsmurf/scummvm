@@ -2412,13 +2412,19 @@ bool Cast::importFileInto(int castId, const Common::Path &path) {
 	} else if ((magic1 >> 16) == MKTAG16('B', 'M')) {
 		// Windows Bitmap file
 		Image::ImageDecoder *img = new Image::BitmapDecoder();
-		img->loadStream(*file);
-		member = new BitmapCastMember(this, castId, img);
+		if (img->loadStream(*file))
+			member = new BitmapCastMember(this, castId, img);
+		else
+			warning("Cast::importFileInto: cannot decode picture '%s'", path.toString().c_str());
+		delete img;
 	} else if ((magic4 == 0xffff) || (magic4 == 0xfffe)) {
 		// Apple PICT file
 		Image::ImageDecoder *img = new Image::PICTDecoder();
-		img->loadStream(*file);
-		member = new BitmapCastMember(this, castId, img);
+		if (img->loadStream(*file))
+			member = new BitmapCastMember(this, castId, img);
+		else
+			warning("Cast::importFileInto: cannot decode picture '%s'", path.toString().c_str());
+		delete img;
 	}
 	delete file;
 
