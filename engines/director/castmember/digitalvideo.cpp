@@ -38,6 +38,7 @@
 #include "director/channel.h"
 #include "director/images.h"
 #include "director/movie.h"
+#include "director/lingo/lingo.h"
 #include "director/score.h"
 #include "director/window.h"
 #include "director/castmember/digitalvideo.h"
@@ -1127,7 +1128,8 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		if (_needsReload) {
 			_needsReload = false;
 			_useLinkedPath = true;
-			reloadVideo();
+			// Like a bitmap, 0 when the file was read, -43 when not
+			g_lingo->_theResult = reloadVideo() ? 0 : -43;
 			if (_channel)
 				redrawChannel();
 		}
@@ -1178,11 +1180,11 @@ bool DigitalVideoCastMember::canWriteCastData() {
 	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer1100;
 }
 
-void DigitalVideoCastMember::reloadVideo() {
+bool DigitalVideoCastMember::reloadVideo() {
 	_emptyFile = false;
 
 	if (!loadVideoFromCast())
-		return;
+		return false;
 
 	debugC(2, kDebugLoading, "DigitalVideoCastMember::reloadVideo(): cast %d now uses %s", _castId, _filename.c_str());
 
@@ -1204,6 +1206,7 @@ void DigitalVideoCastMember::reloadVideo() {
 	}
 
 	_dirty = true;
+	return true;
 }
 
 uint32 DigitalVideoCastMember::getCastDataSize() {

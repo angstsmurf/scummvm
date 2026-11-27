@@ -38,6 +38,7 @@
 #include "director/picture.h"
 #include "director/score.h"
 #include "director/sprite.h"
+#include "director/lingo/lingo.h"
 #include "director/types.h"
 #include "director/window.h"
 #include "director/castmember/bitmap.h"
@@ -1128,8 +1129,20 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 		// replaces any image stored in the cast
 		CastMember::setField(field, d);
 		if (_needsReload) {
+			bool wasExternal = _external;
+			_external = false;
+			_loaded = false;
 			_relinked = true;
 			load();
+			// The result is 0 when the file was read and -43 (fnfErr)
+			// when not, as measured in real Win D4. Frankenstein falls
+			// back to a placeholder picture on a negative result.
+			g_lingo->_theResult = _external ? 0 : -43;
+			if (!_loaded) {
+				// Nothing was read: the previous picture stays
+				_external = wasExternal;
+				_loaded = (_picture != nullptr);
+			}
 			if (_external && _picture) {
 				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
 				_regX = (_picture->_surface.w + 1) / 2;

@@ -64,7 +64,7 @@ public:
 	void stopVideo();
 	void rewindVideo();
 	bool endOfVideo();
-	void reloadVideo();
+	bool reloadVideo();
 
 	uint getTimeScale();
 	uint getMovieCurrentTime();
