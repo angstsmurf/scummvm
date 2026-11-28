@@ -117,6 +117,7 @@ MODULE_OBJS = \
 	lingo/xlibs/g/getuinfo.o \
 	lingo/xlibs/g/gpid.o \
 	lingo/xlibs/h/henry.o \
+	lingo/xlibs/h/henry10.o \
 	lingo/xlibs/h/hitmap.o \
 	lingo/xlibs/i/inixobj.o \
 	lingo/xlibs/i/instobj.o \

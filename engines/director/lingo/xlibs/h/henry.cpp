@@ -28,6 +28,7 @@
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/lingo-utils.h"
 #include "director/lingo/xlibs/h/henry.h"
+#include "director/lingo/xlibs/h/henry10.h"
 
 /**************************************************
  *
@@ -2884,7 +2885,16 @@ HenryXObject::~HenryXObject() {
 	}
 }
 
+// The Mac demo of Frankenstein has the first version of Henry, which
+// reads an older file format
+static bool isHenry10 = false;
+
 void HenryXObj::open(ObjectType type, const Common::Path &path) {
+	isHenry10 = Henry10XObj::isVersion10(path);
+	if (isHenry10) {
+		Henry10XObj::open(type, path);
+		return;
+	}
     HenryXObject::initMethods(xlibMethods);
     HenryXObject *xobj = new HenryXObject(type);
     if (type == kXtraObj)
@@ -2894,6 +2904,10 @@ void HenryXObj::open(ObjectType type, const Common::Path &path) {
 }
 
 void HenryXObj::close(ObjectType type) {
+	if (isHenry10) {
+		Henry10XObj::close(type);
+		return;
+	}
     HenryXObject::cleanupMethods();
     g_lingo->_globalvars[xlibName] = Datum();
 
