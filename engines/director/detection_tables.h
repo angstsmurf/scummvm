@@ -4431,6 +4431,16 @@ static const DirectorGameDescription gameDescriptions[] = {
 									 "MUSIC/ANMMUS.AIF", "5410aa67e91e805319da71a6aea32657", 505424, Common::DE_DEU, 404),
 	WINGAME2_l("frankenstein", "",	 "FRANKIE.EXE",	 	 "1e4e424f5c6c78f68080e973fc4493a0", 2386679,
 									 "MUSIC/ANMMUS.AIF", "5410aa67e91e805319da71a6aea32657", 505424,  Common::PT_BRA, 404),
+	// French, Spanish and Russian from a multilingual repack; the Russian
+	// version has the English projector
+	WINGAME2_l("frankenstein", "",	 "FRANKIE.EXE",	 	 "392a909343bd1f3276c54e59c4fe67ef", 2200209,
+									 "MUSIC/ANMMUS.AIF", "5410aa67e91e805319da71a6aea32657", 505424,  Common::FR_FRA, 404),
+	WINGAME2_l("frankenstein", "",	 "FRANKIE.EXE",	 	 "bc2c294fc07791d54ff67cc806f93022", 2226489,
+									 "MUSIC/ANMMUS.AIF", "5410aa67e91e805319da71a6aea32657", 505424,  Common::ES_ESP, 404),
+	GENGAME3_("frankenstein", "",	 "FRANKIE.EXE",		 "a9a4e3a07f3ecda7e59215aabb844532", 2229509,
+									 "MUSIC/ANMMUS.AIF", "5410aa67e91e805319da71a6aea32657", 505424,
+									 "README.TXT",		 "0ee9f9279ad47cd1a8abaa2282e051d4", 3961,
+									 Common::RU_RUS, Common::kPlatformWindows, ADGF_NO_FLAGS, 404),
 	MACDEMO1("frankenstein", "Demo", "Frankenstein (PowerMac)", "db9f5fce2025aa6c1f8755af849fd49b", 60978, 404),
 	MACDEMO1("frankenstein", "Demo", "Frankenstein Demo", "01be45e7241194dad07938e7059b88e3", 483526, 403),
 	// "The Awakening" demo disc; the PowerMac projector on it is the entry above
