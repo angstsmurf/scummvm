@@ -520,9 +520,9 @@ int Factor_Evaluate(StateTable &state, const Factor &input, FactorResult &result
 			}
 			break;
 		case kFactorUnk:
-			{
-				warning("Factor_Evaluate: unk!");
-			}
+			// An item location (0x2c here, 0x2e in bag, 0x2f in hand),
+			// compared with an item in Comparison_IsComparisonMet
+			result.num = Factor_GetNumber(input);
 			break;
 		case kFactorPosition:
 			{
@@ -1120,8 +1120,8 @@ void Response_AddResponseList(StateTable &state, byte unk, Common::String &resul
 		case kResponseAudio:
 			{
 				Expression_Evaluate(state, response.expr, local1);
-				short mode = response.payload[3] >> 8;
-				short unk1 = response.payload[3] & 0xff;
+				short mode = response.payload[2] >> 8;
+				short unk1 = response.payload[2] & 0xff;
 				if (CheckActionForOnlyOnce(state, unk, mode, local1.str)) {
 					local2.str = local1.str;
 					result += Common::String("Audio ");
