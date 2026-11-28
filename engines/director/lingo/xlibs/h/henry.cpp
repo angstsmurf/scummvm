@@ -347,10 +347,12 @@ void Timer_Write(Common::SeekableWriteStream *stream, Common::SharedPtr<Timer> &
 	}
 }
 
-void Timer_Start(StateTable &state, const Common::String &timerName) {
+void Timer_Start(StateTable &state, const Common::String &timerName, int32 duration) {
 	Common::SharedPtr<Timer> timer = StateTable_GetTimerByName(state, timerName);
 	if (timer) {
-		if (timer->hasRange) {
+		if (duration > 0) {
+			timer->duration = duration;
+		} else if (timer->hasRange) {
 			timer->duration = LocalRandom(timer->range.start, timer->range.end);
 		}
 		timer->startTicks = TickCount();
@@ -617,9 +619,11 @@ void StateVariable_Write(Common::SeekableWriteStream *stream, Common::SharedPtr<
 }
 
 void StateVariable_Constrain(Common::SharedPtr<StateVariable> &var) {
-	if (var) {
+	// Only number variables have a range. Setting the type here
+	// unconditionally turned string variables into numbers.
+	if (var && var->factor.type == kFactorNumber) {
 		int32 value = Factor_GetNumber(var->factor);
-		if ((var->factor.type == kFactorNumber) && (var->factor.hasRange)) {
+		if (var->factor.hasRange) {
 			if (var->factor.range.type == 0x48) {
 				if (value < var->factor.range.start)
 					value = var->factor.range.start;
@@ -3062,11 +3066,13 @@ void HenryXObj::m_setStringVariable(int nargs) {
 }
 
 void HenryXObj::m_startTimer(int nargs) {
-	ARGNUMCHECK(1);
-	HenryXObject *xobj = (HenryXObject *)g_lingo->_state->me.u.obj;
+	// The game passes the duration in ticks, or 0 to use the stored one
+	ARGNUMCHECK(2);
+	int32 duration = g_lingo->pop().asInt();
 	Common::String timerName = g_lingo->pop().asString();
-	HenryInternal::Timer_Start(*xobj->_state, timerName);
-	debugC(5, kDebugXObj, "HenryXObj::m_startTimer: %s", timerName.c_str());
+	HenryXObject *xobj = (HenryXObject *)g_lingo->_state->me.u.obj;
+	HenryInternal::Timer_Start(*xobj->_state, timerName, duration);
+	debugC(5, kDebugXObj, "HenryXObj::m_startTimer: %s, %d", timerName.c_str(), duration);
 }
 
 void HenryXObj::m_abortTimer(int nargs) {
