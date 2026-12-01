@@ -497,8 +497,12 @@ bool MacResManager::exists(const Path &fileName) {
 
 	// Check if we have a MacBinary file
 	File tempFile;
-	if (tempFile.open(fileName.append(".bin")) && isMacBinary(tempFile))
-		return true;
+	if (tempFile.open(fileName.append(".bin"))) {
+		if (isMacBinary(tempFile))
+			return true;
+		// Not MacBinary, e.g. a CD image next to the game
+		tempFile.close();
+	}
 
 	// Check if we have an AppleDouble file
 	if (tempFile.open(constructAppleDoubleName(fileName)) && tempFile.readUint32BE() == 0x00051607)
