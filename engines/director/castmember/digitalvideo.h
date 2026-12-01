@@ -22,6 +22,8 @@
 #ifndef DIRECTOR_CASTMEMBER_DIGITALVIDEO_H
 #define DIRECTOR_CASTMEMBER_DIGITALVIDEO_H
 
+#include "common/rational.h"
+
 #include "director/castmember/castmember.h"
 
 namespace Audio {
@@ -78,6 +80,8 @@ public:
 	void setMovieTime(int units);
 	void setMovieRate(double rate);
 	void setFrameRate(int rate);
+	int getFrameRate() const;
+	Common::Rational getPlaybackRate(double movieRate);
 	bool getTrackEnabled(int track);
 	void setTrackEnabled(int track, bool value);
 

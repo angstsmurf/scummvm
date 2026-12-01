@@ -607,6 +607,9 @@ void DigitalVideoCastMember::startVideo() {
 			rewindVideo();
 		else
 			_video->start();
+
+		// start() plays at rate 1; apply a fixed frameRate
+		_video->setRate(getPlaybackRate(_channel ? _channel->_movieRate : 1.0));
 	}
 
 	debugC(2, kDebugImages, "STARTING VIDEO %s %d/%d", _filename.c_str(), getMovieCurrentTime(), getMovieTotalTime());
@@ -931,7 +934,7 @@ void DigitalVideoCastMember::setMovieRate(double rate) {
 			// frame in pause mode, keep going
 			_getFirstFrame = false;
 		}
-		_video->setRate(Common::Rational((int)(rate * 100.0), 100));
+		_video->setRate(getPlaybackRate(rate));
 		if (!_video->isPlaying())
 			_video->start();
 
@@ -942,11 +945,56 @@ void DigitalVideoCastMember::setMovieRate(double rate) {
 	_channel->_movieRate = rate;
 }
 
+// The frameRate of member: 0 plays at the normal rate in sync with the
+// sound, -1 plays every frame at the normal rate, -2 every frame as fast
+// as possible, and 1-255 every frame at that many frames per second.
+// Playing every frame is not emulated; -1 and -2 play at the normal rate.
 void DigitalVideoCastMember::setFrameRate(int rate) {
-	if (!_video)
-		return;
+	if (rate == -2) {
+		_frameRateType = kFrameRateFastest;
+		_frameRate = 0;
+	} else if (rate == -1) {
+		_frameRateType = kFrameRateNormal;
+		_frameRate = 0;
+	} else if (rate > 0) {
+		_frameRateType = kFrameRateFixed;
+		_frameRate = MIN(rate, 255);
+	} else {
+		_frameRateType = kFrameRateDefault;
+		_frameRate = 0;
+	}
 
-	warning("STUB: DigitalVideoCastMember::setFrameRate(%d)", rate);
+	if (_video && _video->isVideoLoaded() && _video->isPlaying())
+		_video->setRate(getPlaybackRate(_channel ? _channel->_movieRate : 1.0));
+}
+
+int DigitalVideoCastMember::getFrameRate() const {
+	switch (_frameRateType) {
+	case kFrameRateNormal:
+		return -1;
+	case kFrameRateFastest:
+		return -2;
+	case kFrameRateFixed:
+		return _frameRate;
+	default:
+		return 0;
+	}
+}
+
+// The decoder rate for a movieRate, scaled for a fixed frameRate
+Common::Rational DigitalVideoCastMember::getPlaybackRate(double movieRate) {
+	Common::Rational rate((int)(movieRate * 100.0), 100);
+
+	if (_frameRateType != kFrameRateFixed || _frameRate == 0 || !_video || !_video->isVideoLoaded())
+		return rate;
+
+	int frameCount = _video->getFrameCount();
+	int durationMs = _video->getDuration().msecs();
+	if (frameCount <= 0 || durationMs <= 0)
+		return rate;
+
+	// fixed fps / native fps, native fps = frameCount / duration
+	return rate * Common::Rational(_frameRate * durationMs, frameCount * 1000);
 }
 
 bool DigitalVideoCastMember::getTrackEnabled(int track) {
@@ -1062,7 +1110,7 @@ Datum DigitalVideoCastMember::getField(int field) {
 		d = (int)getDuration();
 		break;
 	case kTheFrameRate:
-		d = _frameRate;
+		d = getFrameRate();
 		break;
 	case kTheLoop:
 		d = _looping;
@@ -1141,7 +1189,6 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		}
 		return;
 	case kTheFrameRate:
-		_frameRate = d.asInt();
 		setFrameRate(d.asInt());
 		return;
 	case kTheLoop:
