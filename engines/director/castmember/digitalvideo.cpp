@@ -597,6 +597,12 @@ void DigitalVideoCastMember::startVideo() {
 		if (_channel && _channel->_movieRate == 0.0)
 			_channel->_movieRate = 1.0;
 
+		// A first frame still pending from a fileName change must not
+		// stop the video once it is drawn. Frankenstein sets the fileName,
+		// then the castNum of a sprite, and waits for the video to end.
+		_getFirstFrame = false;
+		_startPending = false;
+
 		if (_video->isPlaying())
 			rewindVideo();
 		else
