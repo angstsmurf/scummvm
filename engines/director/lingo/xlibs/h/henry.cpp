@@ -2890,7 +2890,7 @@ HenryXObject::~HenryXObject() {
 }
 
 // The Mac demo of Frankenstein has the first version of Henry, which
-// reads an older file format
+// reads an older file format. The full Mac release uses this one.
 static bool isHenry10 = false;
 
 void HenryXObj::open(ObjectType type, const Common::Path &path) {

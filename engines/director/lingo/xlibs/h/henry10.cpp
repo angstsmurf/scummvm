@@ -1188,7 +1188,10 @@ bool Henry10XObj::isVersion10(const Common::Path &path) {
 	if (path.empty() || !resMan.open(path) || !resMan.hasResFork())
 		return false;
 	Common::MacResIDArray ids = resMan.getResIDArray(MKTAG('X', 'C', 'O', 'D'));
-	static const char marker[] = "Henry, Version 1.0";
+	// The full Mac release keeps the "Version 1.0" banner, but its Henry
+	// takes (gamePath, suffix) and reads the .HNR files, like Windows.
+	// Only the demo's Henry 1.0 has the camera and view methods.
+	static const char marker[] = "mGetCameraList";
 	for (auto id : ids) {
 		Common::SeekableReadStream *stream = resMan.getResource(MKTAG('X', 'C', 'O', 'D'), id);
 		if (!stream)
