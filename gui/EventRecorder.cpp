@@ -995,9 +995,16 @@ bool EventRecorder::saveNamedScreenshot(const Common::String &name, bool overlay
 Common::SeekableReadStream *EventRecorder::processSaveStream(const Common::String &fileName) {
 	Common::InSaveFile *saveFile;
 	switch (_recordMode) {
-	case kRecorderPlayback:
-		debugC(1, kDebugLevelEventRec, "playback:action=\"Process save file\" filename=%s len=%d", fileName.c_str(), _playbackFile->getHeader().saveFiles[fileName].size);
-		return new Common::MemoryReadStream(_playbackFile->getHeader().saveFiles[fileName].buffer, _playbackFile->getHeader().saveFiles[fileName].size);
+	case kRecorderPlayback: {
+		// The recording holds every save file the game opened; any other one was missing
+		Common::HashMap<Common::String, Common::PlaybackFile::SaveFileBuffer> &saveFiles = _playbackFile->getHeader().saveFiles;
+		if (!saveFiles.contains(fileName)) {
+			debugC(1, kDebugLevelEventRec, "playback:action=\"Process save file\" filename=%s result=missing", fileName.c_str());
+			return nullptr;
+		}
+		debugC(1, kDebugLevelEventRec, "playback:action=\"Process save file\" filename=%s len=%d", fileName.c_str(), saveFiles[fileName].size);
+		return new Common::MemoryReadStream(saveFiles[fileName].buffer, saveFiles[fileName].size);
+	}
 	case kRecorderRecord:
 		saveFile = _realSaveManager->openForLoading(fileName);
 		if (saveFile != nullptr) {
