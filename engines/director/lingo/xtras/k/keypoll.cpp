@@ -56,6 +56,7 @@ const char *const KeypollXtra::xlibName = "Keypoll";
 const XlibFileDesc KeypollXtra::fileNames[] = {
 	{ "keypoll",   nullptr },
 	{ "KeyPollFat",   nullptr },
+	{ "!KEYPOLL.FAT", nullptr },	// Svea Rike (Mac)
 	{ nullptr,        nullptr },
 };
 

@@ -148,6 +148,7 @@ const XlibFileDesc FileIO::fileNames[] = {
 	{ "FILEIO16",	nullptr },
 	{ "FileIOXtraFat",	nullptr },
 	{ "FileIO PPC Xtra",	nullptr },	// Egypt: Voyage to the Land of the Pharaohs (Mac)
+	{ "!FILEIOX.TRA",	nullptr },	// Svea Rike (Mac)
 	{ nullptr,		nullptr },
 };
 
