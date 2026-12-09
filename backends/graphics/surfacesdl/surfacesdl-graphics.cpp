@@ -1011,6 +1011,8 @@ bool SurfaceSdlGraphicsManager::loadGFXMode() {
 
 	if (_displayDisabled) {
 		_hwScreen = g_eventRec.getSurface(_videoMode.hardwareWidth, _videoMode.hardwareHeight);
+		// No window sends resize events, which set up the display areas
+		handleResize(_videoMode.hardwareWidth, _videoMode.hardwareHeight);
 	} else
 #endif
 	{

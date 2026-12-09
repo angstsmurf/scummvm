@@ -433,6 +433,11 @@ protected:
 	 * @param y	The new Y position of the mouse in virtual screen coordinates.
 	 */
 	void warpMouse(int x, int y) override {
+		// Before the first screen is set up there is no window position to
+		// warp to. The event recorder replays mouse events this early.
+		if (_activeArea.drawRect.isEmpty())
+			return;
+
 		// Check active coordinate instead of window coordinate to avoid warping
 		// the mouse if it is still within the same virtual pixel
 		const Common::Point virtualCursor = convertWindowToVirtual(_cursorX, _cursorY);
