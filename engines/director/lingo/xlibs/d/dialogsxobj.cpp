@@ -46,6 +46,7 @@
 #include "gui/filebrowser-dialog.h"
 
 #include "director/director.h"
+#include "director/util.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/xlibs/d/dialogsxobj.h"
@@ -107,7 +108,7 @@ void DialogsXObj::m_putFile(int nargs) {
 	Common::String filename = name;
 
 	GUI::FileBrowserDialog browser(title.c_str(), "txt", GUI::kFBModeSave, mask.c_str());
-	if (browser.runModal() > 0) {
+	if (runModalDialog(browser) > 0) {
 		filename = browser.getResult();
 		if (!filename.matchString(mask)) // If user choose to create new file (rather than overwriting existing one)
 			filename = Common::String::format("C:\\%s%s", prefix.c_str(), filename.c_str());
@@ -131,7 +132,7 @@ void DialogsXObj::m_getFile(int nargs) {
 	Common::String fileName = name;
 
 	GUI::FileBrowserDialog browser(title.c_str(), "txt", GUI::kFBModeLoad, mask.c_str());
-	if (browser.runModal() > 0) {
+	if (runModalDialog(browser) > 0) {
 		Common::String path = browser.getResult();
 		fileName = Common::String::format("C:\\%s", path.c_str()); // Create fullpath from this name, as: C:\filename.TDG.txt!
 	}

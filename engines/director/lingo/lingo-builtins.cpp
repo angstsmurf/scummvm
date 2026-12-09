@@ -1856,7 +1856,7 @@ void LB::b_open(int nargs) {
 		!(g_director->getGameGID() == GID_TEST || g_director->getGameGID() == GID_TESTALL)) {
 		Common::U32String message = Common::String::format("Unsupported command open encountered -> The movie tried to execute open %s %s!", ex.asString().c_str(), d.type != VOID ? d.asString().c_str() : "");
 		GUI::MessageDialog dialog(message);
-		dialog.runModal();
+		runModalDialog(dialog);
 	}
 }
 
@@ -2786,7 +2786,7 @@ void LB::b_alert(int nargs) {
 	if (!debugChannelSet(-1, kDebugFewFramesOnly)) {
 		g_director->_wm->clearHandlingWidgets();
 		GUI::MessageDialog dialog(alert.c_str());
-		dialog.runModal();
+		runModalDialog(dialog);
 	}
 
 	// Movie can process events as normal now

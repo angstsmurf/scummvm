@@ -30,6 +30,10 @@ class FSNode;
 class Path;
 }
 
+namespace GUI {
+class Dialog;
+}
+
 namespace Director {
 
 int castNumToNum(const char *str);
@@ -60,6 +64,9 @@ Common::Path findAudioPath(const Common::String &path, bool currentFolder = true
 
 Common::String getFileNameFromModal(bool save, const Common::String &suggested, const Common::String &title, const char *ext = "txt");
 Common::String savePrefix();
+
+// Run a ScummVM dialog, with its input in the event recording
+int runModalDialog(GUI::Dialog &dialog);
 
 bool hasExtension(Common::String filename);
 

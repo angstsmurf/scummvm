@@ -142,7 +142,7 @@ void DirectorEngine::processEventQUIT() {
 		g_system->getEventManager()->resetQuit(); // Clear the quit event
 		_mixer->pauseAll(true);
 
-		int result = dialog.runModal();
+		int result = runModalDialog(dialog);
 		if (result == GUI::kMessageOK)
 			_stage->getCurrentMovie()->getScore()->_playState = kPlayStopped;
 		_mixer->pauseAll(false);

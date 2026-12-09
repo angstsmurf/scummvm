@@ -63,6 +63,7 @@
 // #include "audio/mixer.h"
 
 #include "director/director.h"
+#include "director/util.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/lingo-utils.h"
@@ -121,7 +122,7 @@ void JITDraw3XObj::m_msgokcancel(int nargs) {
 	Common::U32String caption = g_lingo->pop().asString();  // Title of the message box
 	Common::U32String message = g_lingo->pop().asString();
 	GUI::MessageDialog dialog(message, _("OK"), _("Cancel"));
-	int result = dialog.runModal();
+	int result = runModalDialog(dialog);
 	g_lingo->push(Datum(result == GUI::kMessageOK ? 1 : 0));
 }
 
@@ -129,7 +130,7 @@ void JITDraw3XObj::m_msgok(int nargs) {
 	Common::U32String caption = g_lingo->pop().asString();  // Title of the message box
 	Common::U32String message = g_lingo->pop().asString();
 	GUI::MessageDialog dialog(message);
-	dialog.runModal();
+	runModalDialog(dialog);
 	g_lingo->push(Datum());
 }
 
@@ -137,7 +138,7 @@ void JITDraw3XObj::m_msgyesno(int nargs) {
 	Common::U32String caption = g_lingo->pop().asString();  // Title of the message box
 	Common::U32String message = g_lingo->pop().asString();
 	GUI::MessageDialog dialog(message, _("Yes"), _("No"));
-	int result = dialog.runModal();
+	int result = runModalDialog(dialog);
 	g_lingo->push(Datum(result == GUI::kMessageOK ? 1 : 0));
 }
 

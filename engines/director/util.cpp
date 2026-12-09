@@ -34,6 +34,7 @@
 
 #include "director/types.h"
 #include "graphics/macgui/macwindowmanager.h"
+#include "gui/EventRecorder.h"
 #include "gui/filebrowser-dialog.h"
 
 #include "director/director.h"
@@ -1030,7 +1031,7 @@ Common::String getFileNameFromModal(bool save, const Common::String &suggested, 
 		}
 	}
 	GUI::FileBrowserDialog browser(title.c_str(), "txt", save ? GUI::kFBModeSave : GUI::kFBModeLoad, mask.c_str(), suggested.c_str());
-	if (browser.runModal() <= 0) {
+	if (runModalDialog(browser) <= 0) {
 		return Common::String();
 	}
 	Common::String result = browser.getResult();
@@ -1041,6 +1042,19 @@ Common::String getFileNameFromModal(bool save, const Common::String &suggested, 
 
 Common::String savePrefix() {
 	return g_director->getTargetName() + '-';
+}
+
+int runModalDialog(GUI::Dialog &dialog) {
+	// The recorder leaves out input to modal dialogs unless told otherwise,
+	// and a replay would then wait in the dialog forever
+#ifdef ENABLE_EVENTRECORDER
+	g_eventRec.setRecordModalDialog(true);
+#endif
+	int result = dialog.runModal();
+#ifdef ENABLE_EVENTRECORDER
+	g_eventRec.setRecordModalDialog(false);
+#endif
+	return result;
 }
 
 
