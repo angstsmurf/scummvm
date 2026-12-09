@@ -260,7 +260,8 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 
 	// We pretend that drive E:\ is a read-only CD-ROM
 	// It helps with CD checks in many games
-	if (option.equalsIgnoreCase("write") || option.equalsIgnoreCase("append")) {
+	bool readWrite = option.equalsIgnoreCase("readwrite");
+	if (option.equalsIgnoreCase("write") || option.equalsIgnoreCase("append") || readWrite) {
 		if (origpath.hasPrefixIgnoreCase("E:\\"))
 			return kErrorIO;
 	}
@@ -292,7 +293,7 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 		// OutSaveFile is not seekable so create a separate seekable stream
 		// which will be written to the save file upon disposal
 		_outStream = new Common::MemoryWriteStreamDynamic(DisposeAfterUse::YES);
-	} else if (option.equalsIgnoreCase("append")) {
+	} else if (option.equalsIgnoreCase("append") || readWrite) {
 		Common::SeekableReadStream *inFile = saves->openForLoading(filename);
 		if (!inFile) {
 			// Create file if it doesn't exist.
@@ -307,6 +308,15 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 				b = inFile->readByte();
 			}
 			delete inFile;
+		}
+		if (readWrite) {
+			// Reads start at the beginning of the file, writes are added
+			// to the end of it.
+			uint32 size = _outStream->size();
+			byte *data = (byte *)malloc(size ? size : 1);
+			if (size)
+				memcpy(data, _outStream->getData(), size);
+			_inStream = new Common::MemoryReadStream(data, size, DisposeAfterUse::YES);
 		}
 	} else {
 		error("Unsupported FileIO option: '%s'", option.c_str());
@@ -399,7 +409,8 @@ void FileIO::m_openFile(int nargs) {
 	Common::String option;
 	switch (mode) {
 	case 0:
-		option = "append";
+		// Read and write
+		option = "readwrite";
 		break;
 	case 1:
 		option = "read";
@@ -422,8 +433,29 @@ void FileIO::m_closeFile(int nargs) {
 	me->clear();
 }
 
-// FIXME: split out filename-to-savegame logic from open() so we can implement createFile
-XOBJSTUB(FileIO::m_createFile, 0)
+void FileIO::m_createFile(int nargs) {
+	FileObject *me = static_cast<FileObject *>(g_lingo->_state->me.u.obj);
+	Datum d = g_lingo->pop();
+
+	// Create an empty file, so that a game which writes a file with
+	// createFile() and openFile() replaces it instead of adding to it.
+	me->clear();
+	FileIOError err = me->open(d.asString(), "write");
+	if (err == kErrorNone) {
+		Common::SaveFileManager *saves = g_system->getSavefileManager();
+		Common::OutSaveFile *outFile = saves->openForSaving(*me->_filename, false);
+		if (outFile) {
+			outFile->finalize();
+			delete outFile;
+			SavedArchive::get()->addFile(*me->_filename);
+		} else {
+			err = me->saveFileError();
+		}
+	}
+	me->clear();
+	me->_lastError = err;
+	g_lingo->push(Datum(0));
+}
 
 void FileIO::m_displayOpen(int nargs) {
 	g_lingo->push(getFileNameFromModal(false, Common::String(), Common::String(), "txt"));
@@ -432,7 +464,7 @@ void FileIO::m_displayOpen(int nargs) {
 void FileIO::m_displaySave(int nargs) {
 	Datum defaultFileName = g_lingo->pop();
 	Datum title = g_lingo->pop();
-	g_lingo->push(getFileNameFromModal(true, Common::String(), title.asString(), "txt"));
+	g_lingo->push(getFileNameFromModal(true, defaultFileName.asString(), title.asString(), "txt"));
 }
 
 XOBJSTUB(FileIO::m_setFilterMask, 0)
