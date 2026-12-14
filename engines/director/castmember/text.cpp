@@ -326,7 +326,8 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 	// subtracts the border, gutter and shadow from it.
 	int maxWidth = _initialRect.width() + _borderSize * 2 + _gutterSize * 2 + _boxShadow;
 
-	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), _lineSpacing, _borderSize, _gutterSize, _boxShadow, _textShadow, !growsWithText(), _textType == kTextTypeScrolling);
+	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), getInterLinear(), _borderSize, _gutterSize, _boxShadow, _textShadow, !growsWithText(), _textType == kTextTypeScrolling);
+	widget->setFixedLineHeight(getFixedLineHeight());
 	widget->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
 	// The default border colour is a palette index
 	if (g_director->_wm->_pixelformat.bytesPerPixel != 1)
@@ -789,8 +790,23 @@ bool TextCastMember::hasField(int field) {
 // The text laid out as the field shows it, without a window
 Graphics::MacText *TextCastMember::layOutText() {
 	Graphics::MacFont macFont(_fontId, _fontSize, _textSlant);
-	return new Graphics::MacText(_ftext, g_director->_wm, &macFont, getForeColor(), getBackColor(),
-		_initialRect.width(), getAlignment(), _lineSpacing);
+	Graphics::MacText *text = new Graphics::MacText(_ftext, g_director->_wm, &macFont, getForeColor(), getBackColor(),
+		_initialRect.width(), getAlignment(), getInterLinear());
+	text->setFixedLineHeight(getFixedLineHeight());
+	return text;
+}
+
+// D2 and D3 keep a field's text in a TextEdit record, and set textHeight
+// writes its lineHeight (L-Zone FUN_000262d6), which makes every line
+// that tall, whatever its fonts: TextEdit's TEGetHeight then gives
+// lines x textHeight, so an adjust-to-fit field follows it. 0 is unset.
+int TextCastMember::getFixedLineHeight() const {
+	return g_director->getVersion() < 400 ? _lineSpacing : 0;
+}
+
+// From D4 on, the line spacing is the least height of a line
+int TextCastMember::getInterLinear() const {
+	return g_director->getVersion() < 400 ? 0 : _lineSpacing;
 }
 
 // The height of the whole text as laid out in the member's width, one
@@ -840,10 +856,14 @@ Datum TextCastMember::getField(int field) {
 	case kTheTextHeight:
 		// The height of a line of the text, called the lineHeight from D5
 		// on (T_FLDH01 in D4 and D5). D3 gives TEGetStyle's line height
-		// of the first character (L-Zone FUN_000262d6).
+		// of the first character (L-Zone FUN_000262d6). That comes from
+		// the style run, so presumably not from a fixed height set with
+		// textHeight, though this is not verified.
 		if (g_director->getVersion() >= 300 && _type == kCastText) {
 			Graphics::MacText *text = layOutText();
-			d = MAX(text->getLineHeight(0), (int)_lineSpacing);
+			d = text->getLineHeight(0);
+			if (g_director->getVersion() >= 400)
+				d = MAX(d.asInt(), (int)_lineSpacing);
 			delete text;
 		} else {
 			d = getTextHeight();
