@@ -728,6 +728,21 @@ int MacFontManager::registerFontName(Common::String name, int preferredId) {
 	return id;
 }
 
+void MacFontManager::setLineHeights(int id, const byte *heights, uint count) {
+	_lineHeights[id] = LineHeights{heights, count};
+}
+
+int MacFontManager::getLineHeight(int id, int size) const {
+	if (!_lineHeights.contains(id))
+		return 0;
+
+	const LineHeights &lh = _lineHeights.getVal(id);
+	if (size < 0 || (uint)size >= lh.count)
+		return 0;
+
+	return lh.heights[size];
+}
+
 int MacFontManager::registerTTFFont(const TTFMap ttfList[]) {
 	int defaultValue = 1;
 	int realId = 100;

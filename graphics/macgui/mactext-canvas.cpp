@@ -997,6 +997,7 @@ int MacTextCanvas::getLineWidth(int lineNum, bool enforce, int col) {
 
 	int width = line->indent + line->firstLineIndent;
 	int height = 0;
+	int emptyHeight = 0; // of the runs with no text, for a line with none
 	int charwidth = 0;
 	int minWidth = 0;
 	bool firstWord = true;
@@ -1031,12 +1032,23 @@ int MacTextCanvas::getLineWidth(int lineNum, bool enforce, int col) {
 			charwidth += line->chunks[i].text.size();
 		}
 
-		height = MAX(height, line->chunks[i].getFont()->getFontHeight());
+		int chunkHeight = line->chunks[i].getFont()->getFontHeight();
+		if (_wm) {
+			int lineHeight = _wm->_fontMan->getLineHeight(line->chunks[i].fontId, line->chunks[i].fontSize);
+			if (lineHeight)
+				chunkHeight = lineHeight;
+		}
+		// A run with no text, such as the one in the default font at the
+		// start of a line, leaves the height to the runs that have text
+		if (line->chunks[i].text.empty())
+			emptyHeight = MAX(emptyHeight, chunkHeight);
+		else
+			height = MAX(height, chunkHeight);
 	}
 
 	line->width = width;
 	line->minWidth = minWidth;
-	line->height = height;
+	line->height = height ? height : emptyHeight;
 	line->charwidth = charwidth;
 
 	return width;

@@ -211,6 +211,22 @@ public:
 
 	int getFamilyId(int newId, int newSlant);
 
+	/**
+	 * Give the lines of text in a font the heights another system lays them
+	 * out with, such as the heights of the Windows fonts a Mac font stands in
+	 * for. Sizes past the end of the table keep the font's own height.
+	 * @param id the font's ID
+	 * @param heights the line height for each size, from size 0
+	 * @param count the number of sizes in the table
+	 */
+	void setLineHeights(int id, const byte *heights, uint count);
+
+	/**
+	 * @return the line height set for a font size with setLineHeights,
+	 *         or 0 if there is none
+	 */
+	int getLineHeight(int id, int size) const;
+
 #ifdef USE_FREETYPE2
 	/**
 	 * Set the TTF rendering mode used when loading TTF fonts.
@@ -245,6 +261,12 @@ private:
 
 	Common::HashMap<int, FontInfo *> _fontInfo;
 	Common::HashMap<Common::String, int> _fontIds;
+
+	struct LineHeights {
+		const byte *heights;
+		uint count;
+	};
+	Common::HashMap<int, LineHeights> _lineHeights;
 
 	int parseFontSlant(Common::String slant);
 
