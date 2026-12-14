@@ -973,6 +973,7 @@ bool BitmapCastMember::hasField(int field) {
 	case kThePalette:
 	case kThePaletteRef:
 	case kThePicture:
+	case kTheImage:
 		return true;
 	default:
 		break;
@@ -1049,6 +1050,7 @@ Datum BitmapCastMember::getField(int field) {
 		}
 		break;
 	case kThePicture:
+	case kTheImage:
 		d.type = PICTUREREF;
 		d.u.picture = getPicture();
 		break;
@@ -1135,6 +1137,18 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			redrawSprites();
 		} else {
 			warning("BitmapCastMember::setField(): Wrong Datum type %d for kThePicture (or nullptr)", d.type);
+		}
+		return;
+	case kTheImage:
+		// Unlike the picture, a new image keeps the registration point
+		if (d.type == PICTUREREF && d.u.picture != nullptr && d.u.picture->_picture) {
+			setPicture(*d.u.picture);
+			_external = true;
+			_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
+			_bitsPerPixel = _picture->_surface.format.bytesPerPixel * 8;
+			redrawSprites();
+		} else {
+			warning("BitmapCastMember::setField(): Wrong Datum type %d for kTheImage (or nullptr)", d.type);
 		}
 		return;
 	case kTheFileName:

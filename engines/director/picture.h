@@ -47,7 +47,7 @@ struct Picture {
 	Picture(Image::ImageDecoder &img);
 	Picture(Picture &picture);
 	~Picture();
-private:
+
 	void copyPalette(const byte *src, int numColors);
 };
 

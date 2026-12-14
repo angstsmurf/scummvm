@@ -267,6 +267,7 @@ enum TheFieldType {
 	kThePattern,
 	kThePausedAtStart,
 	kThePicture,
+	kTheImage,
 	kThePreLoad,
 	kThePreLoadMode,
 	kThePuppet,

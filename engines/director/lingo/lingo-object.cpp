@@ -26,6 +26,7 @@
 #include "director/director.h"
 #include "director/cast.h"
 #include "director/movie.h"
+#include "director/picture.h"
 #include "director/window.h"
 #include "director/lingo/lingo-ast.h"
 #include "director/lingo/lingo-code.h"
@@ -915,6 +916,7 @@ bool Window::hasField(int field) {
 	switch (field) {
 	case kTheDrawRect:
 	case kTheFileName:
+	case kTheImage:
 	case kTheModal:
 	case kTheRect:
 	case kTheSourceRect:
@@ -951,8 +953,22 @@ Datum Window::getField(int field) {
 
 		// TODO: This should allow stretching or panning
 		return getStageRect();
+	case kTheImage:
+		// A copy of what the window shows; image objects are kept as
+		// pictures, which is enough to copy them into a member
+		{
+			ensureMovieIsLoaded();
+			Picture *picture = new Picture();
+			picture->_surface.copyFrom(*getSurface());
+			if (picture->_surface.format.bytesPerPixel == 1)
+				picture->copyPalette(g_director->getPalette(), g_director->getPaletteColorCount());
+			Datum d;
+			d.type = PICTUREREF;
+			d.u.picture = new PictureReference;
+			d.u.picture->_picture = picture;
+			return d;
+		}
 	case kTheSourceRect:
-	// case kTheImage:
 	// case kThePicture::
 		ensureMovieIsLoaded();  // Remove fallthrough once implemented
 		// fallthrough
