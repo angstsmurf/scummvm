@@ -988,7 +988,11 @@ void Cast::loadCast() {
 	if (_version >= kFileVer400 && !debugChannelSet(-1, kDebugNoBytecode)) {
 		// Try to load script context
 		// Even for multiple casts, ID is 1024
-		if ((r = _castArchive->getFirstResource(MKTAG('L', 'c', 't', 'x'), libResourceId)) != nullptr) {
+		// D8.5+ movies may tag it LctX instead, with the same layout
+		r = _castArchive->getFirstResource(MKTAG('L', 'c', 't', 'x'), libResourceId);
+		if (!r)
+			r = _castArchive->getFirstResource(MKTAG('L', 'c', 't', 'X'), libResourceId);
+		if (r) {
 			// Empty cast libraries can have a 0-byte Lctx (Safecracker)
 			if (r->size() > 0)
 				loadLingoContext(*r);
