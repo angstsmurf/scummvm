@@ -29,6 +29,76 @@
 
 namespace Director {
 
+// Line heights of the common Windows TrueType fonts in Windows Director,
+// D4 to D7, by size. Windows sets a size of n points at n pixels per em,
+// and Director gives a line the font's hinted height at that size (its
+// VDMX record) plus its line gap, rounded, plus one pixel: T_FONT01 in
+// D7 matches all four fonts at 8 to 36 points, and so do the heights D4
+// stores in STXT. The Mac fonts the font map puts in their place have
+// other heights, so lines and fields take these.
+static const struct WinFontLineHeights {
+	const char *name;
+	byte heights[128];
+} winFontLineHeights[] = {
+	{ "Arial", {
+		  0,   3,   4,   5,   6,   8,   9,  10,  11,  13,  14,  15,  16,  17,  17,  18,
+		 20,  21,  23,  24,  25,  26,  27,  28,  29,  30,  33,  34,  34,  35,  37,  37,
+		 38,  40,  41,  42,  43,  44,  45,  46,  47,  49,  49,  51,  52,  52,  55,  56,
+		 58,  59,  60,  61,  63,  63,  64,  66,  68,  68,  69,  69,  70,  71,  72,  74,
+		 75,  76,  77,  78,  79,  80,  82,  83,  84,  85,  85,  86,  87,  91,  91,  92,
+		 93,  95,  95,  96,  98, 100, 100, 101, 103, 104, 103, 105, 107, 108, 108, 110,
+		111, 112, 113, 115, 116, 117, 119, 119, 120, 122, 123, 124, 125, 127, 128, 128,
+		130, 131, 133, 133, 135, 136, 137, 138, 139, 141, 142, 142, 143, 144, 146, 146,
+	} },
+	{ "Courier New", {
+		  0,   3,   4,   5,   7,   8,   8,  10,   9,  13,  13,  15,  16,  17,  18,  18,
+		 19,  21,  21,  22,  23,  24,  25,  26,  28,  30,  30,  31,  32,  33,  34,  34,
+		 37,  37,  38,  40,  40,  40,  41,  43,  43,  45,  46,  47,  48,  48,  50,  51,
+		 51,  52,  54,  57,  58,  59,  60,  61,  61,  63,  63,  64,  66,  67,  68,  69,
+		 70,  71,  72,  72,  74,  75,  76,  77,  78,  79,  80,  81,  82,  82,  84,  86,
+		 86,  87,  88,  89,  90,  90,  94,  96,  96,  97,  99,  99, 100, 100, 102, 103,
+		104, 106, 107, 107, 108, 110, 110, 111, 111, 114, 115, 115, 117, 118, 118, 119,
+		120, 121, 123, 124, 125, 126, 126, 128, 130, 131, 132, 134, 135, 136, 137, 138,
+	} },
+	{ "Times New Roman", {
+		  0,   3,   4,   5,   6,   8,   9,  10,  11,  13,  13,  15,  17,  17,  18,  19,
+		 21,  21,  22,  23,  24,  25,  27,  28,  29,  31,  31,  33,  35,  35,  36,  37,
+		 38,  39,  41,  42,  44,  45,  46,  46,  49,  50,  51,  52,  54,  55,  56,  56,
+		 58,  59,  60,  60,  63,  64,  64,  65,  67,  68,  70,  71,  72,  73,  74,  75,
+		 77,  78,  79,  80,  81,  82,  84,  85,  85,  87,  88,  89,  90,  92,  93,  94,
+		 94,  96,  98,  99, 100, 102, 103, 103, 105, 106, 108, 108, 109, 110, 112, 113,
+		114, 115, 116, 117, 119, 120, 121, 122, 123, 123, 127, 128, 129, 129, 131, 132,
+		133, 134, 136, 137, 137, 138, 139, 142, 142, 143, 144, 146, 146, 148, 149, 150,
+	} },
+	{ "Verdana", {
+		  0,   4,   5,   6,   7,   9,  10,  11,  11,  13,  13,  14,  15,  17,  18,  19,
+		 19,  21,  23,  24,  26,  26,  27,  29,  30,  32,  33,  33,  35,  36,  37,  39,
+		 39,  41,  42,  43,  45,  46,  47,  48,  49,  50,  52,  53,  54,  55,  56,  58,
+		 60,  60,  61,  62,  63,  66,  66,  67,  68,  69,  72,  73,  74,  74,  75,  77,
+		 79,  79,  80,  81,  83,  85,  86,  86,  87,  89,  90,  92,  93,  93,  95,  96,
+		 98,  99, 100, 101, 102, 103, 105, 107, 107, 108, 109, 111, 114, 114, 115, 116,
+		117, 120, 120, 121, 122, 123, 126, 127, 127, 128, 129, 131, 133, 133, 134, 135,
+		137, 139, 139, 140, 141, 143, 144, 146, 146, 147, 149, 150, 152, 152, 153, 155,
+	} },
+};
+
+static const WinFontLineHeights *findWinFontLineHeights(const Common::String &name) {
+	if (g_director->getPlatform() != Common::kPlatformWindows || g_director->getVersion() < 400)
+		return nullptr;
+
+	for (const WinFontLineHeights &font : winFontLineHeights) {
+		if (name.equalsIgnoreCase(font.name))
+			return &font;
+	}
+	return nullptr;
+}
+
+static void setWinFontLineHeights(const Common::String &name, int fontId) {
+	const WinFontLineHeights *font = findWinFontLineHeights(name);
+	if (font)
+		g_director->_wm->_fontMan->setLineHeights(fontId, font->heights, ARRAYSIZE(font->heights));
+}
+
 void Cast::loadFontMap(Common::SeekableReadStreamEndian &stream) {
 	if (stream.size() == 0)
 		return;
@@ -104,10 +174,37 @@ void Cast::loadFontMapV4(Common::SeekableReadStreamEndian &stream) {
 		} else {
 			entry->toFont = _vm->_wm->_fontMan->registerFontName(name, id);
 		}
+		setWinFontLineHeights(name, entry->toFont);
 		_fontMap[id] = entry;
 
 		debugC(3, kDebugLoading, "Cast::loadFontMapV4: Mapping %s font %d (%s) to %d", getPlatformAbbrev(platform), id, name.c_str(), _fontMap[id]->toFont);
 	}
+}
+
+// The font a script names. A Windows movie puts the Mac font of its
+// cross-platform map in a Windows font's place, as it does for the fonts of
+// its font map
+int Cast::getFontIdByName(const Common::String &name) {
+	Graphics::MacFontManager *fontMan = _vm->_wm->_fontMan;
+
+	if (_vm->getPlatform() == Common::kPlatformWindows && _fontXPlatformMap.contains(name)) {
+		int id = fontMan->registerFontName(_fontXPlatformMap[name]->toFont);
+		setWinFontLineHeights(name, id);
+		return id;
+	}
+
+	int id = fontMan->getFontIdByName(name);
+
+	// A Windows font with no Mac font in its place keeps its name, and so
+	// its line heights, as in the font map, rather than turn into Geneva,
+	// the font of a name the font manager does not know
+	const WinFontLineHeights *font = findWinFontLineHeights(name);
+	if (font && id == 1) {
+		id = fontMan->registerFontName(name);
+		fontMan->setLineHeights(id, font->heights, ARRAYSIZE(font->heights));
+	}
+
+	return id;
 }
 
 enum FXmpTokenType {

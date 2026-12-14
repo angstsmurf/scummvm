@@ -68,7 +68,8 @@ struct FontXPlatformInfo {
 
 	FontXPlatformInfo() : remapChars(false) {}
 };
-typedef Common::HashMap<Common::String, FontXPlatformInfo *> FontXPlatformMap;
+// Windows font names ignore case: D7 stores Arial as "arial" in its font map
+typedef Common::HashMap<Common::String, FontXPlatformInfo *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> FontXPlatformMap;
 
 struct FontMapEntry {
 	uint16 toFont;
@@ -159,6 +160,8 @@ public:
 
 	Common::String formatCastSummary(int castId);
 	PaletteV4 loadPalette(Common::SeekableReadStreamEndian &stream, int id);
+
+	int getFontIdByName(const Common::String &name);
 
 private:
 	void loadScriptV2(Common::SeekableReadStreamEndian &stream, uint16 id);

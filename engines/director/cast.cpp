@@ -840,8 +840,10 @@ void Cast::loadCast() {
 		delete r;
 	}
 
-	// Font Mapping D4
-	if ((r = _castArchive->getMovieResourceIfPresent(MKTAG('F', 'm', 'a', 'p'))) != nullptr) {
+	// Font Mapping D4. Director 7 keeps it with the cast library rather
+	// than the movie
+	if ((r = _castArchive->getMovieResourceIfPresent(MKTAG('F', 'm', 'a', 'p'))) != nullptr ||
+			(_vm->getVersion() >= 700 && (r = _castArchive->getFirstResource(MKTAG('F', 'm', 'a', 'p'), _libResourceId)) != nullptr)) {
 		loadFontMapV4(*r);
 		delete r;
 	}
