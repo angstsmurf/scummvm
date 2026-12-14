@@ -43,6 +43,9 @@
 #include "director/lingo/lingo-builtins.h"
 #include "director/lingo/lingo-code.h"
 #include "director/lingo/lingo-the.h"
+#ifdef USE_RUFFLE
+#include "director/lingo/xtras-cast/flash.h"
+#endif
 #include "director/debugger/debugtools.h"
 
 namespace Director {
@@ -2437,6 +2440,15 @@ void Lingo::setTheCast(Datum &id1, int field, Datum &d) {
 		return;
 	}
 
+#ifdef USE_RUFFLE
+	if (field == kTheFileName) {
+		if (CastMember *flash = Flash::replaceForFile(movie->getCast(id), id.member, member, d.asString())) {
+			member = flash;
+			movie->getScore()->refreshPointersForCastMemberID(id);
+		}
+	}
+#endif
+
 	member->setField(field, d);
 	movie->markModified(id);
 }
@@ -3047,6 +3059,15 @@ void Lingo::setObjectProp(Datum &obj, Common::String &propName, Datum &val) {
 			movie->markModified(id);
 			return;
 		}
+
+#ifdef USE_RUFFLE
+		if (propName.equalsIgnoreCase("fileName")) {
+			if (CastMember *flash = Flash::replaceForFile(movie->getCast(id), id.member, member, val.asString())) {
+				member = flash;
+				movie->getScore()->refreshPointersForCastMemberID(id);
+			}
+		}
+#endif
 
 		if (member->hasProp(propName)) {
 			member->setProp(propName, val);

@@ -41,6 +41,9 @@
 #include "director/window.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/bitmap.h"
+#ifdef USE_RUFFLE
+#include "director/lingo/xtras-cast/flash.h"
+#endif
 #include "director/castmember/digitalvideo.h"
 #include "director/castmember/palette.h"
 #include "director/castmember/sound.h"
@@ -2270,6 +2273,17 @@ void LB::b_pause(int nargs) {
 	g_director->getCurrentWindow()->_playbackPaused = true;
 }
 
+// Calls a sprite method of an Asset Xtra member, as sprite(n).play() does
+static bool callXtraSpriteMethod(int spriteNum, const char *name) {
+	Movie *movie = g_director->getCurrentMovie();
+	Channel *channel = movie ? movie->getScore()->getChannelById(spriteNum) : nullptr;
+	CastMember *member = (channel && channel->_sprite) ? movie->getCastMember(channel->_sprite->_castId) : nullptr;
+	if (!member || member->_type != kCastXtra)
+		return false;
+	Datum result;
+	return member->callSpriteMethod(channel, name, Common::Array<Datum>(), result);
+}
+
 void LB::b_play(int nargs) {
 	// Builtin function for play as used by the Director bytecode engine.
 	//
@@ -2288,8 +2302,9 @@ void LB::b_play(int nargs) {
 	case 1:
 		frame = g_lingo->pop();
 		if (frame.type == SPRITEREF && nargs == 1) {
-			// play(sprite n): start a Flash sprite. Flash is not played.
-			warning("STUB: b_play: Flash sprite %d not played", frame.u.i);
+			// play(sprite n): start a Flash sprite
+			if (!callXtraSpriteMethod(frame.u.i, "play"))
+				warning("b_play: sprite %d is no Flash sprite", frame.u.i);
 			return;
 		}
 		if (!(frame.type == INT && frame.u.i == 0 && nargs == 1))
@@ -2310,9 +2325,10 @@ void LB::b_play(int nargs) {
 }
 
 void LB::b_rewind(int nargs) {
-	// rewind(sprite n): rewind a Flash sprite. Flash is not played.
+	// rewind(sprite n): rewind a Flash sprite
 	Datum d = g_lingo->pop();
-	warning("STUB: b_rewind: %s", d.asString(true).c_str());
+	if (d.type != SPRITEREF || !callXtraSpriteMethod(d.u.i, "rewind"))
+		warning("b_rewind: %s is no Flash sprite", d.asString(true).c_str());
 }
 
 void LB::b_playAccel(int nargs) {
@@ -2988,6 +3004,13 @@ void LB::b_new(int nargs) {
 		member = new DigitalVideoCastMember(cast, id.member);
 	} else if (name.equalsIgnoreCase("sound")) {
 		member = new SoundCastMember(cast, id.member);
+	} else if (name.equalsIgnoreCase("bitmap")) {
+		// Egypt makes an empty #bitmap, then sets its fileName to a SWF
+		member = new BitmapCastMember(cast, id.member);
+#ifdef USE_RUFFLE
+	} else if (name.equalsIgnoreCase("flash")) {
+		member = Flash::createEmptyCastMember(cast, id.member);
+#endif
 	} else if (name.equalsIgnoreCase("MMBigImg")) {
 		// Egypt's magnifier: set gBI to new(#MMBigImg)
 		member = new MMBigImgCastMember(cast, id.member);

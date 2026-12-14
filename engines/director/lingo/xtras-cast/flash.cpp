@@ -45,6 +45,7 @@
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-code.h"
 #include "director/lingo/lingo-object.h"
+#include "director/lingo/lingo-the.h"
 #include "director/lingo/xtras-cast/flash.h"
 #include "director/lingo/xtras-cast/ruffle.h"
 
@@ -204,6 +205,34 @@ CastMember *createCastMember(Cast *cast, uint16 castId, XtraCastMember *xtra) {
 	return new FlashCastMember(cast, castId, *xtra);
 }
 
+CastMember *createEmptyCastMember(Cast *cast, uint16 castId) {
+	return new FlashCastMember(cast, castId);
+}
+
+CastMember *replaceForFile(Cast *cast, uint16 castId, CastMember *member, const Common::String &fileName) {
+	if (!cast || asFlash(member))
+		return nullptr;
+	Common::Path path = findPath(fileName);
+	Common::File f;
+	if (path.empty() || !f.open(path) || f.size() < 4)
+		return nullptr;
+	uint32 sig = f.readUint32BE() >> 8;
+	if (sig != MKTAG(0, 'F', 'W', 'S') && sig != MKTAG(0, 'C', 'W', 'S') && sig != MKTAG(0, 'Z', 'W', 'S'))
+		return nullptr;
+
+	debugC(2, kDebugLoading, "Flash::replaceForFile(): member %d becomes a Flash member for %s", castId, fileName.c_str());
+	CastMember *flash = new FlashCastMember(cast, castId);
+	// Replacing the member drops its cast info: keep the name and fileName
+	CastMemberInfo *info = cast->getCastMemberInfo(castId);
+	CastMemberInfo saved;
+	if (info)
+		saved = *info;
+	cast->createCastMember(castId, flash);
+	if (info)
+		*cast->getCastMemberInfo(castId) = saved;
+	return flash;
+}
+
 void updateScore(Score *score, bool &redraw, bool canRunLingo) {
 	redraw = false;
 	if (!s_flashMembers || s_flashMembers->empty())
@@ -302,6 +331,13 @@ void processMouseEvent(Score *score, const Common::Event &event) {
 
 } // End of namespace Flash
 
+FlashCastMember::FlashCastMember(Cast *cast, uint16 castId)
+		: CastMember(cast, castId) {
+	_type = kCastXtra;
+	_loaded = true;
+	flashMembers().push_back(this);
+}
+
 FlashCastMember::FlashCastMember(Cast *cast, uint16 castId, XtraCastMember &source)
 		: CastMember(cast, castId) {
 	_type = kCastXtra;
@@ -388,6 +424,36 @@ void FlashCastMember::load() {
 		break;
 	}
 
+	if (_swf.empty())
+		loadLinkedSwf();
+	readMovieInfo();
+}
+
+// A linked member reads its SWF from the file its fileName names
+bool FlashCastMember::loadLinkedSwf() {
+	Common::String name = _cast->getLinkedPath(_castId);
+	if (name.empty())
+		return false;
+	Common::Path path = findPath(name);
+	Common::File f;
+	if (path.empty() || !f.open(path)) {
+		warning("FlashCastMember: member %d: SWF %s not found", _castId, name.c_str());
+		return false;
+	}
+	Common::Array<byte> data(f.size());
+	if (f.size())
+		f.read(data.data(), f.size());
+	uint32 sig = data.size() >= 4 ? READ_BE_UINT32(data.data()) >> 8 : 0;
+	if (sig != MKTAG(0, 'F', 'W', 'S') && sig != MKTAG(0, 'C', 'W', 'S') && sig != MKTAG(0, 'Z', 'W', 'S')) {
+		warning("FlashCastMember: member %d: %s is no SWF", _castId, name.c_str());
+		return false;
+	}
+	_swf = data;
+	debugC(3, kDebugLoading, "FlashCastMember: member %d: linked SWF %s, %d bytes", _castId, name.c_str(), (int)data.size());
+	return true;
+}
+
+void FlashCastMember::readMovieInfo() {
 	if (_swf.empty())
 		return;
 
@@ -567,8 +633,55 @@ Common::Point FlashCastMember::getRegistrationOffset(int16 currentWidth, int16 c
 		_regPoint.y * currentHeight / _initialRect.height());
 }
 
+void FlashCastMember::setField(int field, const Datum &value) {
+	if (field != kTheFileName) {
+		CastMember::setField(field, value);
+		return;
+	}
+
+	// New media: the sprites showing the member start over on the new SWF
+	CastMember::setField(field, value);
+	_needsReload = false;
+	Common::Array<Channel *> channels;
+	for (auto &inst : _instances) {
+		channels.push_back(inst->channel);
+		freeInstance(inst);
+	}
+	_instances.clear();
+	_swf.clear();
+	_frameCount = 1;
+	_loaded = true;
+	bool found = loadLinkedSwf();
+	readMovieInfo();
+	if (found && _swfWidth && _swfHeight) {
+		_initialRect = Common::Rect(_swfWidth, _swfHeight);
+		_regPoint = Common::Point(_swfWidth / 2, _swfHeight / 2);
+	}
+	// Like a bitmap, 0 when the file was read, -43 when not
+	g_lingo->_theResult = found ? 0 : -43;
+	for (auto &channel : channels) {
+		channel->replaceWidget(CastMemberID(), true);
+		channel->setNeedsDraw();
+	}
+}
+
+// The sprite settings exist on the member too, as the defaults of its sprites
+static bool isStoredMemberProp(const Common::String &name) {
+	return isStoredSpriteProp(name) || name.equalsIgnoreCase("loop") || name.equalsIgnoreCase("posterFrame");
+}
+
+Datum FlashCastMember::getField(int field) {
+	if (field == kTheType || field == kTheCastType) {
+		Datum d = Common::String("flash");
+		d.type = SYMBOL;
+		return d;
+	}
+	return CastMember::getField(field);
+}
+
 bool FlashCastMember::hasProp(const Common::String &propName) {
-	if (propName.equalsIgnoreCase("frameCount") || propName.equalsIgnoreCase("frameRate"))
+	if (propName.equalsIgnoreCase("frameCount") || propName.equalsIgnoreCase("frameRate")
+			|| isStoredMemberProp(propName))
 		return true;
 	return CastMember::hasProp(propName);
 }
@@ -582,7 +695,24 @@ Datum FlashCastMember::getProp(const Common::String &propName) {
 		load();
 		return Datum((int)(_frameRate + 0.5));
 	}
+	if (isStoredMemberProp(propName)) {
+		if (_settings.contains(propName))
+			return _settings[propName];
+		if (propName.equalsIgnoreCase("loop"))
+			return Datum(1);
+		if (propName.equalsIgnoreCase("posterFrame"))
+			return Datum(1);
+		return defaultSpriteProp(propName);
+	}
 	return CastMember::getProp(propName);
+}
+
+void FlashCastMember::setProp(const Common::String &propName, const Datum &value, bool force) {
+	if (isStoredMemberProp(propName)) {
+		_settings[propName] = value;
+		return;
+	}
+	CastMember::setProp(propName, value, force);
 }
 
 static uint32 frameArg(RufflePlayer *player, const Datum &d) {
@@ -644,7 +774,7 @@ bool FlashCastMember::getSpriteProp(Channel *channel, const Common::String &name
 	else if (inst->settings.contains(name))
 		result = inst->settings[name];
 	else
-		result = defaultSpriteProp(name);
+		result = _settings.contains(name) ? _settings[name] : defaultSpriteProp(name);
 	return true;
 }
 

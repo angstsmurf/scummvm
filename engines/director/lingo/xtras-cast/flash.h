@@ -26,6 +26,7 @@
 
 #include "common/array.h"
 #include "common/events.h"
+#include "common/hashmap.h"
 #include "common/str.h"
 
 #include "director/castmember/castmember.h"
@@ -38,6 +39,13 @@ struct FlashInstance;
 namespace Flash {
 
 CastMember *createCastMember(Cast *cast, uint16 castId, XtraCastMember *xtra);
+// An empty member, as made by new(#flash)
+CastMember *createEmptyCastMember(Cast *cast, uint16 castId);
+// Setting the fileName of a member to a SWF file turns it into a Flash
+// member, as importing the file does in Director (Egypt sets it on a
+// new(#bitmap) member). Returns the member that takes its place, or
+// nullptr when the file is no SWF or the member already plays Flash.
+CastMember *replaceForFile(Cast *cast, uint16 castId, CastMember *member, const Common::String &fileName);
 
 // Called from the score loop: advances the Flash sprites of the score by
 // the time passed, redraws the changed ones and hands their getURL
@@ -52,12 +60,14 @@ void processKeyEvent(Score *score, const Common::Event &event);
 
 // "flash" asset Xtra member (Flash Asset Xtra, D6 to D8.5), played with
 // Ruffle. The SWF is the member's XMED child: u32 size, u32 1, u32 SWF
-// length, then the SWF. The xtra data is an 'FLSH' block:
+// length, then the SWF; a linked member reads the SWF file named by its
+// fileName instead. The xtra data is an 'FLSH' block:
 //   0x24 regPoint v, 0x28 regPoint h,
 //   0x2c rect top, 0x30 left, 0x34 bottom, 0x38 right
 // Each sprite of the member plays on its own player, as in Director.
 class FlashCastMember : public CastMember {
 public:
+	FlashCastMember(Cast *cast, uint16 castId);
 	FlashCastMember(Cast *cast, uint16 castId, XtraCastMember &source);
 	FlashCastMember(Cast *cast, uint16 castId, FlashCastMember &source);
 	~FlashCastMember() override;
@@ -71,8 +81,11 @@ public:
 	Common::Point getRegistrationOffset(int16 currentWidth, int16 currentHeight) override;
 	Common::Point getRegPoint() override { return _regPoint; }
 
+	Datum getField(int field) override;
+	void setField(int field, const Datum &value) override;
 	bool hasProp(const Common::String &propName) override;
 	Datum getProp(const Common::String &propName) override;
+	void setProp(const Common::String &propName, const Datum &value, bool force = false) override;
 	bool callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) override;
 	bool getSpriteProp(Channel *channel, const Common::String &name, Datum &result) override;
 	bool setSpriteProp(Channel *channel, const Common::String &name, const Datum &value) override;
@@ -88,9 +101,13 @@ public:
 	void endPass(Score *score);
 
 private:
+	// Member settings like directToStage, kept without changing playback
+	Common::HashMap<Common::String, Datum, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _settings;
 	FlashInstance *getInstance(Channel *channel, bool create = true);
 	void freeInstance(FlashInstance *inst);
 	void render(FlashInstance *inst, Graphics::ManagedSurface *surf);
+	bool loadLinkedSwf();
+	void readMovieInfo();
 
 	Common::Array<byte> _swf;
 	Common::Point _regPoint;
