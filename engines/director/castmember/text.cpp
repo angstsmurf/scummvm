@@ -302,8 +302,16 @@ void TextCastMember::importStxt(const Stxt *stxt) {
 	// set the text height to a minimal one.
 	//
 	// This fixes `number of chars` in Lingo Workshop
-	if (_textType == kTextTypeAdjustToFit && _ftext.empty())
+	if (growsWithText() && _ftext.empty())
 		_initialRect.setHeight(macFont.getSize() + (2 * _borderSize) + _gutterSize + _boxShadow);
+}
+
+// Whether the field's box follows the height of its text. The D2
+// projector (Spaceship Warlock) measures the text but never resizes the
+// member, so there every field keeps the member rect. D3 resizes adjust
+// fields (L-Zone FUN_0002e828), as D4 and later do.
+bool TextCastMember::growsWithText() const {
+	return _textType == kTextTypeAdjustToFit && g_director->getVersion() >= 300;
 }
 
 bool textWindowCallback(Graphics::WindowClick click, Common::Event &event, void *ptr) {
@@ -318,7 +326,7 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 	// subtracts the border, gutter and shadow from it.
 	int maxWidth = _initialRect.width() + _borderSize * 2 + _gutterSize * 2 + _boxShadow;
 
-	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), _lineSpacing, _borderSize, _gutterSize, _boxShadow, _textShadow, _textType != kTextTypeAdjustToFit, _textType == kTextTypeScrolling);
+	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), _lineSpacing, _borderSize, _gutterSize, _boxShadow, _textShadow, !growsWithText(), _textType == kTextTypeScrolling);
 	widget->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
 	// The default border colour is a palette index
 	if (g_director->_wm->_pixelformat.bytesPerPixel != 1)
@@ -341,13 +349,13 @@ Common::Rect TextCastMember::computeFieldDims(const Common::Rect &bbox) {
 
 	// An adjust-to-fit field grows with its text, so start it no larger
 	// than the member rect
-	if (_textType == kTextTypeAdjustToFit) {
+	if (growsWithText()) {
 		dims.right = MIN<int>(dims.right, dims.left + _initialRect.width());
 		dims.bottom = MIN<int>(dims.bottom, dims.top + _initialRect.height());
 	} else {
-		// Fixed, scrolling and limit fields. The projectors only check
-		// for adjust to fit, so a limit field gets the same box as a
-		// fixed one.
+		// Fixed, scrolling and limit fields, and every D2 field. The
+		// projectors only check for adjust to fit, so a limit field gets
+		// the same box as a fixed one.
 		if (g_director->getVersion() < 300) {
 			// The D2 projector ignores the size of the sprite in the
 			// score and takes the box from the member rect. It has no
@@ -831,8 +839,9 @@ Datum TextCastMember::getField(int field) {
 		break;
 	case kTheTextHeight:
 		// The height of a line of the text, called the lineHeight from D5
-		// on (T_FLDH01 in D4 and D5)
-		if (g_director->getVersion() >= 400 && _type == kCastText) {
+		// on (T_FLDH01 in D4 and D5). D3 gives TEGetStyle's line height
+		// of the first character (L-Zone FUN_000262d6).
+		if (g_director->getVersion() >= 300 && _type == kCastText) {
 			Graphics::MacText *text = layOutText();
 			d = MAX(text->getLineHeight(0), (int)_lineSpacing);
 			delete text;
