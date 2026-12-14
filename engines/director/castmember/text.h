@@ -74,6 +74,8 @@ public:
 	int getLineHeight(int line);
 
 	int getTextHeight();
+	Graphics::MacText *layOutText();
+	int getLaidOutHeight();
 
 	Common::String getTextFont();
 	Common::String getTextFont(int start, int end);

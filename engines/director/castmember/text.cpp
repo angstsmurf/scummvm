@@ -778,6 +778,30 @@ bool TextCastMember::hasField(int field) {
 	return CastMember::hasField(field);
 }
 
+// The text laid out as the field shows it, without a window
+Graphics::MacText *TextCastMember::layOutText() {
+	Graphics::MacFont macFont(_fontId, _fontSize, _textSlant);
+	return new Graphics::MacText(_ftext, g_director->_wm, &macFont, getForeColor(), getBackColor(),
+		_initialRect.width(), getAlignment(), _lineSpacing);
+}
+
+// The height of the whole text as laid out in the member's width, one
+// line for an empty text (DIRAPI FUN_68094d83)
+int TextCastMember::getLaidOutHeight() {
+	Graphics::MacText *text = layOutText();
+	int height = text->getTextHeight();
+	if (_ftext.empty() || height <= 0)
+		height = text->getLineHeight(0);
+	else if (_ptext.lastChar() == '\r')
+		height += text->getLineHeight(text->getLineCount() - 1); // MacText drops the empty last line
+	delete text;
+	if (height <= 0) {
+		Graphics::MacFont macFont(_fontId, _fontSize, _textSlant);
+		height = g_director->_wm->_fontMan->getFont(macFont)->getFontHeight();
+	}
+	return height;
+}
+
 Datum TextCastMember::getField(int field) {
 	Datum d;
 
@@ -806,7 +830,32 @@ Datum TextCastMember::getField(int field) {
 		d = getTextFont();
 		break;
 	case kTheTextHeight:
-		d = getTextHeight();
+		// The height of a line of the text, called the lineHeight from D5
+		// on (T_FLDH01 in D4 and D5)
+		if (g_director->getVersion() >= 400 && _type == kCastText) {
+			Graphics::MacText *text = layOutText();
+			d = MAX(text->getLineHeight(0), (int)_lineSpacing);
+			delete text;
+		} else {
+			d = getTextHeight();
+		}
+		break;
+	case kTheHeight:
+	case kTheRect:
+		// D4 to D7 give a field or button the height of its laid-out text,
+		// at least one line, whatever its box type and without border,
+		// margin or shadow (T_FLDH01 in each; D7 DIRAPI FUN_68064504,
+		// property 5). The width stays as stored. Egypt places its page
+		// numbers by it.
+		if (_type == kCastText || _type == kCastButton) {
+			int height = getLaidOutHeight();
+			if (field == kTheHeight)
+				d = height;
+			else
+				d = Datum(Common::Rect(_initialRect.width(), height));
+		} else {
+			d = CastMember::getField(field);
+		}
 		break;
 	case kTheTextSize:
 		d = getTextSize();
