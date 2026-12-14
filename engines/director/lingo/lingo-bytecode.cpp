@@ -1074,7 +1074,8 @@ static void v4TheEntityAssign(bool noCastLib) {
 			} else {
 				Datum castLib = g_lingo->pop();
 				Datum fieldID = g_lingo->pop();
-				fieldRef = Datum(CastMemberID(fieldID.asInt(), castLib.asInt()));
+				// A field given by name ((field "pages") in Egypt) is looked up
+				fieldRef = Datum(g_lingo->toCastMemberID(fieldID, castLib));
 			}
 			fieldRef.type = FIELDREF;
 			Datum chunkRef = LC::readChunkRef(fieldRef);
