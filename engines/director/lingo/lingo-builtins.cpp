@@ -242,7 +242,7 @@ static const BuiltinProto builtins[] = {
 	{ "isPastCuePoint",LB::b_isPastCuePoint,2, 2, 600, FBLTIN },	// 					D6 f
 	{ "mci",	 		LB::b_mci,			1, 1, 300, CBLTIN },	//		D3.1 c
 	{ "mciwait",		LB::b_mciwait,		1, 1, 300, CBLTIN },	//		D3.1 c
-	{ "sound",			LB::b_sound,		2, 3, 300, CBLTIN },	//		D3 c
+	{ "sound",			LB::b_sound,		1, 3, 300, HBLTIN },	//		D3 c, D7 f
 	{ "soundBusy",		LB::b_soundBusy,	1, 1, 300, FBLTIN },	//		D3 f
 	// Constants
 	{ "backspace",		LB::b_backspace,	0, 0, 200, KBLTIN },	// D2 konstant
@@ -4365,7 +4365,145 @@ void LB::b_mciwait(int nargs) {
 	g_lingo->func_mciwait(d.asString());
 }
 
+// sound(n) in D7 and later: the object of a sound channel, which
+// takes the play, stop, fadeIn and fadeOut methods
+class SoundChannelObject : public Object<SoundChannelObject> {
+public:
+	SoundChannelObject(int channel) : Object<SoundChannelObject>("SoundChannel"), _channel(channel) {
+		_objType = kXtraObj;
+	}
+
+	bool hasProp(const Common::String &propName) override {
+		return propName.equalsIgnoreCase("volume") || propName.equalsIgnoreCase("channel");
+	}
+	Datum getProp(const Common::String &propName) override {
+		if (propName.equalsIgnoreCase("channel"))
+			return Datum(_channel);
+		if (propName.equalsIgnoreCase("volume"))
+			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelVolume(_channel));
+		return Datum();
+	}
+	void setProp(const Common::String &propName, const Datum &value, bool force) override {
+		if (propName.equalsIgnoreCase("volume"))
+			g_director->getCurrentWindow()->getSoundManager()->setChannelVolume(_channel, CLIP<int>(value.asInt(), 0, 255));
+	}
+
+	static void m_play(int nargs);
+	static void m_stop(int nargs);
+	static void m_fadeIn(int nargs);
+	static void m_fadeOut(int nargs);
+
+	int _channel;
+};
+
+static MethodProto soundChannelMethods[] = {
+	{ "play",		SoundChannelObject::m_play,		0, 1, 700 },
+	{ "stop",		SoundChannelObject::m_stop,		0, 0, 700 },
+	{ "fadeIn",		SoundChannelObject::m_fadeIn,	0, 1, 700 },
+	{ "fadeOut",	SoundChannelObject::m_fadeOut,	0, 1, 700 },
+	{ nullptr, nullptr, 0, 0, 0 }
+};
+
+static int soundChannelOf(int nargs) {
+	return static_cast<SoundChannelObject *>(g_lingo->_state->me.u.obj)->_channel;
+}
+
+// play() or play(member) or play([#member: m, #loopCount: n])
+void SoundChannelObject::m_play(int nargs) {
+	int channel = soundChannelOf(nargs);
+	Datum arg = nargs > 0 ? g_lingo->pop() : Datum();
+	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
+
+	CastMemberID id;
+	int loopCount = 1;
+	if (arg.type == PARRAY) {
+		for (auto &it : arg.u.parr->arr) {
+			Common::String key = it.p.asString();
+			if (key.equalsIgnoreCase("member"))
+				id = it.v.asMemberID(kCastSound);
+			else if (key.equalsIgnoreCase("loopCount"))
+				loopCount = it.v.asInt();
+		}
+	} else if (arg.type != VOID) {
+		id = arg.asMemberID(kCastSound);
+	}
+
+	if (!id.member) {
+		warning("STUB: SoundChannelObject::m_play: replaying channel %d", channel);
+		g_lingo->pushVoid();
+		return;
+	}
+
+	// The loopCount overrides the loop flag of the member; 0 loops forever
+	CastMember *member = g_director->getCurrentMovie()->getCastMember(id);
+	if (member && member->_type == kCastSound) {
+		SoundCastMember *sound = static_cast<SoundCastMember *>(member);
+		bool looping = sound->_looping;
+		sound->_looping = loopCount != 1;
+		DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+		// A sound started during a fadeIn fades in with it (Sly Cooper
+		// calls fadeIn before play); playCastMember cancels fades
+		SoundChannel *chan = soundManager->getChannel(channel);
+		FadeParams fade(0, 0, 0, 0, false, false);
+		bool keepFade = chan && chan->fade;
+		if (keepFade)
+			fade = *chan->fade;
+		soundManager->playCastMember(id, channel, true);
+		if (keepFade) {
+			int left = fade.totalTicks - (g_director->getMacTicks() - fade.startTicks);
+			if (left > 0) {
+				int volume = fade.startVol + (fade.targetVol - fade.startVol) * (fade.totalTicks - left) / MAX(fade.totalTicks, 1);
+				soundManager->registerFade(channel, volume, fade.targetVol, left, fade.autoStop);
+			}
+		}
+		sound->_looping = looping;
+	}
+	g_lingo->pushVoid();
+}
+
+void SoundChannelObject::m_stop(int nargs) {
+	g_lingo->dropStack(nargs);
+	g_director->getCurrentWindow()->getSoundManager()->stopSound(soundChannelOf(nargs));
+	g_lingo->pushVoid();
+}
+
+// The D7 fades take milliseconds, 1000 by default
+static void soundChannelFade(int nargs, bool fadeIn) {
+	int channel = soundChannelOf(nargs);
+	int ms = 1000;
+	if (nargs > 0)
+		ms = g_lingo->pop().asInt();
+	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
+
+	g_director->getCurrentWindow()->getSoundManager()->registerFade(channel, fadeIn, ms * 60 / 1000);
+	g_director->getCurrentMovie()->getScore()->_activeFade = true;
+	g_lingo->pushVoid();
+}
+
+void SoundChannelObject::m_fadeIn(int nargs) {
+	soundChannelFade(nargs, true);
+}
+
+void SoundChannelObject::m_fadeOut(int nargs) {
+	soundChannelFade(nargs, false);
+}
+
 void LB::b_sound(int nargs) {
+	if (nargs == 1) {
+		Datum channel = g_lingo->pop();
+		if (g_director->getVersion() < 700) {
+			warning("b_sound: expected 2 or 3 args, not 1");
+			return;
+		}
+		static bool methodsReady = false;
+		if (!methodsReady) {
+			SoundChannelObject::initMethods(soundChannelMethods);
+			methodsReady = true;
+		}
+		g_lingo->push(Datum(new SoundChannelObject(channel.asInt())));
+		return;
+	}
+
 	// Builtin function for sound as used by the Director bytecode engine.
 	//
 	// Accepted arguments:
