@@ -869,6 +869,19 @@ bool ProjectorArchive::loadArchive(Common::SeekableReadStream *stream) {
 
 	for (uint32 i = 0; i < cnt; i++) {
 		tag = stream->readUint32BE();
+		if (i == 0 && tag != MKTAG('R', 'I', 'F', 'X') && tag != MKTAG('X', 'F', 'I', 'R') && tag != MKTAG('R', 'I', 'F', 'F')) {
+			// Director MX projectors pack the files into one block of
+			// compressed 'XtraFILE' chunks. The movie is found elsewhere;
+			// the built-in Xtras need only their names.
+			debugC(1, kDebugLoading, "ProjectorArchive::loadArchive(): packed files (tag %s), taking Xtra names from the dict", tag2str(tag));
+			for (auto &name : arr) {
+				Common::Path path = toSafePath(name).getLastComponent();
+				Common::String fileName = path.toString();
+				if (fileName.hasSuffixIgnoreCase(".x32") || fileName.hasSuffixIgnoreCase(".xtr"))
+					_xtraNames.push_back(fileName);
+			}
+			return true;
+		}
 		// Embedded Xtras are 'RIFF' blocks with a big-endian size, also in
 		// Windows projectors (Bad Milk); movies follow their own tag.
 		bool blockBigEndian = bigEndian;
