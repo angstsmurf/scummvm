@@ -1891,6 +1891,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "tesselmaniadx",		"TesselMania! Deluxe" },
 	{ "texturescape",		"Specular TextureScape" },
 	{ "thetowerxmas",		"TOWER/CD ~Christmas Disc~" },
+	{ "thieviusraccoonus",	"Sly Cooper: Thievius Raccoonus" },
 	{ "thisisspinaltap",	"This Is Spinal Tap" },
 	{ "timelapse",			"Timelapse" },
 	{ "trekfinalunity",		"Star Trek: The Next Generation - \"A Final Unity\"" },
@@ -10798,6 +10799,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	WINGAME2_l("sverigejakten", "", "STARTW95.EXE", "t:13b9b8939b4d35841805f97b9b298216", 2293279,
 									"DATA.CST", "t:5e63fa8c7a77ee41e0a6c294758140c2", 5616, Common ::SV_SWE, 851),
+
+	// SlySchool.com download; the projector name misspells the title
+	WINGAME1f("thieviusraccoonus", "", "Thevius Raccoonus.exe", "t:ad0b8bdc988293c9bcfdd712c90a57f9", 10160258, 850, GF_TRUECOLOR),
 
 	// Ein Fall für TKKG: Das geheimnisvolle Testament (bilingual DE/EN)
 	MACGAME2("tkkg8", "", "TKKG-Start", "8c1b4ddb1adff89deaba119f7cf8df7b", 197195,
