@@ -68,7 +68,7 @@ public:
 	Datum getProp(const Common::String &propName) override;
 	void setProp(const Common::String &propName, const Datum &value, bool force = false) override;
 	Datum getField(int field) override;
-	bool callSpriteMethod(const Common::String &name, const Common::Array<Datum> &args, Datum &result) override;
+	bool callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) override;
 
 	Common::String formatInfo() override;
 

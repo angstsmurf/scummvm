@@ -160,6 +160,7 @@ _flac=auto
 _mad=auto
 _opl2lpt=no
 _retrowave=auto
+_ruffle=no
 _nfm=auto
 _alsa=auto
 _seq_midi=auto
@@ -1194,6 +1195,8 @@ Optional Libraries:
 
   --with-retrowave-prefix=DIR prefix where libretrowave is installed (optional)
   --enable-retrowave          enable RetroWave OPL3 support
+  --with-ruffle-prefix=DIR    Ruffle tree with a built libruffle_scummvm (optional)
+  --enable-ruffle             enable Flash playback in Director with Ruffle
 
   --with-nfm-prefix=DIR  prefix where nFM is installed (optional)
   --enable-nfm           enable OPL2/3 support via nFM
@@ -1337,6 +1340,8 @@ for ac_option in $@; do
 	--enable-opl2lpt)             _opl2lpt=yes           ;;
 	--disable-opl2lpt)            _opl2lpt=no            ;;
 	--enable-retrowave)           _retrowave=yes         ;;
+	--enable-ruffle)              _ruffle=yes            ;;
+	--disable-ruffle)             _ruffle=no             ;;
 	--disable-retrowave)          _retrowave=no          ;;
 	--enable-nfm)                 _nfm=yes               ;;
 	--disable-nfm)                _nfm=no                ;;
@@ -1525,6 +1530,10 @@ for ac_option in $@; do
 		arg=`echo $ac_option | cut -d '=' -f 2`
 		IEEE1284_CFLAGS="-I$arg/include"
 		IEEE1284_LIBS="-L$arg/lib"
+		;;
+	--with-ruffle-prefix=*)
+		arg=`echo $ac_option | cut -d '=' -f 2`
+		RUFFLE_LIBS="-L$arg/target/release"
 		;;
 	--with-retrowave-prefix=*)
 		arg=`echo $ac_option | cut -d '=' -f 2`
@@ -5645,6 +5654,33 @@ if test "$_retrowave" = yes; then
 fi
 define_in_config_if_yes "$_retrowave" 'USE_RETROWAVE'
 echo "$_retrowave"
+
+#
+# Check for Ruffle (Flash player, libruffle_scummvm from a Ruffle tree:
+# cargo build --release -p ruffle_scummvm)
+#
+echocheck "Ruffle"
+if test "$_ruffle" = yes ; then
+	case $_host_os in
+	darwin*)
+		RUFFLE_SYSLIBS="-framework CoreFoundation -framework QuartzCore -framework CoreGraphics -framework Metal -framework Foundation -liconv -lobjc"
+		;;
+	*)
+		RUFFLE_SYSLIBS="-lpthread -ldl -lm"
+		;;
+	esac
+	cat > $TMPC << EOF
+#include <stddef.h>
+extern "C" void ruffle_player_free(void *p);
+int main(void) { ruffle_player_free(NULL); return 0; }
+EOF
+	cc_check $RUFFLE_LIBS -lruffle_scummvm $RUFFLE_SYSLIBS || _ruffle=no
+fi
+if test "$_ruffle" = yes; then
+	append_var LIBS "$RUFFLE_LIBS -lruffle_scummvm $RUFFLE_SYSLIBS"
+fi
+define_in_config_if_yes "$_ruffle" 'USE_RUFFLE'
+echo "$_ruffle"
 
 #
 # Check for nFM OPL2/3 library

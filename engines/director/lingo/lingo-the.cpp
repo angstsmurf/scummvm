@@ -2893,8 +2893,11 @@ void Lingo::getObjectProp(Datum &obj, Common::String &propName) {
 	} else if (obj.type == SPRITEREF) {
 		Common::String key = Common::String::format("%d%s", kTheSprite, propName.c_str());
 		CastMember *spriteMember = spriteXtraMember(obj);
+		Channel *spriteChannel = spriteMember ? _vm->getCurrentMovie()->getScore()->getChannelById(obj.u.i) : nullptr;
 		if (_theEntityFields.contains(key)) {
 			d = getTheSprite(obj, _theEntityFields[key]->field);
+		} else if (spriteMember && spriteMember->getSpriteProp(spriteChannel, propName, d)) {
+			// A property of the sprite's Xtra instance
 		} else if (spriteMember && spriteMember->hasProp(propName)) {
 			// A sprite property of an asset Xtra (Egypt's mmDithFileName)
 			d = spriteMember->getProp(propName);
@@ -3059,8 +3062,11 @@ void Lingo::setObjectProp(Datum &obj, Common::String &propName, Datum &val) {
 	} else if (obj.type == SPRITEREF) {
 		Common::String key = Common::String::format("%d%s", kTheSprite, propName.c_str());
 		CastMember *spriteMember = spriteXtraMember(obj);
+		Channel *spriteChannel = spriteMember ? _vm->getCurrentMovie()->getScore()->getChannelById(obj.u.i) : nullptr;
 		if (_theEntityFields.contains(key)) {
 			setTheSprite(obj, _theEntityFields[key]->field, val);
+		} else if (spriteMember && spriteMember->setSpriteProp(spriteChannel, propName, val)) {
+			// A property of the sprite's Xtra instance
 		} else if (spriteMember && spriteMember->hasProp(propName)) {
 			spriteMember->setProp(propName, val);
 		} else {

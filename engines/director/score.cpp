@@ -54,6 +54,7 @@
 #include "director/debugger/debugtools.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/xlibs/w/window.h"
+#include "director/lingo/xtras-cast/flash.h"
 
 namespace Director {
 
@@ -826,6 +827,14 @@ void Score::update() {
 	if (_activeFade) {
 		_activeFade = _soundManager->fadeChannels();
 	}
+
+#ifdef USE_RUFFLE
+	// Flash sprites play on their own clock, also between score frames
+	bool flashRedraw;
+	Flash::updateScore(this, flashRedraw, !_window->frozenLingoStateCount());
+	if (flashRedraw)
+		_window->render();
+#endif
 
 	// Process timeout events independently of the frame delay
 	if (_haveInteractivity && !_window->_playbackPaused) {

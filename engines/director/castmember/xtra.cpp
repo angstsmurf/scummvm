@@ -29,6 +29,7 @@
 #include "director/castmember/digitalvideo.h"
 #include "director/lingo/lingo-the.h"
 #include "director/lingo/xtras-cast/cursorxtra.h"
+#include "director/lingo/xtras-cast/flash.h"
 #include "director/lingo/xtras-cast/mmbigimg.h"
 #include "director/lingo/xtras-cast/mmdith.h"
 #include "director/lingo/xtras-cast/textxtra.h"
@@ -43,6 +44,9 @@ struct XtraCastMemberProto {
 
 static const XtraCastMemberProto xtraCastMemberProtos[] = {
 	{ "cursor", CursorXtra::createCastMember },
+#ifdef USE_RUFFLE
+	{ "flash", Flash::createCastMember },
+#endif
 	{ "MMBigImg", MMBigImg::createCastMember },
 	{ "MMDith", MMDith::createCastMember },
 	{ "quickTimeMedia", DigitalVideoCastMember::createFromXtra },

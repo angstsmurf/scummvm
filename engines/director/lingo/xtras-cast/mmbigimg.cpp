@@ -307,7 +307,7 @@ void MMBigImgCastMember::setProp(const Common::String &propName, const Datum &va
 	}
 }
 
-bool MMBigImgCastMember::callSpriteMethod(const Common::String &name, const Common::Array<Datum> &args, Datum &result) {
+bool MMBigImgCastMember::callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) {
 	if (!name.equalsIgnoreCase("MMSetOrg"))
 		return false;
 	if (args.size() < 2) {

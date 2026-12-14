@@ -41,6 +41,7 @@
 #include "director/castmember/castmember.h"
 #include "director/castmember/text.h"
 #include "director/debugger/debugtools.h"
+#include "director/lingo/xtras-cast/flash.h"
 
 namespace Director {
 
@@ -233,6 +234,11 @@ bool Movie::processSysEvent(Common::Event &event) {
 	}
 
 	Common::Point pos;
+
+#ifdef USE_RUFFLE
+	Flash::processMouseEvent(sc, event);
+	Flash::processKeyEvent(sc, event);
+#endif
 
 	switch (event.type) {
 	case Common::EVENT_MOUSEMOVE:

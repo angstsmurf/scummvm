@@ -89,7 +89,11 @@ public:
 	virtual bool colorsLiveOnSprite() { return false; }
 	// Sprite methods of asset Xtras, e.g. sprite(n).MMSetOrg(x, y); args
 	// exclude the sprite. Returns false if the member has no such method.
-	virtual bool callSpriteMethod(const Common::String &name, const Common::Array<Datum> &args, Datum &result) { return false; }
+	virtual bool callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) { return false; }
+	// Sprite properties that belong to the sprite's instance of an asset
+	// Xtra (a Flash sprite's frame). Return false if there is no such one.
+	virtual bool getSpriteProp(Channel *channel, const Common::String &name, Datum &result) { return false; }
+	virtual bool setSpriteProp(Channel *channel, const Common::String &name, const Datum &value) { return false; }
 
 	bool hasProp(const Common::String &propName) override;
 	Datum getProp(const Common::String &propName) override;

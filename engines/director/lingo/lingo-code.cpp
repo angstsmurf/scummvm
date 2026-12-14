@@ -1721,7 +1721,7 @@ void LC::call(const Common::String &name, int nargs, bool allowRetVal) {
 				for (int i = 1; i < nargs; i++)
 					args.push_back(g_lingo->_state->stack[g_lingo->_state->stack.size() - nargs + i]);
 				Datum result;
-				if (member->callSpriteMethod(name, args, result)) {
+				if (member->callSpriteMethod(channel, name, args, result)) {
 					g_lingo->dropStack(nargs);
 					if (allowRetVal)
 						g_lingo->push(result);
