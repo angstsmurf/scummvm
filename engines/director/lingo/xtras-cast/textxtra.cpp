@@ -244,6 +244,8 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 	Common::Array<PaigeStyle> styles;
 	Common::Array<Common::String> fonts;
 	Common::Array<uint32> runOffsets, runStyles;
+	Common::Array<uint32> parRunOffsets, parRunInfos;
+	Common::Array<int32> parJustifications;
 	bool hasText = false;
 
 	uint32 pos = 0;
@@ -339,11 +341,32 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 			}
 			break;
 		}
-		case kPaigeParInfoKey:
-			// justification is the first field of the first par_info
-			if (elements && !w.atEnd())
-				doc.justification = w.num();
+		case kPaigeParRunKey:
+			// offset, par_info index pairs
+			for (uint32 i = 0; i < elements && !w.atEnd(); i++) {
+				parRunOffsets.push_back(w.num());
+				parRunInfos.push_back(w.num());
+			}
 			break;
+		case kPaigeParInfoKey: {
+			// Fixed-size par_info records whose first field is the
+			// justification; the paragraph runs say which one applies
+			// (Sly Cooper's centred minigame scores use the second)
+			if (!elements)
+				break;
+			uint32 perPar = w.unpackedSize() / elements;
+			for (uint32 i = 0; i < elements && !w.atEnd(); i++) {
+				uint32 acc = 0;
+				bool first = true;
+				while (acc < perPar && w.next(value, itemSize)) {
+					if (first)
+						parJustifications.push_back(value);
+					first = false;
+					acc += itemSize;
+				}
+			}
+			break;
+		}
 		case kPaigeFontInfoKey: {
 			// font_info: name, alternate name, then numbers
 			Common::Array<Common::String> names;
@@ -367,6 +390,13 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 
 	if (!hasText && !findXMEDText(data, doc.text))
 		return false;
+
+	if (!parJustifications.empty()) {
+		uint32 parInfo = parRunInfos.empty() ? 0 : parRunInfos[0];
+		if (parInfo >= parJustifications.size())
+			parInfo = 0;
+		doc.justification = parJustifications[parInfo];
+	}
 
 	doc.runs.clear();
 	for (uint32 i = 0; i < runOffsets.size(); i++) {
