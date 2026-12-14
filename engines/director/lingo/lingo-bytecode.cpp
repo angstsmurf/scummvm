@@ -114,6 +114,8 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0x6a, LC::cb_deletenolib,	"b" },
 	{ 0x6b, LC::cb_v4theentitypushnolib, "b" },
 	{ 0x6c, LC::cb_v4theentityassignnolib, "b" },
+	{ 0x6e, LC::c_intpush,		"B" },	// D8 pushInt16
+	{ 0x6f, LC::c_intpush,		"B" },	// D8 pushInt32
 
 	{ 0x81, LC::c_intpush,		"W" },
 	{ 0x82, LC::c_argcnoretpush,"w" },
@@ -155,6 +157,8 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0xaa, LC::cb_deletenolib,	"w" },
 	{ 0xab, LC::cb_v4theentitypushnolib, "w" },
 	{ 0xac, LC::cb_v4theentityassignnolib, "w" },
+	{ 0xae, LC::c_intpush,		"W" },	// D8 pushInt16
+	{ 0xaf, LC::c_intpush,		"W" },	// D8 pushInt32
 	{ 0, nullptr, nullptr }
 };
 
