@@ -101,7 +101,8 @@ void SoundCastMember::load() {
 			tag = MKTAG('S', 'N', 'D', ' ');
 			sndId = (uint16)(_castId + _cast->_castIDoffset);
 		}
-	} else if (_cast->_version >= kFileVer600 && _cast->_version < kFileVer800) {
+	} else if (_cast->_version >= kFileVer600) {
+		// D6 and later: sndH/sndS pair (D8.5 too, with a shorter sndH), ediM or snd
 		for (auto &it : _children) {
 			if (it.tag == MKTAG('s', 'n', 'd', ' ')) {
 				sndId = it.index;
@@ -155,8 +156,6 @@ void SoundCastMember::load() {
 			}
 		}
 
-	} else {
-		warning("STUB: SoundCastMember::load(): Sounds not yet supported for version v%d (%d)", humanVersion(_cast->_version), _cast->_version);
 	}
 
 

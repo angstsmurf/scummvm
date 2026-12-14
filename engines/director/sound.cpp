@@ -1218,10 +1218,11 @@ bool MoaSoundFormatDecoder::loadHeaderStream(Common::SeekableReadStreamEndian &s
 	_format.numChannels = stream.readSint32BE();
 	_format.bytesPerFrame = stream.readSint32BE();
 	stream.read(_format.soundHeaderType, 16);
+	// The D8.5 sndH ends here (100 bytes, Sly Cooper's minigame music)
 	for (int i = 0; i < 63; i++) {
-		_format.platformData[i] = stream.readUint32BE();
+		_format.platformData[i] = (stream.size() - stream.pos() >= 4) ? stream.readUint32BE() : 0;
 	}
-	_format.bytesPerBlock = stream.readSint32BE();
+	_format.bytesPerBlock = (stream.size() - stream.pos() >= 4) ? stream.readSint32BE() : 0;
 
 	if (debugChannelSet(5, kDebugLoading)) {
 		debugC(5, kDebugLoading, "MoaSoundFormatDecoder: Loading header");
