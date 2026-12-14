@@ -87,6 +87,9 @@ MacWindow::MacWindow(const MacWindow &source) :
 	_innerDims(source._innerDims),
 	_dirtyRects(source._dirtyRects),
 	_hasScrollBar(source._hasScrollBar),
+	_shape(source._shape),
+	_shapeW(source._shapeW),
+	_shapeH(source._shapeH),
 	_mode(source._mode),
 
 	_macBorder(source._macBorder),
@@ -297,8 +300,9 @@ bool MacWindow::draw(ManagedSurface *g, bool forceRedraw) {
 	// Without a border on top, g holds exactly the content drawn last time
 	// unless something covered it, so copying the pixels that differ is
 	// enough. Games like Safecracker update the stage every few ms while
-	// only a small part of it changes.
-	if (!forceRedraw && !borderWasDirty && _borderIsEmpty && g->format == _composeSurface->format) {
+	// only a small part of it changes. A shaped window blanks pixels in g
+	// that still differ from the content, so it always copies everything.
+	if (!forceRedraw && !borderWasDirty && _borderIsEmpty && !hasShape() && g->format == _composeSurface->format) {
 		_lastDrawnArea = blitChangedContent(g);
 		return true;
 	}
@@ -307,11 +311,43 @@ bool MacWindow::draw(ManagedSurface *g, bool forceRedraw) {
 
 	g->blitFrom(*_composeSurface, Common::Rect(0, 0, _composeSurface->w, _composeSurface->h), Common::Point(_innerDims.left, _innerDims.top));
 
+	if (hasShape()) {
+		// Outside its shape the window is see-through; with nothing
+		// behind it, show black
+		Common::Rect content(_innerDims);
+		content.clip(Common::Rect(g->w, g->h));
+		for (int y = content.top; y < content.bottom; y++) {
+			for (int x = content.left; x < content.right; x++) {
+				if (!isInShape(x - _innerDims.left, y - _innerDims.top))
+					g->setPixel(x, y, _wm->_colorBlack);
+			}
+		}
+	}
+
 	// A fully transparent border (e.g. the borderless Director stage) draws nothing
 	if (!_borderIsEmpty)
 		g->transBlitFrom(_borderSurface, Common::Rect(0, 0, _borderSurface.w, _borderSurface.h), Common::Point(_dims.left, _dims.top), getBorderTransColor());
 
 	return true;
+}
+
+void MacWindow::setShape(const Common::Array<byte> &shape, int w, int h) {
+	_shape = shape;
+	_shapeW = w;
+	_shapeH = h;
+	if (_shape.size() < (uint)(w * h))
+		_shape.resize(w * h, 0);
+	_contentIsDirty = true;
+	if (_wm)
+		_wm->setFullRefresh(true);
+}
+
+bool MacWindow::isInShape(int x, int y) const {
+	if (!hasShape())
+		return true;
+	if (x < 0 || y < 0 || x >= _shapeW || y >= _shapeH)
+		return false;
+	return _shape[y * _shapeW + x] != 0;
 }
 
 void MacWindow::blit(ManagedSurface *g, Common::Rect &dest) {

@@ -164,6 +164,12 @@ bool DirectorEngine::pollModalEvent(Common::Event &event, bool &quit) {
 bool Window::processSysEvent(Common::Event &event) {
 	bool flag = false;
 
+	// A shaped window (dmm_window Xtra) does not get clicks outside its
+	// shape; on Windows they go to whatever lies behind it
+	if ((event.type == Common::EVENT_LBUTTONDOWN || event.type == Common::EVENT_RBUTTONDOWN) &&
+			_window->hasShape() && !_window->isInShape(event.mouse.x, event.mouse.y))
+		return true;
+
 	if (g_lingo) {
 		Window *prev = g_director->getCurrentWindow();
 		prev->incRefCount();

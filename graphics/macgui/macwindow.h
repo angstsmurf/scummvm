@@ -296,6 +296,18 @@ public:
 	ManagedSurface *getBorderSurface() override { return &_borderSurface; }
 
 	/**
+	 * Restricts the window to a shape, like a Windows window region.
+	 * @param shape One byte per content pixel, nonzero where the window shows;
+	 *              the rest of the window is drawn black and takes no clicks.
+	 *              Pass an empty array to show the whole window again.
+	 * @param w, h Size of the shape in pixels.
+	 */
+	void setShape(const Common::Array<byte> &shape, int w, int h);
+	bool hasShape() const { return !_shape.empty(); }
+	/** Whether a point in content coordinates is inside the window's shape. */
+	bool isInShape(int x, int y) const;
+
+	/**
 	 * Centers the window using the dimensions of the parent window manager, or undoes this; does
 	 * nothing if WM is null.
 	 */
@@ -449,6 +461,9 @@ protected:
 
 	Common::List<Common::Rect> _dirtyRects;
 	bool _hasScrollBar;
+
+	Common::Array<byte> _shape;
+	int _shapeW = 0, _shapeH = 0;
 
 	uint32 _mode;
 private:
