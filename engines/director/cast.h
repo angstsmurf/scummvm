@@ -107,7 +107,8 @@ public:
 	void loadCastData(Common::SeekableReadStreamEndian &stream, uint16 id, Resource *res);
 	void loadCastInfo(Common::SeekableReadStreamEndian &stream, uint16 id);
 	void loadCastLibInfo(Common::SeekableReadStreamEndian &stream, uint16 id);
-	void loadLingoContext(Common::SeekableReadStreamEndian &stream);
+	// capitalX: the context was tagged LctX, whose scripts have longer handler records
+	void loadLingoContext(Common::SeekableReadStreamEndian &stream, bool capitalX = false);
 	void loadExternalSound(Common::SeekableReadStreamEndian &stream);
 	void loadSord(Common::SeekableReadStreamEndian &stream);
 	bool importFileInto(int castId, const Common::Path &path);

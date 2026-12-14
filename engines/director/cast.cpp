@@ -988,14 +988,18 @@ void Cast::loadCast() {
 	if (_version >= kFileVer400 && !debugChannelSet(-1, kDebugNoBytecode)) {
 		// Try to load script context
 		// Even for multiple casts, ID is 1024
-		// D8.5+ movies may tag it LctX instead, with the same layout
+		// D8.5+ movies may tag it LctX instead, with the same layout; only
+		// the handler records of its scripts are longer
+		bool capitalX = false;
 		r = _castArchive->getFirstResource(MKTAG('L', 'c', 't', 'x'), libResourceId);
-		if (!r)
+		if (!r) {
 			r = _castArchive->getFirstResource(MKTAG('L', 'c', 't', 'X'), libResourceId);
+			capitalX = (r != nullptr);
+		}
 		if (r) {
 			// Empty cast libraries can have a 0-byte Lctx (Safecracker)
 			if (r->size() > 0)
-				loadLingoContext(*r);
+				loadLingoContext(*r, capitalX);
 			delete r;
 		}
 	}
@@ -1875,7 +1879,7 @@ private:
 	Common::HashMap<int32, LingoDec::ScriptNames *> _scriptnames;
 };
 
-void Cast::loadLingoContext(Common::SeekableReadStreamEndian &stream) {
+void Cast::loadLingoContext(Common::SeekableReadStreamEndian &stream, bool capitalX) {
 	if (_version >= kFileVer400) {
 		debugC(1, kDebugCompile, "Add D4 script context");
 
@@ -1944,7 +1948,7 @@ void Cast::loadLingoContext(Common::SeekableReadStreamEndian &stream) {
 				continue;
 			}
 			_lingoArchive->addCodeV4(*(r = _castArchive->getResource(MKTAG('L', 's', 'c', 'r'), entry.index)), i,
-					getArchive()->getPathName().toString(g_director->_dirSeparator), _version);
+					getArchive()->getPathName().toString(g_director->_dirSeparator), _version, capitalX);
 			delete r;
 		}
 
