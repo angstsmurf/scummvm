@@ -41,6 +41,7 @@
 #include "director/castmember/castmember.h"
 #include "director/castmember/text.h"
 #include "director/debugger/debugtools.h"
+#include "director/lingo/lingo-builtins.h"
 #include "director/lingo/xtras-cast/flash.h"
 
 namespace Director {
@@ -389,6 +390,20 @@ bool Movie::processSysEvent(Common::Event &event) {
 					if (_vm->_keyFlags & Common::KBD_CTRL) {
 						ev = kEventRightMouseUp;
 					}
+				}
+			}
+
+			// D7 sends hyperlinkClicked to the behaviours of a text sprite
+			// when the click lands on a link
+			if (g_director->getVersion() >= 700 && ev == kEventMouseUp && _currentHoveredSpriteId) {
+				Channel *channel = sc->getChannelById(_currentHoveredSpriteId);
+				Common::String link = (channel && channel->_sprite && channel->_sprite->_cast) ?
+					channel->_sprite->_cast->getHyperlinkAt(channel, pos) : Common::String();
+				if (!link.empty()) {
+					Common::Array<Datum> args;
+					args.push_back(Datum(link));
+					debugC(1, kDebugEvents, "Movie::processSysEvent(): hyperlinkClicked \"%s\" to sprite %d", link.c_str(), _currentHoveredSpriteId);
+					LB::sendSpriteMessage(_currentHoveredSpriteId, "hyperlinkClicked", args);
 				}
 			}
 

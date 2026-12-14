@@ -600,6 +600,8 @@ void Sprite::setHeight(int h) {
 // An unstretched sprite is drawn at the size of
 // its member, no matter what size the channel stores.
 bool Sprite::usesMemberSize() {
+	if (_cast && _cast->neverStretches())
+		return true;
 	if (!_cast || _stretch)
 		return false;
 

@@ -20,6 +20,8 @@
  */
 
 #include "common/endian.h"
+#include "common/file.h"
+#include "common/hashmap.h"
 
 #include "graphics/macgui/macfontmanager.h"
 #include "graphics/macgui/mactext.h"
@@ -32,7 +34,11 @@
 #include "director/castmember/xtra.h"
 #include "director/lingo/lingo-the.h"
 #include "director/lingo/xtras-cast/textxtra.h"
+#include "director/score.h"
+#include "director/sprite.h"
+#include "director/util.h"
 #include "director/window.h"
+#include "director/lingo/lingo.h"
 
 namespace Director {
 
@@ -468,6 +474,9 @@ TextXtraCastMember::TextXtraCastMember(Cast *cast, uint16 castId, TextXtraCastMe
 	_bkG = source._bkG;
 	_bkB = source._bkB;
 	_color = source._color.clone();
+	_useHypertextStyles = source._useHypertextStyles;
+	_fixedLineSpace = source._fixedLineSpace;
+	_html = source._html;
 	_loaded = source._loaded;
 	if (cast == source._cast)
 		_children = source._children;
@@ -585,8 +594,19 @@ Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 			b = sb * 0x101;
 		}
 
+		byte slant = run.slant;
+		if (!run.link.empty() && _useHypertextStyles) {
+			// Hypertext styles draw links blue and underlined
+			r = g = 0;
+			b = 0xffff;
+			slant |= 4;
+		}
 		result += Common::U32String(Common::String::format("\001\016%04x%02x%04x%04x%04x%04x",
-			fontIdForName(_cast, run.fontName), run.slant, run.fontSize, r, g, b));
+			fontIdForName(_cast, run.fontName), slant, run.fontSize, r, g, b));
+		// MacText carries a link on to the next chunks until another one
+		Common::String link = run.link.substr(0, 255);
+		if (!link.empty() || (i > 0 && !_runs[i - 1].link.empty()))
+			result += Common::U32String(Common::String::format("\001\016l%02x", link.size()) + link);
 		if (start < end)
 			result += Common::U32String(_text.begin() + start, _text.begin() + end);
 	}
@@ -597,6 +617,29 @@ bool TextXtraCastMember::getOwnBackColor(uint32 &color) {
 	load();
 	color = g_director->_wm->findBestColor(_bkR >> 8, _bkG >> 8, _bkB >> 8);
 	return true;
+}
+
+Graphics::MacText *TextXtraCastMember::layOut(int width, uint32 fgColor) {
+	uint32 bgColor;
+	getOwnBackColor(bgColor);
+
+	Graphics::TextAlign align = Graphics::kTextAlignLeft;
+	switch (_justification) {
+	case 1:
+		align = Graphics::kTextAlignCenter;
+		break;
+	case 2:
+	case 5:
+		align = Graphics::kTextAlignRight;
+		break;
+	default:
+		break;
+	}
+
+	Common::U32String text = getFormattedText(fgColor);
+	const TextXtra::StyleRun &run = firstRun();
+	Graphics::MacFont macFont(fontIdForName(_cast, run.fontName), run.fontSize, run.slant);
+	return new Graphics::MacText(text, g_director->_wm, &macFont, fgColor, bgColor, width, align, _fixedLineSpace);
 }
 
 Graphics::MacWidget *TextXtraCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {
@@ -631,7 +674,7 @@ Graphics::MacWidget *TextXtraCastMember::createWidget(Common::Rect &bbox, Channe
 	Graphics::MacFont macFont(fontIdForName(_cast, run.fontName), run.fontSize, run.slant);
 	Graphics::MacText *widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(),
 			bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, text, &macFont,
-			fgColor, bgColor, _initialRect.width(), align);
+			fgColor, bgColor, _initialRect.width(), align, _fixedLineSpace);
 	widget->draw();
 	return widget;
 }
@@ -754,7 +797,41 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 		_runs.clear();
 		_runs.push_back(run);
 		_text = Common::U32String(d.asString(), Common::kUtf8);
+		_html.clear();
 		setModified(true);
+		return;
+	}
+	case kTheBackColor: {
+		// A palette index, the background of the whole member
+		byte r, g, b;
+		uint32 color = g_director->transformColor(d.asInt());
+		if (g_director->_wm->_pixelformat.isCLUT8())
+			g_director->_wm->getPaletteEntry(color, r, g, b);
+		else
+			g_director->_wm->_pixelformat.colorToRGB(color, r, g, b);
+		_bkR = r * 0x101;
+		_bkG = g * 0x101;
+		_bkB = b * 0x101;
+		setModified(true);
+		return;
+	}
+	case kTheFileName: {
+		// Linking an .htm file imports it, styles and hyperlinks
+		CastMember::setField(field, d);
+		Common::String name = d.asString();
+		Common::Path path = findPath(name);
+		if (path.empty() && !name.contains('.'))
+			path = findPath(name + ".htm");
+		Common::File f;
+		if (path.empty() || !f.open(path)) {
+			warning("TextXtraCastMember::setField(): member %d: %s not found", _castId, name.c_str());
+			g_lingo->_theResult = -43;
+			return;
+		}
+		Common::String html = f.readString(0, f.size());
+		debugC(3, kDebugLoading, "TextXtraCastMember: member %d: imported %s, %d bytes", _castId, name.c_str(), (int)f.size());
+		setHtml(html);
+		g_lingo->_theResult = 0;
 		return;
 	}
 	case kTheTextFont:
@@ -762,6 +839,7 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 	case kTheTextStyle: {
 		// Setting it on the member restyles the whole text
 		firstRun();
+		_html.clear();
 		byte slant = (field == kTheTextStyle) ? parseSlant(d) : 0;
 		for (auto &run : _runs) {
 			if (field == kTheTextFont)
@@ -771,6 +849,7 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 			else
 				run.slant = slant;
 		}
+		fitHeight();
 		setModified(true);
 		return;
 	}
@@ -779,6 +858,446 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 	}
 
 	CastMember::setField(field, d);
+}
+
+// HTML import and export, as the HTML property and linked .htm files do it
+// (Egypt's encyclopaedia pages, written by Claris Home Page)
+
+static const struct {
+	const char *name;
+	uint32 ch;
+} kHtmlEntities[] = {
+	{ "amp", '&' }, { "lt", '<' }, { "gt", '>' }, { "quot", '"' }, { "apos", '\'' },
+	{ "nbsp", 0xa0 }, { "iexcl", 0xa1 }, { "cent", 0xa2 }, { "pound", 0xa3 }, { "sect", 0xa7 },
+	{ "copy", 0xa9 }, { "laquo", 0xab }, { "reg", 0xae }, { "deg", 0xb0 }, { "middot", 0xb7 },
+	{ "raquo", 0xbb }, { "iquest", 0xbf }, { "szlig", 0xdf },
+	{ "agrave", 0xe0 }, { "aacute", 0xe1 }, { "acirc", 0xe2 }, { "atilde", 0xe3 }, { "auml", 0xe4 },
+	{ "aring", 0xe5 }, { "aelig", 0xe6 }, { "ccedil", 0xe7 }, { "egrave", 0xe8 }, { "eacute", 0xe9 },
+	{ "ecirc", 0xea }, { "euml", 0xeb }, { "igrave", 0xec }, { "iacute", 0xed }, { "icirc", 0xee },
+	{ "iuml", 0xef }, { "ntilde", 0xf1 }, { "ograve", 0xf2 }, { "oacute", 0xf3 }, { "ocirc", 0xf4 },
+	{ "otilde", 0xf5 }, { "ouml", 0xf6 }, { "oslash", 0xf8 }, { "ugrave", 0xf9 }, { "uacute", 0xfa },
+	{ "ucirc", 0xfb }, { "uuml", 0xfc }, { "yacute", 0xfd }, { "yuml", 0xff },
+	{ "ndash", 0x2013 }, { "mdash", 0x2014 }, { "lsquo", 0x2018 }, { "rsquo", 0x2019 },
+	{ "ldquo", 0x201c }, { "rdquo", 0x201d }, { "hellip", 0x2026 }, { "trade", 0x2122 },
+};
+
+// &name; or &#NNN; at html[pos] ('&'); 0 when it is none
+static uint32 decodeHtmlEntity(const Common::String &html, uint &pos) {
+	uint end = pos + 1;
+	while (end < html.size() && end - pos < 10 && html[end] != ';' && html[end] != '&' && html[end] != '<' && !Common::isSpace(html[end]))
+		end++;
+	if (end >= html.size() || html[end] != ';')
+		return 0;
+	Common::String name(html.c_str() + pos + 1, end - pos - 1);
+	uint32 ch = 0;
+	if (name.hasPrefix("#")) {
+		if (name.size() > 1 && (name[1] == 'x' || name[1] == 'X'))
+			ch = strtol(name.c_str() + 2, nullptr, 16);
+		else
+			ch = atoi(name.c_str() + 1);
+		// Numbers below 256 are Windows characters (&#133; is the ellipsis)
+		if (ch >= 0x80 && ch < 0xa0) {
+			Common::U32String u = Common::String((char)ch).decode(Common::kWindows1252);
+			ch = u.empty() ? 0 : u[0];
+		}
+	} else {
+		for (auto &e : kHtmlEntities) {
+			if (name.equals(e.name)) {
+				ch = e.ch;
+				break;
+			}
+			// &Eacute; is the capital of &eacute;
+			if (e.ch >= 0xe0 && e.ch <= 0xfe && e.ch != 0xf7 && name.equalsIgnoreCase(e.name) && Common::isUpper(name[0])) {
+				ch = e.ch - 0x20;
+				break;
+			}
+		}
+	}
+	if (ch)
+		pos = end + 1;
+	return ch;
+}
+
+static bool parseHtmlColor(const Common::String &value, uint16 &r, uint16 &g, uint16 &b) {
+	static const struct {
+		const char *name;
+		uint32 rgb;
+	} kColors[] = {
+		{ "black", 0x000000 }, { "white", 0xffffff }, { "red", 0xff0000 }, { "green", 0x008000 },
+		{ "blue", 0x0000ff }, { "yellow", 0xffff00 }, { "gray", 0x808080 }, { "grey", 0x808080 },
+		{ "silver", 0xc0c0c0 }, { "maroon", 0x800000 }, { "navy", 0x000080 }, { "purple", 0x800080 },
+		{ "teal", 0x008080 }, { "olive", 0x808000 }, { "lime", 0x00ff00 }, { "aqua", 0x00ffff },
+		{ "fuchsia", 0xff00ff },
+	};
+	Common::String v = value;
+	v.trim();
+	uint32 rgb = 0;
+	bool found = false;
+	for (auto &c : kColors) {
+		if (v.equalsIgnoreCase(c.name)) {
+			rgb = c.rgb;
+			found = true;
+		}
+	}
+	if (!found) {
+		if (v.hasPrefix("#"))
+			v.deleteChar(0);
+		if (v.size() != 6)
+			return false;
+		char *end;
+		rgb = strtoul(v.c_str(), &end, 16);
+		if (*end)
+			return false;
+	}
+	r = ((rgb >> 16) & 0xff) * 0x101;
+	g = ((rgb >> 8) & 0xff) * 0x101;
+	b = (rgb & 0xff) * 0x101;
+	return true;
+}
+
+static const uint16 kHtmlFontSizes[] = { 9, 10, 12, 14, 18, 24, 36 };
+
+static bool sameStyle(const TextXtra::StyleRun &a, const TextXtra::StyleRun &b) {
+	return a.fontName == b.fontName && a.fontSize == b.fontSize && a.slant == b.slant &&
+		a.r == b.r && a.g == b.g && a.b == b.b && a.link == b.link;
+}
+
+void TextXtraCastMember::setHtml(const Common::String &html) {
+	load();
+
+	Common::U32String text;
+	Common::Array<TextXtra::StyleRun> runs;
+
+	// Text outside any FONT tag is Times 12 black
+	TextXtra::StyleRun cur;
+	cur.fontName = "Times";
+	cur.fontSize = 12;
+	cur.bkR = _bkR;
+	cur.bkG = _bkG;
+	cur.bkB = _bkB;
+	Common::Array<TextXtra::StyleRun> fontStack;
+	int bold = 0, italic = 0, underline = 0;
+	Common::String link;
+	int skip = 0;	// inside TITLE, SCRIPT or STYLE
+
+	auto emit = [&](uint32 ch) {
+		TextXtra::StyleRun st = cur;
+		st.slant = (bold ? 1 : 0) | (italic ? 2 : 0) | (underline ? 4 : 0);
+		st.link = link;
+		st.offset = text.size();
+		if (runs.empty() || !sameStyle(runs.back(), st)) {
+			if (!runs.empty() && runs.back().offset == text.size())
+				runs.back() = st;
+			else
+				runs.push_back(st);
+		}
+		text += ch;
+	};
+	auto endsWith = [&](const char *tail) {
+		uint n = strlen(tail);
+		if (text.size() < n)
+			return false;
+		for (uint i = 0; i < n; i++)
+			if (text[text.size() - n + i] != (uint32)tail[i])
+				return false;
+		return true;
+	};
+
+	uint pos = 0;
+	while (pos < html.size()) {
+		char c = html[pos];
+		if (c == '<') {
+			if (html.substr(pos, 4) == "<!--") {
+				size_t end = html.find("-->", pos + 4);
+				pos = (end == Common::String::npos) ? html.size() : end + 3;
+				continue;
+			}
+			size_t end = html.findFirstOf('>', pos);
+			if (end == Common::String::npos)
+				break;
+			Common::String tag(html.c_str() + pos + 1, end - pos - 1);
+			pos = end + 1;
+
+			// The name, then NAME=value attributes
+			uint i = 0;
+			bool closing = false;
+			if (i < tag.size() && tag[i] == '/') {
+				closing = true;
+				i++;
+			}
+			Common::String name;
+			while (i < tag.size() && !Common::isSpace(tag[i]) && tag[i] != '/')
+				name += tag[i++];
+			name.toLowercase();
+			Common::HashMap<Common::String, Common::String, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> attrs;
+			while (i < tag.size()) {
+				while (i < tag.size() && (Common::isSpace(tag[i]) || tag[i] == '/'))
+					i++;
+				Common::String key;
+				while (i < tag.size() && !Common::isSpace(tag[i]) && tag[i] != '=')
+					key += tag[i++];
+				while (i < tag.size() && Common::isSpace(tag[i]))
+					i++;
+				Common::String value;
+				if (i < tag.size() && tag[i] == '=') {
+					i++;
+					while (i < tag.size() && Common::isSpace(tag[i]))
+						i++;
+					if (i < tag.size() && (tag[i] == '"' || tag[i] == '\'')) {
+						char q = tag[i++];
+						while (i < tag.size() && tag[i] != q)
+							value += tag[i++];
+						i++;
+					} else {
+						while (i < tag.size() && !Common::isSpace(tag[i]))
+							value += tag[i++];
+					}
+				}
+				if (!key.empty())
+					attrs[key] = value;
+			}
+
+			if (name == "title" || name == "script" || name == "style") {
+				skip = MAX(0, skip + (closing ? -1 : 1));
+			} else if (name == "body" && !closing) {
+				if (attrs.contains("bgcolor"))
+					parseHtmlColor(attrs["bgcolor"], _bkR, _bkG, _bkB);
+			} else if (name == "font") {
+				if (closing) {
+					if (!fontStack.empty()) {
+						cur = fontStack.back();
+						fontStack.pop_back();
+					}
+				} else {
+					fontStack.push_back(cur);
+					if (attrs.contains("face")) {
+						Common::String face = attrs["face"];
+						size_t comma = face.findFirstOf(',');
+						if (comma != Common::String::npos)
+							face = face.substr(0, comma);
+						face.trim();
+						if (!face.empty())
+							cur.fontName = face;
+					}
+					if (attrs.contains("color"))
+						parseHtmlColor(attrs["color"], cur.r, cur.g, cur.b);
+					if (attrs.contains("size")) {
+						Common::String v = attrs["size"];
+						int size = atoi(v.c_str() + ((v.hasPrefix("+")) ? 1 : 0));
+						if (v.hasPrefix("+") || v.hasPrefix("-"))
+							size += 3;
+						cur.fontSize = kHtmlFontSizes[CLIP(size, 1, 7) - 1];
+					}
+				}
+			} else if (name == "b" || name == "strong") {
+				bold = MAX(0, bold + (closing ? -1 : 1));
+			} else if (name == "i" || name == "em") {
+				italic = MAX(0, italic + (closing ? -1 : 1));
+			} else if (name == "u") {
+				underline = MAX(0, underline + (closing ? -1 : 1));
+			} else if (name == "a") {
+				if (closing)
+					link.clear();
+				else if (attrs.contains("href"))
+					link = attrs["href"];
+			} else if (name == "br") {
+				emit('\r');
+			} else if (name == "p" || name == "div" || (name.size() == 2 && name[0] == 'h' && Common::isDigit(name[1]))) {
+				// A paragraph stands apart from the text before it
+				if (!text.empty() && !endsWith("\r"))
+					emit('\r');
+				if (!closing && !text.empty() && !endsWith("\r\r"))
+					emit('\r');
+			}
+			continue;
+		}
+
+		if (skip) {
+			pos++;
+			continue;
+		}
+
+		if (Common::isSpace(c)) {
+			// Runs of white space, line ends included, make one space
+			if (!text.empty() && !endsWith(" ") && !endsWith("\r"))
+				emit(' ');
+			pos++;
+			continue;
+		}
+
+		uint32 ch = 0;
+		if (c == '&')
+			ch = decodeHtmlEntity(html, pos);
+		if (!ch) {
+			ch = (byte)c;
+			pos++;
+			if (ch >= 0x80) {
+				// Raw bytes in the authoring machine's charset
+				Common::U32String u = Common::String((char)ch).decode(_cast->getFileEncoding());
+				ch = u.empty() ? ch : u[0];
+			}
+		}
+		emit(ch);
+	}
+
+	// No empty lines after the last one
+	while (!text.empty() && (text[text.size() - 1] == '\r' || text[text.size() - 1] == ' ')) {
+		text.deleteLastChar();
+		while (!runs.empty() && runs.back().offset >= text.size() && runs.size() > 1)
+			runs.pop_back();
+	}
+	if (runs.empty()) {
+		runs.push_back(cur);
+		runs.back().offset = 0;
+	}
+	runs[0].offset = 0;
+
+	_text = text;
+	_runs = runs;
+	_html = html;
+	fitHeight();
+	setModified(true);
+}
+
+static Common::String escapeHtml(const Common::U32String &text) {
+	Common::String result;
+	for (uint i = 0; i < text.size(); i++) {
+		uint32 ch = text[i];
+		switch (ch) {
+		case '&':
+			result += "&amp;";
+			break;
+		case '<':
+			result += "&lt;";
+			break;
+		case '>':
+			result += "&gt;";
+			break;
+		case '"':
+			result += "&quot;";
+			break;
+		case '\r':
+		case '\n':
+			result += "<br>\n";
+			break;
+		default:
+			if (ch < 0x80)
+				result += (char)ch;
+			else
+				result += Common::String::format("&#%d;", ch);
+			break;
+		}
+	}
+	return result;
+}
+
+Common::String TextXtraCastMember::toHtml() {
+	firstRun();
+	Common::String result = Common::String::format("<html>\n<head>\n<title>Untitled</title>\n</head>\n<body bgcolor=\"#%02X%02X%02X\">\n",
+		_bkR >> 8, _bkG >> 8, _bkB >> 8);
+	for (uint i = 0; i < _runs.size(); i++) {
+		const TextXtra::StyleRun &run = _runs[i];
+		uint32 start = MIN<uint32>(run.offset, _text.size());
+		uint32 end = (i + 1 < _runs.size()) ? MIN<uint32>(_runs[i + 1].offset, _text.size()) : _text.size();
+		if (start >= end)
+			continue;
+		int size = 3;
+		for (int s = 0; s < ARRAYSIZE(kHtmlFontSizes); s++)
+			if (run.fontSize >= kHtmlFontSizes[s])
+				size = s + 1;
+		Common::String open = Common::String::format("<font face=\"%s\" size=%d color=\"#%02X%02X%02X\">",
+			run.fontName.c_str(), size, run.r >> 8, run.g >> 8, run.b >> 8);
+		Common::String close = "</font>";
+		if (!run.link.empty()) {
+			open = Common::String::format("<a href=\"%s\">", run.link.c_str()) + open;
+			close += "</a>";
+		}
+		if (run.slant & 1) {
+			open += "<b>";
+			close = "</b>" + close;
+		}
+		if (run.slant & 2) {
+			open += "<i>";
+			close = "</i>" + close;
+		}
+		if (run.slant & 4) {
+			open += "<u>";
+			close = "</u>" + close;
+		}
+		result += open + escapeHtml(Common::U32String(_text.begin() + start, _text.begin() + end)) + close;
+	}
+	result += "\n</body>\n</html>\n";
+	return result;
+}
+
+// Imported text resizes the member to all its lines, like an adjusting
+// text box: Egypt pages a page through it 23 lines at a time
+void TextXtraCastMember::fitHeight() {
+	if (_initialRect.width() <= 0)
+		return;
+	Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
+	int height = text->getTextHeight();
+	delete text;
+	if (height <= 0 || height == _initialRect.height())
+		return;
+	_initialRect.bottom = _initialRect.top + height;
+	debugC(3, kDebugText, "TextXtraCastMember::fitHeight(): member %d is %d high", _castId, height);
+	// The sprites showing the member grow with it, see Sprite::usesMemberSize
+	Movie *movie = g_director->getCurrentMovie();
+	Score *score = movie ? movie->getScore() : nullptr;
+	if (!score)
+		return;
+	for (auto &channel : score->_channels) {
+		if (!channel || !channel->_sprite || channel->_sprite->_cast != this)
+			continue;
+		debugC(3, kDebugText, "  sprite %dx%d stretch %d, member %dx%d", channel->_sprite->_width, channel->_sprite->_height,
+			channel->_sprite->_stretch, _initialRect.width(), _initialRect.height());
+		channel->replaceWidget(CastMemberID(), true);
+		channel->setNeedsDraw();
+	}
+}
+
+Common::String TextXtraCastMember::getHyperlinkAt(Channel *channel, Common::Point pos) {
+	Graphics::MacText *text = channel ? dynamic_cast<Graphics::MacText *>(channel->_widget) : nullptr;
+	if (!text || !text->getDimensions().contains(pos))
+		return Common::String();
+	return text->getMouseLink(pos.x, pos.y).encode(Common::kUtf8);
+}
+
+bool TextXtraCastMember::hasProp(const Common::String &propName) {
+	return propName.equalsIgnoreCase("html") || propName.equalsIgnoreCase("useHypertextStyles") ||
+		propName.equalsIgnoreCase("fixedLineSpace") || CastMember::hasProp(propName);
+}
+
+Datum TextXtraCastMember::getProp(const Common::String &propName) {
+	if (propName.equalsIgnoreCase("html")) {
+		load();
+		return Datum(_html.empty() ? toHtml() : _html);
+	}
+	if (propName.equalsIgnoreCase("useHypertextStyles"))
+		return Datum(_useHypertextStyles ? 1 : 0);
+	if (propName.equalsIgnoreCase("fixedLineSpace"))
+		return Datum(_fixedLineSpace);
+	return CastMember::getProp(propName);
+}
+
+void TextXtraCastMember::setProp(const Common::String &propName, const Datum &value, bool force) {
+	if (propName.equalsIgnoreCase("html")) {
+		setHtml(value.asString());
+		return;
+	}
+	if (propName.equalsIgnoreCase("useHypertextStyles")) {
+		_useHypertextStyles = value.asInt() != 0;
+		setModified(true);
+		return;
+	}
+	if (propName.equalsIgnoreCase("fixedLineSpace")) {
+		_fixedLineSpace = MAX(0, value.asInt());
+		fitHeight();
+		setModified(true);
+		return;
+	}
+	CastMember::setProp(propName, value, force);
 }
 
 Common::String TextXtraCastMember::formatInfo() {

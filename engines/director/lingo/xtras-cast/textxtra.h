@@ -29,6 +29,10 @@
 
 #include "director/castmember/castmember.h"
 
+namespace Graphics {
+class MacText;
+}
+
 namespace Director {
 
 class XtraCastMember;
@@ -44,6 +48,7 @@ struct StyleRun {
 	byte slant = 0;			// Mac style bits: bold 1, italic 2, underline 4...
 	uint16 r = 0, g = 0, b = 0;	// 16-bit components
 	uint16 bkR = 0xffff, bkG = 0xffff, bkB = 0xffff;
+	Common::String link;	// HREF of a hyperlink, empty elsewhere
 };
 
 struct XMEDDocument {
@@ -74,23 +79,39 @@ public:
 
 	Graphics::MacWidget *createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) override;
 	bool hasOwnColors() override { return true; }
+	// D7 never scales text: resizing a text sprite resizes the member's box
+	bool neverStretches() override { return true; }
 	bool getOwnBackColor(uint32 &color) override;
 
 	bool hasField(int field) override;
 	Datum getField(int field) override;
 	void setField(int field, const Datum &value) override;
 
+	bool hasProp(const Common::String &propName) override;
+	Datum getProp(const Common::String &propName) override;
+	void setProp(const Common::String &propName, const Datum &value, bool force = false) override;
+
 	Common::String formatInfo() override;
+
+	// The HREF of the hyperlink under a point of a sprite showing the member
+	Common::String getHyperlinkAt(Channel *channel, Common::Point pos) override;
 
 	Common::U32String _text;
 	Common::Array<TextXtra::StyleRun> _runs;	// sorted by offset, first at 0
 	int _justification = 0;
 	uint16 _bkR = 0xffff, _bkG = 0xffff, _bkB = 0xffff;
 	Datum _color;	// COLORREF set by Lingo, VOID until then
+	bool _useHypertextStyles = false;
+	int _fixedLineSpace = 0;
+	Common::String _html;	// the HTML of a member linked to an .htm file
 
 private:
 	TextXtra::StyleRun &firstRun();
 	Common::U32String getFormattedText(uint32 spriteColor);
+	Graphics::MacText *layOut(int width, uint32 fgColor);
+	void setHtml(const Common::String &html);
+	Common::String toHtml();
+	void fitHeight();
 };
 
 } // End of namespace Director

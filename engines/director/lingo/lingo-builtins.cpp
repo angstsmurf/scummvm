@@ -170,6 +170,7 @@ static const BuiltinProto builtins[] = {
 	{ "integerp",		LB::b_integerp,		1, 1, 200, FBLTIN },	// D2 f
 	{ "objectp",		LB::b_objectp,		1, 1, 200, FBLTIN },	// D2 f
 	{ "pictureP",		LB::b_pictureP,		1, 1, 400, FBLTIN },	//			D4 f
+	{ "pointInHyperlink", LB::b_pointInHyperlink, 2, 2, 700, FBLTIN },	//	D7 f
 	{ "stringp",		LB::b_stringp,		1, 1, 200, FBLTIN },	// D2 f
 	{ "symbolp",		LB::b_symbolp,		1, 1, 200, FBLTIN },	// D2 f
 	{ "symbol",		LB::b_symbol,		1, 1, 600, FBLTIN },	//							D6 f
@@ -4931,6 +4932,29 @@ void LB::b_trackType(int nargs) {
 	Datum result("video");
 	result.type = SYMBOL;
 	g_lingo->push(result);
+}
+
+void LB::b_pointInHyperlink(int nargs) {
+	Datum point = g_lingo->pop();
+	Datum whichSprite = g_lingo->pop();
+	Score *score = g_director->getCurrentMovie()->getScore();
+	Channel *channel = score->getChannelById(whichSprite.type == SPRITEREF ? whichSprite.u.i : whichSprite.asInt());
+	if (point.type != POINT || !channel || !channel->_sprite || !channel->_sprite->_cast) {
+		g_lingo->push(Datum(0));
+		return;
+	}
+	Common::Point pos(point.u.farr->arr[0].asInt(), point.u.farr->arr[1].asInt());
+	g_lingo->push(Datum(channel->_sprite->_cast->getHyperlinkAt(channel, pos).empty() ? 0 : 1));
+}
+
+// Sends a message to the behaviours of a sprite, as sendSprite does
+void LB::sendSpriteMessage(uint16 spriteNum, const Common::String &msgName, const Common::Array<Datum> &args) {
+	g_lingo->push(Datum((int)spriteNum));
+	g_lingo->push(Datum(Common::String(msgName)));
+	for (uint i = 0; i < args.size(); i++)
+		g_lingo->push(args[i]);
+	g_lingo->push(Datum(0));
+	b_sendSprite(2 + args.size());
 }
 
 void LB::b_trackEnabled(int nargs) {
