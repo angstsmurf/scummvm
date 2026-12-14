@@ -88,6 +88,12 @@ public:
 
 	int getInterLinear() { return _canvas._interLinear; }
 	void setInterLinear(int interLinear);
+	/**
+	 * Place every line this many pixels below the previous one, whatever
+	 * its fonts, as a TextEdit record with a fixed lineHeight does. The
+	 * glyphs keep their size, so lines may overlap. 0 turns it off.
+	 */
+	void setFixedLineHeight(int height);
 	void setMaxWidth(int maxWidth);
 	void setDefaultFormatting(uint16 fontId, byte textSlant, uint16 fontSize,
 														uint16 palinfo1, uint16 palinfo2, uint16 palinfo3);

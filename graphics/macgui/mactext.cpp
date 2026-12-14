@@ -703,6 +703,18 @@ int MacText::getLineHeight(int line) {
 	return _canvas.getLineHeight(line);
 }
 
+void MacText::setFixedLineHeight(int height) {
+	if (_canvas._fixedLineHeight == height)
+		return;
+
+	_canvas._fixedLineHeight = height;
+
+	recalcDims();
+	_fullRefresh = true;
+	render();
+	_contentIsDirty = true;
+}
+
 void MacText::setInterLinear(int interLinear) {
 	_canvas._interLinear = interLinear;
 
@@ -954,7 +966,7 @@ void MacText::removeLastLine() {
 	if (!_canvas._text.size())
 		return;
 
-	int h = getLineHeight(_canvas._text.size() - 1) + _canvas._interLinear;
+	int h = _canvas._fixedLineHeight > 0 ? _canvas._fixedLineHeight : getLineHeight(_canvas._text.size() - 1) + _canvas._interLinear;
 
 	_canvas._surface->fillRect(Common::Rect(0, _canvas._textMaxHeight - h, _canvas._surface->w, _canvas._textMaxHeight), _canvas._tbgcolor);
 
