@@ -122,11 +122,11 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 
 	_gameDataDir = Common::FSNode(ConfMan.getPath("path"));
 
-	SearchMan.addDirectory(_gameDataDir, 0, 5);
+	SearchMan.addDirectory(_gameDataDir, 0, 8);
 
 	for (uint i = 0; Director::directoryGlobs[i]; i++) {
 		Common::String directoryGlob = directoryGlobs[i];
-		SearchMan.addSubDirectoryMatching(_gameDataDir, directoryGlob, 0, 5);
+		SearchMan.addSubDirectoryMatching(_gameDataDir, directoryGlob, 0, 8);
 	}
 
 	// Enable Macintosh gamma correction. This resolves the issue of Mac games appearing too dark.
