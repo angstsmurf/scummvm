@@ -76,6 +76,13 @@ SoundChannel *DirectorSound::getChannel(int soundChannel) {
 	return _channels[soundChannel];
 }
 
+// The length of a sound in milliseconds, or 0 when it is not known (a
+// looping sound, or a stream that cannot seek)
+static uint32 streamLengthMs(Audio::AudioStream *stream) {
+	Audio::SeekableAudioStream *seekable = dynamic_cast<Audio::SeekableAudioStream *>(stream);
+	return seekable ? seekable->getLength().msecs() : 0;
+}
+
 void DirectorSound::playFile(Common::String filename, int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return;
@@ -91,6 +98,7 @@ void DirectorSound::playFile(Common::String filename, int soundChannel) {
 
 	setChannelDefaultVolume(soundChannel);
 	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, sound, -1, mixerVolume(_channels[soundChannel]->volume));
+	_channels[soundChannel]->lengthMs = streamLengthMs(sound);
 	_channels[soundChannel]->originalRate = (int)_mixer->getChannelRate(_channels[soundChannel]->handle);
 	if (_channels[soundChannel]->pitchShiftPercent != 100) {
 		_mixer->setChannelRate(_channels[soundChannel]->handle, _channels[soundChannel]->originalRate*_channels[soundChannel]->pitchShiftPercent/100);
@@ -161,6 +169,7 @@ void DirectorSound::playStream(Audio::AudioStream &stream, int soundChannel) {
 
 
 	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, &stream, -1, mixerVolume(_channels[soundChannel]->volume));
+	_channels[soundChannel]->lengthMs = streamLengthMs(&stream);
 	_channels[soundChannel]->originalRate = (int)_mixer->getChannelRate(_channels[soundChannel]->handle);
 	if (_channels[soundChannel]->pitchShiftPercent != 100) {
 		_mixer->setChannelRate(_channels[soundChannel]->handle, _channels[soundChannel]->originalRate*_channels[soundChannel]->pitchShiftPercent/100);
@@ -368,6 +377,22 @@ void DirectorSound::cancelFade(int soundChannel) {
 		delete _channels[soundChannel]->fade;
 		_channels[soundChannel]->fade = nullptr;
 	}
+}
+
+// the elapsedTime of sound(n), D8: milliseconds played of the current sound
+uint32 DirectorSound::getChannelElapsedTime(int soundChannel) {
+	if (!isChannelActive(soundChannel))
+		return 0;
+	return _mixer->getSoundElapsedTime(_channels[soundChannel]->handle);
+}
+
+// the endTime of sound(n), D8: where the current sound ends, in
+// milliseconds. Both are 0 on an idle channel, which games test for
+// (Rhem 4 restarts its ambient sounds when endTime = elapsedTime)
+uint32 DirectorSound::getChannelEndTime(int soundChannel) {
+	if (!isChannelActive(soundChannel))
+		return 0;
+	return _channels[soundChannel]->lengthMs;
 }
 
 bool DirectorSound::isChannelActive(int soundChannel) {
@@ -1237,6 +1262,14 @@ Audio::AudioStream *AudioFileDecoder::getAudioStream(bool looping, bool forPuppe
 	} else if (magic1 == MKTAG('F', 'O', 'R', 'M') &&
 				(magic2 == MKTAG('A', 'I', 'F', 'F') || magic2 == MKTAG('A', 'I', 'F', 'C'))) {
 		stream = Audio::makeAIFFStream(copiedStream, disposeAfterUse);
+	} else if ((magic1 >> 8) == MKTAG(0, 'I', 'D', '3') || (magic1 & 0xffe00000) == 0xffe00000) {
+		// MP3, with or without an ID3 tag (Rhem 4 sound(n).playFile)
+#ifdef USE_MAD
+		stream = Audio::makeMP3Stream(copiedStream, disposeAfterUse);
+#else
+		warning("AudioFileDecoder: MP3 support not compiled in for %s", _path.c_str());
+		delete copiedStream;
+#endif
 	} else {
 		warning("Unknown file type for %s", _path.c_str());
 		delete copiedStream;

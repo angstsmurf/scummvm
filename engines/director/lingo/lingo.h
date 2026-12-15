@@ -571,6 +571,10 @@ public:
 	SymbolHash _methods;
 	// D10+ _movie, _player... objects, created on first use
 	Common::HashMap<Common::String, AbstractObject *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _topLevelObjects;
+	// The sounds queued with sound(n).queue(), per channel, which play()
+	// without an argument starts. Only the first is kept: the rest of the
+	// queue (and setPlayList) is not supported
+	Common::HashMap<int, Datum> _soundQueue;
 	XLibOpenerFuncHash _xlibOpeners;
 	XLibCloserFuncHash _xlibClosers;
 	XLibTypeHash _xlibTypes;

@@ -161,8 +161,11 @@ struct SoundChannel {
 	// a stop at the end of a loop.
 	Audio::LoopableAudioStream *loopPtr;
 
+	// The length of the playing sound in milliseconds, 0 if not known
+	uint32 lengthMs;
+
 	SoundChannel(): handle(), lastPlayedSound(SoundID()), stopOnZero(true), fromLastMovie(false), volume(255), originalRate(-1),
-		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), newPuppet(false), movieChanged(false), loopPtr(nullptr),
+		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), newPuppet(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
 		lastCuePointIndex(-1) {}
 };
 
@@ -226,6 +229,8 @@ public:
 	bool fadeChannels();
 
 	bool isChannelActive(int soundChannel);
+	uint32 getChannelElapsedTime(int soundChannel);
+	uint32 getChannelEndTime(int soundChannel);
 	uint8 getChannelVolume(int soundChannel);
 	void setChannelVolume(int channel, uint8 volume);
 	int8 getChannelBalance(int soundChannel);

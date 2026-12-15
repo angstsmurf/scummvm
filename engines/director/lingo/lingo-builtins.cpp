@@ -4423,13 +4423,22 @@ public:
 	}
 
 	bool hasProp(const Common::String &propName) override {
-		return propName.equalsIgnoreCase("volume") || propName.equalsIgnoreCase("channel");
+		return propName.equalsIgnoreCase("volume") || propName.equalsIgnoreCase("channel") ||
+			propName.equalsIgnoreCase("status") || propName.equalsIgnoreCase("elapsedTime") ||
+			propName.equalsIgnoreCase("endTime");
 	}
 	Datum getProp(const Common::String &propName) override {
 		if (propName.equalsIgnoreCase("channel"))
 			return Datum(_channel);
+		// D8+: 0 idle, 1 loading, 2 queued, 3 playing, 4 paused
+		if (propName.equalsIgnoreCase("status"))
+			return Datum(g_director->getCurrentWindow()->getSoundManager()->isChannelActive(_channel) ? 3 : 0);
 		if (propName.equalsIgnoreCase("volume"))
 			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelVolume(_channel));
+		if (propName.equalsIgnoreCase("elapsedTime"))
+			return Datum((int)g_director->getCurrentWindow()->getSoundManager()->getChannelElapsedTime(_channel));
+		if (propName.equalsIgnoreCase("endTime"))
+			return Datum((int)g_director->getCurrentWindow()->getSoundManager()->getChannelEndTime(_channel));
 		return Datum();
 	}
 	void setProp(const Common::String &propName, const Datum &value, bool force) override {
@@ -4438,18 +4447,22 @@ public:
 	}
 
 	static void m_play(int nargs);
+	static void m_queue(int nargs);
 	static void m_stop(int nargs);
 	static void m_fadeIn(int nargs);
 	static void m_fadeOut(int nargs);
+	static void m_playFile(int nargs);
 
 	int _channel;
 };
 
 static MethodProto soundChannelMethods[] = {
 	{ "play",		SoundChannelObject::m_play,		0, 1, 700 },
+	{ "queue",		SoundChannelObject::m_queue,	1, 1, 800 },
 	{ "stop",		SoundChannelObject::m_stop,		0, 0, 700 },
 	{ "fadeIn",		SoundChannelObject::m_fadeIn,	0, 1, 700 },
 	{ "fadeOut",	SoundChannelObject::m_fadeOut,	0, 1, 700 },
+	{ "playFile",	SoundChannelObject::m_playFile,	1, 1, 800 },
 	{ nullptr, nullptr, 0, 0, 0 }
 };
 
@@ -4457,11 +4470,26 @@ static int soundChannelOf(int nargs) {
 	return static_cast<SoundChannelObject *>(g_lingo->_state->me.u.obj)->_channel;
 }
 
+// queue(member) or queue([#member: m, #loopCount: n, ...]), D8
+void SoundChannelObject::m_queue(int nargs) {
+	int channel = soundChannelOf(nargs);
+	Datum arg = g_lingo->pop();
+	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
+	if (!g_lingo->_soundQueue.contains(channel))
+		g_lingo->_soundQueue[channel] = arg;
+	g_lingo->pushVoid();
+}
+
 // play() or play(member) or play([#member: m, #loopCount: n])
 void SoundChannelObject::m_play(int nargs) {
 	int channel = soundChannelOf(nargs);
 	Datum arg = nargs > 0 ? g_lingo->pop() : Datum();
 	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
+
+	if (arg.type == VOID && g_lingo->_soundQueue.contains(channel)) {
+		arg = g_lingo->_soundQueue[channel];
+		g_lingo->_soundQueue.erase(channel);
+	}
 
 	CastMemberID id;
 	int loopCount = 1;
@@ -4526,6 +4554,15 @@ static void soundChannelFade(int nargs, bool fadeIn) {
 
 	g_director->getCurrentWindow()->getSoundManager()->registerFade(channel, fadeIn, ms * 60 / 1000);
 	g_director->getCurrentMovie()->getScore()->_activeFade = true;
+	g_lingo->pushVoid();
+}
+
+// sound(n).playFile(path), D8: plays an external sound file
+void SoundChannelObject::m_playFile(int nargs) {
+	int channel = soundChannelOf(nargs);
+	Datum path = g_lingo->pop();
+	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
+	g_director->getCurrentWindow()->getSoundManager()->playFile(path.asString(), channel);
 	g_lingo->pushVoid();
 }
 
