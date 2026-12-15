@@ -108,6 +108,7 @@ MODULE_OBJS = \
 	lingo/xlibs/f/flushxobj.o \
 	lingo/xlibs/f/fplayxobj.o \
 	lingo/xlibs/f/fsutil.o \
+	lingo/xlibs/g/gammaxobj.o \
 	lingo/xlibs/g/genutils.o \
 	lingo/xlibs/g/getpath.o \
 	lingo/xlibs/g/getscreenrectsxfcn.o \
@@ -136,6 +137,7 @@ MODULE_OBJS = \
 	lingo/xlibs/m/miscx.o \
 	lingo/xlibs/m/mmaskxobj.o \
 	lingo/xlibs/m/mmovie.o \
+	lingo/xlibs/m/monitorfadexcmd.o \
 	lingo/xlibs/m/moovxobj.o \
 	lingo/xlibs/m/movemousejp.o \
 	lingo/xlibs/m/movemousexobj.o \
@@ -155,6 +157,7 @@ MODULE_OBJS = \
 	lingo/xlibs/p/popupmenuxobj.o \
 	lingo/xlibs/p/porta.o \
 	lingo/xlibs/p/prefpath.o \
+	lingo/xlibs/p/prefsfolder.o \
 	lingo/xlibs/p/printomatic.o \
 	lingo/xlibs/p/processxobj.o \
 	lingo/xlibs/p/putcurs.o \

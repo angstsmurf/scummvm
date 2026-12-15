@@ -75,6 +75,7 @@
 #include "director/lingo/xlibs/f/fplayxobj.h"
 #include "director/lingo/xlibs/f/fsutil.h"
 #include "director/lingo/xlibs/f/flushmousexfcn.h"
+#include "director/lingo/xlibs/g/gammaxobj.h"
 #include "director/lingo/xlibs/g/genutils.h"
 #include "director/lingo/xlibs/g/getpath.h"
 #include "director/lingo/xlibs/g/getscreenrectsxfcn.h"
@@ -101,6 +102,7 @@
 #include "director/lingo/xlibs/m/miscx.h"
 #include "director/lingo/xlibs/m/mmaskxobj.h"
 #include "director/lingo/xlibs/m/mmovie.h"
+#include "director/lingo/xlibs/m/monitorfadexcmd.h"
 #include "director/lingo/xlibs/m/moovxobj.h"
 #include "director/lingo/xlibs/m/movemousejp.h"
 #include "director/lingo/xlibs/m/movemousexobj.h"
@@ -120,6 +122,7 @@
 #include "director/lingo/xlibs/p/popupmenuxobj.h"
 #include "director/lingo/xlibs/p/porta.h"
 #include "director/lingo/xlibs/p/prefpath.h"
+#include "director/lingo/xlibs/p/prefsfolder.h"
 #include "director/lingo/xlibs/p/printomatic.h"
 #include "director/lingo/xlibs/p/processxobj.h"
 #include "director/lingo/xlibs/p/putcurs.h"
@@ -332,6 +335,7 @@ static const struct XLibProto {
 	XLIBDEF(FlushXObj,			kXObj,			300),	// D3
 	XLIBDEF(FPlayXObj,			kXObj,			200),	// D2
 	XLIBDEF(GLU32Xtra,			kXtraObj,					500),	// D5
+	XLIBDEF(GammaXObj,			kXObj,			400),	// D4
 	XLIBDEF(GenUtilsXObj,		kXObj,			400),	// D4
 	XLIBDEF(GetDirXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(GetPathXObj,			kXObj,					400),	// D4
@@ -364,6 +368,7 @@ static const struct XLibProto {
 	XLIBDEF(Misc,				kXObj,			400),	// D4
 	XLIBDEF(MiscX,				kXObj,			400),	// D4
 	XLIBDEF(MMaskXObj,			kXObj,			400),	// D4
+	XLIBDEF(MonitorFadeXCMD,	kXObj,			400),	// D4
 	XLIBDEF(MoovXObj,			kXObj,			300),	// D3
 	XLIBDEF(MoveMouseJPXObj,	kXObj,			400),	// D4
 	XLIBDEF(MoveMouseXObj,		kXObj,			400),	// D4
@@ -389,6 +394,7 @@ static const struct XLibProto {
 	XLIBDEF(PopUpMenuXObj,		kXObj,			200),	// D2
 	XLIBDEF(Porta,				kXObj,			300),	// D3
 	XLIBDEF(PrefPath,			kXObj,			400),	// D4
+	XLIBDEF(PrefsFolderXObj,	kXObj,			400),	// D4
 	XLIBDEF(PrintOMaticXObj,	kXObj | kXtraObj,400),	// D4
 	XLIBDEF(ProcessXObj,		kXObj,			400),	// D4
 	XLIBDEF(PutcursXObj,		kXObj,			400),	// D4
