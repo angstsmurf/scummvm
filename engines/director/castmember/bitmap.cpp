@@ -303,6 +303,10 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId, BitmapCastMember &
 	_picture = source._picture ? new Picture(*source._picture) : nullptr;
 	_ditheredImg = nullptr;
 	_matte = nullptr;
+	if (source._alpha) {
+		_alpha = new Graphics::Surface();
+		_alpha->copyFrom(*source._alpha);
+	}
 
 	_pitch = source._pitch;
 	_regX = source._regX;
@@ -342,6 +346,37 @@ BitmapCastMember::~BitmapCastMember() {
 		delete _matte;
 		_matte = nullptr;
 	}
+
+	freeAlpha();
+}
+
+void BitmapCastMember::freeAlpha() {
+	if (_alpha) {
+		_alpha->free();
+		delete _alpha;
+		_alpha = nullptr;
+	}
+	if (_alphaScaled) {
+		_alphaScaled->free();
+		delete _alphaScaled;
+		_alphaScaled = nullptr;
+	}
+}
+
+const Graphics::Surface *BitmapCastMember::getAlphaMask(const Common::Rect &bbox) {
+	if (!_alpha || bbox.isEmpty())
+		return nullptr;
+	if (_alpha->w == bbox.width() && _alpha->h == bbox.height())
+		return _alpha;
+	if (!_alphaScaled || _alphaScaled->w != bbox.width() || _alphaScaled->h != bbox.height()) {
+		if (_alphaScaled) {
+			_alphaScaled->free();
+			delete _alphaScaled;
+		}
+		// Nearest-neighbour, like copyStretchImg does for the image
+		_alphaScaled = _alpha->scale(bbox.width(), bbox.height(), false);
+	}
+	return _alphaScaled;
 }
 
 Graphics::MacWidget *BitmapCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {
@@ -706,6 +741,48 @@ Common::String BitmapCastMember::formatInfo() {
 	}
 }
 
+// The ALFA child of a D8.5+ bitmap: one byte of alpha per pixel, rows padded
+// to an even width, PackBits-compressed unless stored at its full size
+static Graphics::Surface *decodeAlfa(Common::SeekableReadStream &stream, int w, int h) {
+	if (w <= 0 || h <= 0)
+		return nullptr;
+
+	int pitch = w + (w & 1);
+	uint32 size = pitch * h;
+	Common::Array<byte> data(size, 0xff);
+
+	if ((uint32)stream.size() == size) {
+		stream.read(data.data(), size);
+	} else {
+		uint32 pos = 0;
+		while (pos < size && !stream.eos()) {
+			byte c = stream.readByte();
+			if (stream.eos())
+				break;
+			if (c < 0x80) {
+				for (int i = 0; i <= c; i++) {
+					byte b = stream.readByte();
+					if (pos < size)
+						data[pos++] = b;
+				}
+			} else if (c > 0x80) {
+				byte b = stream.readByte();
+				for (int i = 0; i < 257 - c && pos < size; i++)
+					data[pos++] = b;
+			}
+		}
+		if (pos != size)
+			warning("BitmapCastMember::load(): ALFA unpacked to %d bytes, expected %d for %dx%d", pos, size, w, h);
+	}
+
+	Graphics::Surface *alpha = new Graphics::Surface();
+	alpha->create(w, h, Graphics::PixelFormat::createFormatCLUT8());
+	for (int y = 0; y < h; y++)
+		memcpy(alpha->getBasePtr(0, y), &data[y * pitch], w);
+
+	return alpha;
+}
+
 void BitmapCastMember::load() {
 	if (_loaded && !_needsReload)
 		return;
@@ -723,8 +800,10 @@ void BitmapCastMember::load() {
 	uint16 realId = 0;
 
 	Image::ImageDecoder *img = nullptr;
+	BITDDecoder *bitd = nullptr;
 	Common::SeekableReadStream *pic = nullptr;
 
+	int alfaId = -1;
 	if (_cast->_version >= kFileVer400) {
 		for (auto &it : _children) {
 			if (it.tag == MKTAG('B', 'I', 'T', 'D')) {
@@ -733,6 +812,19 @@ void BitmapCastMember::load() {
 
 				pic = _cast->getResource(tag, imgId);
 				break;
+			}
+		}
+		// D8.5+ keeps a JPEG-compressed bitmap in an ediM child, with
+		// its alpha channel, if any, in an ALFA child
+		if (!pic) {
+			for (auto &it : _children) {
+				if (it.tag == MKTAG('e', 'd', 'i', 'M')) {
+					imgId = it.index;
+					tag = it.tag;
+					pic = _cast->getResource(tag, imgId);
+				} else if (it.tag == MKTAG('A', 'L', 'F', 'A')) {
+					alfaId = it.index;
+				}
 			}
 		}
 
@@ -826,11 +918,19 @@ void BitmapCastMember::load() {
 		img = new DIBDecoder();
 		break;
 
+	case MKTAG('e', 'd', 'i', 'M'): {
+		debugC(2, kDebugLoading, "****** Loading 'ediM' id: %d, %d bytes", imgId, (int)pic->size());
+		Image::JPEGDecoder *jpeg = new Image::JPEGDecoder();
+		jpeg->setOutputPixelFormat(Graphics::PixelFormat(4, 8, 8, 8, 8, 24, 16, 8, 0));
+		img = jpeg;
+		break;
+	}
+
 	case MKTAG('B', 'I', 'T', 'D'):
 		debugC(2, kDebugLoading, "****** Loading 'BITD' id: %d (%d), %d bytes", imgId, realId, (int)pic->size());
 
 		if (w > 0 && h > 0) {
-			img = new BITDDecoder(w, h, _bitsPerPixel, _pitch, g_director->getPalette(), _cast->_version);
+			img = bitd = new BITDDecoder(w, h, _bitsPerPixel, _pitch, g_director->getPalette(), _cast->_version);
 		} else if (pic->size() == 0) {
 			// zero-length bitmap
 		} else {
@@ -864,6 +964,25 @@ void BitmapCastMember::load() {
 	setPicture(*img, true);
 	_isChanged = wasChanged;
 
+	// D7 32-bit bitmaps can ask for their alpha channel to be followed
+	// (F13's Murder and Mayhem screensaver: the FOR SALE sign)
+	if (bitd && bitd->getAlpha() && _cast->_version >= kFileVer700 && (_updateFlags & kFlagFollowAlpha)) {
+		_alpha = new Graphics::Surface();
+		_alpha->copyFrom(*bitd->getAlpha());
+	}
+
+	// D8.5+ keeps the alpha channel of a JPEG (ediM) bitmap in an ALFA child.
+	// A 32-bit BITD carries its own alpha plane, which the ALFA repeats.
+	if (alfaId >= 0)
+		debugC(5, kDebugImages, "BitmapCastMember::load(): ALFA %d for %s %d (%dx%d), updateFlags: %x", alfaId, tag2str(tag), imgId, img->getSurface()->w, img->getSurface()->h, _updateFlags);
+	if (alfaId >= 0 && !_alpha && (_updateFlags & kFlagFollowAlpha)) {
+		Common::SeekableReadStream *alfa = _cast->getResource(MKTAG('A', 'L', 'F', 'A'), alfaId);
+		if (alfa) {
+			_alpha = decodeAlfa(*alfa, img->getSurface()->w, img->getSurface()->h);
+			delete alfa;
+		}
+	}
+
 	if (ConfMan.getBool("dump_scripts")) {
 
 		Common::String prepend = _cast->getMacName();
@@ -890,6 +1009,7 @@ void BitmapCastMember::unload() {
 
 	delete _picture;
 	_picture = new Picture();
+	freeAlpha();
 
 	if (_ditheredImg) {
 		_ditheredImg->free();
@@ -914,6 +1034,7 @@ PictureReference *BitmapCastMember::getPicture() const {
 void BitmapCastMember::setPicture(PictureReference &picture) {
 	delete _picture;
 	_picture = new Picture(*picture._picture);
+	freeAlpha();
 
 	// Force redither
 	if (_ditheredImg) {
@@ -930,6 +1051,7 @@ void BitmapCastMember::setPicture(PictureReference &picture) {
 void BitmapCastMember::setPicture(Image::ImageDecoder &image, bool adjustSize) {
 	delete _picture;
 	_picture = new Picture(image);
+	freeAlpha();
 	if (adjustSize) {
 		auto surf = image.getSurface();
 		_size = surf->pitch * surf->h + _picture->getPaletteSize();

@@ -200,6 +200,18 @@ DirectorPlotData Channel::getPlotData() {
 	if (needsSrcAlpha(pd.srf))
 		pd.srcAlpha = true;
 
+	// A 32-bit bitmap that follows its alpha channel draws through it with
+	// the inks that copy the image, or its inverse. F13 relies on both:
+	// Murder and Mayhem's FOR SALE sign is copy ink, and Evil Genius's
+	// monitor glare is a black image with the glare in its alpha, drawn
+	// notCopy so it comes out white. Other inks are unverified.
+	if (pd.srf && !_sprite->_hasQuad && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
+			((BitmapCastMember *)_sprite->_cast)->hasAlpha() &&
+			(_sprite->_ink == kInkTypeCopy || _sprite->_ink == kInkTypeNotCopy || _sprite->_ink == kInkTypeMatte ||
+			 _sprite->_ink == kInkTypeBackgndTrans || _sprite->_ink == kInkTypeBlend)) {
+		pd.alphaMask = ((BitmapCastMember *)_sprite->_cast)->getAlphaMask(getBbox());
+	}
+
 	pd.srfMask = nullptr;
 	// A D2/D3 text member on a button sprite is drawn as a button, which
 	// keeps its frame like a button member does.

@@ -1128,6 +1128,53 @@ void DirectorPlotData::inkBlitSurface(Common::Rect &srcRect, const Graphics::Sur
 	Common::Rect srfClip = srf->getBounds();
 	bool failedBoundsCheck = false;
 
+	if (alphaMask) {
+		// A bitmap with an alpha channel: blend each pixel by its own
+		// alpha, scaled down by any sprite blend
+		const Graphics::PixelFormat &fmt = d->_wm->_pixelformat;
+		srcPoint.y = abs(srcRect.top - destRect.top);
+		for (int i = 0; i < destRect.height(); i++, srcPoint.y++) {
+			srcPoint.x = abs(srcRect.left - destRect.left);
+			for (int j = 0; j < destRect.width(); j++, srcPoint.x++) {
+				if (!srfClip.contains(srcPoint)) {
+					failedBoundsCheck = true;
+					continue;
+				}
+				int a = 255;
+				if (srcPoint.x < alphaMask->w && srcPoint.y < alphaMask->h)
+					a = *(const byte *)alphaMask->getBasePtr(srcPoint.x, srcPoint.y);
+				if (alpha)
+					a = a * (255 - alpha) / 255;
+				if (a == 0)
+					continue;
+				uint32 srcColor = srf->getPixel(srcPoint.x, srcPoint.y);
+				if (a == 255 && ink != kInkTypeNotCopy) {
+					dst->setPixel(destRect.left + j, destRect.top + i, srcColor);
+					continue;
+				}
+				uint32 dstColor = dst->getPixel(destRect.left + j, destRect.top + i);
+				byte rS, gS, bS, rD, gD, bD;
+				if (fmt.bytesPerPixel == 1) {
+					d->_wm->getPaletteEntry(srcColor, rS, gS, bS);
+					d->_wm->getPaletteEntry(dstColor, rD, gD, bD);
+				} else {
+					fmt.colorToRGB(srcColor, rS, gS, bS);
+					fmt.colorToRGB(dstColor, rD, gD, bD);
+				}
+				if (ink == kInkTypeNotCopy) {
+					rS = ~rS;
+					gS = ~gS;
+					bS = ~bS;
+				}
+				dst->setPixel(destRect.left + j, destRect.top + i,
+					d->findBlendColor(lerpByte(rD, rS, a, 255), lerpByte(gD, gS, a, 255), lerpByte(bD, bS, a, 255)));
+			}
+		}
+		if (failedBoundsCheck)
+			warning("DirectorPlotData::inkBlitSurface: Out of bounds in alpha mask blit");
+		return;
+	}
+
 	// FAST PATH: if we're not doing any per-pixel ops,
 	// use the stock blitter. Your CPU will thank you.
 	if (!applyColor && !alpha && !ms) {

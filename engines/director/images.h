@@ -70,9 +70,13 @@ public:
 	const Graphics::Surface *getSurface() const override { return _surface; }
 	const Graphics::Palette &getPalette() const override { return _palette; }
 	void loadPalette(Common::SeekableReadStream &stream);
+	// The alpha plane of a 32-bit image, one byte per pixel; null when
+	// every pixel is opaque
+	const Graphics::Surface *getAlpha() const { return _alpha; }
 
 private:
 	Graphics::Surface *_surface;
+	Graphics::Surface *_alpha = nullptr;
 	Graphics::Palette _palette;
 	uint16 _bitsPerPixel;
 	uint16 _version;

@@ -46,6 +46,9 @@ public:
 	void createMatte(const Common::Rect &bbox);
 	Graphics::Surface *getMatte(const Common::Rect &bbox);
 	Graphics::Surface *getDitherImg();
+	// The alpha channel of a 32-bit image that follows it, scaled to bbox
+	const Graphics::Surface *getAlphaMask(const Common::Rect &bbox);
+	bool hasAlpha() const { return _alpha != nullptr; }
 
 	bool hasField(int field) override;
 	bool colorsLiveOnSprite() override { return true; }
@@ -83,6 +86,9 @@ public:
 	Picture *_picture = nullptr;
 	Graphics::Surface *_ditheredImg;
 	Graphics::Surface *_matte;
+	Graphics::Surface *_alpha = nullptr;		// one byte per pixel of _picture
+	Graphics::Surface *_alphaScaled = nullptr;	// _alpha at the last sprite size
+	void freeAlpha();
 
 	int _version;
 

@@ -429,6 +429,7 @@ struct DirectorPlotData {
 	uint32 foreColor;
 	bool applyColor = false;
 	bool srcAlpha = false; // composite srf by its alpha channel (anti-aliased rich text)
+	const Graphics::Surface *alphaMask = nullptr; // per-pixel source share, sized like srf (D7 32-bit bitmaps)
 
 	// graphics.cpp
 	void setApplyColor();
@@ -447,7 +448,8 @@ struct DirectorPlotData {
 	                                                srf(old.srf), dst(old.dst),
 	                                                destRect(old.destRect), srcPoint(old.srcPoint),
 	                                                colorWhite(old.colorWhite), colorBlack(old.colorBlack),
-	                                                applyColor(old.applyColor), srcAlpha(old.srcAlpha) {
+	                                                applyColor(old.applyColor), srcAlpha(old.srcAlpha),
+	                                                alphaMask(old.alphaMask) {
 		if (old.ms) {
 			ms = new MacShape(*old.ms);
 		} else {
