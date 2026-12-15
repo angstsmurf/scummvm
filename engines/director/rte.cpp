@@ -84,6 +84,7 @@ Graphics::ManagedSurface *RTE2::createSurface(uint32 foreColor, uint32 bgColor, 
 	uint8 r = 0, g = 0, b = 0, a = 0;
 	pf.colorToRGB(foreColor, r, g, b);
 	for (int y = 0; y < _height; y++) {
+		bool endOfLine = false;
 		for (int x = 0; x < _width;) {
 			uint32 pos = stream.pos();
 			byte check = stream.readByte();
@@ -105,6 +106,7 @@ Graphics::ManagedSurface *RTE2::createSurface(uint32 foreColor, uint32 bgColor, 
 						*(uint32 *)surface.getBasePtr(x, y) = pf.ARGBToColor(a, r, g, b);
 						x += 1;
 					}
+					endOfLine = true;
 					break;
 				}
 				for (byte j = 0; j < count; j++) {
@@ -118,6 +120,13 @@ Graphics::ManagedSurface *RTE2::createSurface(uint32 foreColor, uint32 bgColor, 
 				*(uint32 *)surface.getBasePtr(x, y) = pf.ARGBToColor(a, r, g, b);
 				x += 1;
 			}
+		}
+		// A row that fills the width still ends with the end-of-line
+		// marker; left in place it would be read as an empty next row.
+		if (!endOfLine && stream.pos() + 2 <= stream.size()) {
+			uint32 pos = stream.pos();
+			if (stream.readByte() != 0 || stream.readByte() != 0)
+				stream.seek(pos);
 		}
 	}
 	Graphics::ManagedSurface *result = new Graphics::ManagedSurface();
