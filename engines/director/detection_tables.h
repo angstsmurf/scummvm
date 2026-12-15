@@ -511,6 +511,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "staytooned",			"Stay Tooned!" },
 	{ "superspy",			"SuperSpy 1" },
 	{ "supertutorgram",		"Super Tutor Grammar" },
+	{ "symbiocom",			"Symbiocom" },
 	{ "takeru",				"Buichi Terasawa's Takeru: Letter of the Law" },
 	{ "teamxtreme1",		"Operation: Weather Disaster" },
 	{ "teamxtreme2",		"Operation: Eco-Nightmare" },
@@ -9387,6 +9388,11 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Found in the Middle School Advantage 2001 bundle and High Achiever Grammar from PC Treasures
 	WINGAME2("supertutorgram", "v1.0", "GRAMMAR.EXE", "t:fda7b633747e5c04d0841db5d2a3dc16", 1853673,
 									   "UNIT.DXR",	  "f:86afc72b6c8a4675406fd1074e587e19",  247156, 600),
+
+	// Published by Bethesda Softworks, developed by Istvan Pely (1998)
+	// The projector folder is copied to the hard disk; the movies stay on the CD
+	MACGAME2("symbiocom", "", "Symbiocom Folder/Symbiocom", "d:65063397536553c4f6ff2a6c07194bf7", 2011864,
+								 "Sym-data/SHARED.cxt", "d:7043dee64936397b335df418e8702c0e", 828608, 650),
 
 	WINDEMO1_l("tchaik", "Demo", "TCHAIK.EXE", "t:243088a44663ca65120dcbac4755bb1f", 15780729, Common::RU_RUS, 600),
 

@@ -1775,6 +1775,13 @@ void LB::b_getNthFileNameInFolder(int nargs) {
 	// getNthFileNameInFolder requires an absolute path as an input.
 	// relative paths will not match anything.
 	Common::Path path = findAbsolutePath(pathRaw, true);
+	// A Mac absolute path starts with a volume name: look for the rest in the
+	// game root, where the discs are copied (Symbiocom looks for its CD this way)
+	if (path.empty() && g_director->getPlatform() == Common::kPlatformMacintosh) {
+		size_t colon = pathRaw.findFirstOf(':');
+		if (colon != Common::String::npos && colon > 0 && pathRaw[0] != '@')
+			path = findAbsolutePath("@:" + pathRaw.substr(colon + 1), true);
+	}
 	// for directory, we either return the correct path, which we can access recursively.
 	// or we get a wrong path, which will lead us to a non-exist file node
 
