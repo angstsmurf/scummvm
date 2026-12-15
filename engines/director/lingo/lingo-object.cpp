@@ -137,6 +137,7 @@
 #include "director/lingo/xlibs/s/smallutil.h"
 #include "director/lingo/xlibs/s/soundjam.h"
 #include "director/lingo/xlibs/s/spacemgr.h"
+#include "director/lingo/xlibs/s/speakervol.h"
 #include "director/lingo/xlibs/s/stagetc.h"
 #include "director/lingo/xlibs/s/stagetocast.h"
 #include "director/lingo/xlibs/s/syscolor.h"
@@ -412,9 +413,10 @@ static const struct XLibProto {
 	XLIBDEF(SmallUtilXObj,		kXObj,			400),	// D4
 	XLIBDEF(SoundJam,			kXObj,			400),	// D4
 	XLIBDEF(SpaceMgr,			kXObj,			400),	// D4
+	XLIBDEF(SpeakerVolXObj,		kXObj,			300),	// D3
 	XLIBDEF(StageControlXObj,			kXObj,					300),	// D3
 	XLIBDEF(StageTCXObj,		kXObj,			400),	// D4
-	XLIBDEF(StageToCastXObj,			kXObj,					400),	// D4
+	XLIBDEF(StageToCastXObj,			kXObj,					300),	// D3
 	XLIBDEF(StayToonedBallXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(StayToonedGlopXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(StayToonedHallXtra,			kXtraObj,					500),	// D5

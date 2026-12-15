@@ -27,6 +27,8 @@ namespace Director {
 class StageToCastXObject : public Object<StageToCastXObject> {
 public:
 	StageToCastXObject(ObjectType objType);
+
+	Common::Rect _rect;
 };
 
 namespace StageToCastXObj {
@@ -39,6 +41,7 @@ void close(ObjectType type);
 
 void m_new(int nargs);
 void m_getHandle(int nargs);
+void m_dispose(int nargs);
 
 } // End of namespace StageToCastXObj
 

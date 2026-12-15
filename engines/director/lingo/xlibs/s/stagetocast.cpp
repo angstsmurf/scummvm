@@ -22,6 +22,8 @@
 #include "common/system.h"
 
 #include "director/director.h"
+#include "director/picture.h"
+#include "director/window.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/lingo-utils.h"
@@ -31,6 +33,7 @@
  *
  * USED IN:
  * frankenstein-mac
+ * ironhelix
  *
  **************************************************/
 
@@ -61,8 +64,9 @@ const XlibFileDesc StageToCastXObj::fileNames[] = {
 };
 
 static MethodProto xlibMethods[] = {
-	{ "new",				StageToCastXObj::m_new,		 4, 4,	400 },
-	{ "getHandle",				StageToCastXObj::m_getHandle,		 0, 0,	400 },
+	{ "new",				StageToCastXObj::m_new,		 4, 4,	300 },
+	{ "getHandle",				StageToCastXObj::m_getHandle,		 0, 0,	300 },
+	{ "dispose",				StageToCastXObj::m_dispose,		 0, 0,	300 },
 
 	{ nullptr, nullptr, 0, 0, 0 }
 };
@@ -94,11 +98,44 @@ void StageToCastXObj::close(ObjectType type) {
 }
 
 void StageToCastXObj::m_new(int nargs) {
-	g_lingo->printSTUBWithArglist("StageToCastXObj::m_new", nargs);
-	g_lingo->dropStack(nargs);
+	StageToCastXObject *me = static_cast<StageToCastXObject *>(g_lingo->_state->me.u.obj);
+
+	int right = g_lingo->pop().asInt();
+	int bottom = g_lingo->pop().asInt();
+	int left = g_lingo->pop().asInt();
+	int top = g_lingo->pop().asInt();
+	me->_rect = Common::Rect(left, top, right, bottom);
+
 	g_lingo->push(g_lingo->_state->me);
 }
 
-XOBJSTUB(StageToCastXObj::m_getHandle, 0)
+// Returns a picture of the stage inside the rectangle given to mNew,
+// for "set the picture of cast"
+void StageToCastXObj::m_getHandle(int nargs) {
+	StageToCastXObject *me = static_cast<StageToCastXObject *>(g_lingo->_state->me.u.obj);
+
+	Graphics::ManagedSurface *stage = g_director->getStage()->getSurface();
+	Common::Rect rect = me->_rect;
+	rect.clip(Common::Rect(stage->w, stage->h));
+	if (rect.isEmpty()) {
+		warning("StageToCastXObj::m_getHandle(): Empty rect %d,%d,%d,%d", me->_rect.left, me->_rect.top, me->_rect.right, me->_rect.bottom);
+		g_lingo->push(Datum(0));
+		return;
+	}
+
+	Picture *picture = new Picture();
+	picture->_surface.create(rect.width(), rect.height(), stage->format);
+	picture->_surface.copyRectToSurface(*stage, 0, 0, rect);
+	if (stage->format.bytesPerPixel == 1)
+		picture->copyPalette(g_director->getPalette(), g_director->getPaletteColorCount());
+
+	Datum d;
+	d.type = PICTUREREF;
+	d.u.picture = new PictureReference;
+	d.u.picture->_picture = picture;
+	g_lingo->push(d);
+}
+
+XOBJSTUB(StageToCastXObj::m_dispose, 0)
 
 }

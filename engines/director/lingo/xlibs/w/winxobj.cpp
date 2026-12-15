@@ -24,6 +24,7 @@
  * USED IN:
  * Alice: An Interactive Museum
  * Yellow Brick Road
+ * Iron Helix
  *
  *************************************/
 
@@ -234,7 +235,7 @@ X mDispose -- closes the RearWindow, releases its data, and the XObject itself f
 */
 
 static const MethodProto xlibMethods[] = {
-	{ "new",				RearWindowXObj::m_new,					1,	1,	300 },	// D3
+	{ "new",				RearWindowXObj::m_new,					1,	2,	300 },	// D3
 	{ "getappname",			RearWindowXObj::m_getAppName,			0,	0,	300 },	// D3
 	{ "GetMemoryNeeded",	RearWindowXObj::m_getMemoryNeeded,		0,	0,	300 },	// D3
 	{ "GetScreenBottom",	RearWindowXObj::m_getScreenBottom,		0,	0,	300 },	// D3
@@ -267,8 +268,9 @@ RearWindowXObject::RearWindowXObject(ObjectType ObjectType) :Object<RearWindowXO
 	_objType = ObjectType;
 }
 
+// v0.99+ also takes "M" or "S", to cover all monitors or one (Iron Helix)
 void RearWindowXObj::m_new(int nargs) {
-	Datum d1 = g_lingo->pop();
+	g_lingo->dropStack(nargs);
 	g_lingo->push(g_lingo->_state->me);
 }
 

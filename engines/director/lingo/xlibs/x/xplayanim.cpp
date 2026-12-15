@@ -29,6 +29,7 @@
 #include "video/paco_decoder.h"
 
 #include "director/director.h"
+#include "director/util.h"
 #include "director/window.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
@@ -62,7 +63,11 @@ void XPlayAnim::b_xplayanim(int nargs) {
 
 	debug(5, "LB::b_xPlayAnim: x: %i y: %i", x, y);
 	Video::PacoDecoder *video = new Video::PacoDecoder();
-	bool result = video->loadFile(Common::Path(filename, g_director->_dirSeparator));
+	// Iron Helix gives a full path that starts with the CD's volume name
+	Common::Path path = findPath(filename);
+	if (path.empty())
+		path = Common::Path(filename, g_director->_dirSeparator);
+	bool result = video->loadFile(path);
 	if (!result) {
 		warning("b_xPlayAnim: PACo video not loaded: %s", filename.c_str());
 		delete video;
