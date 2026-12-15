@@ -182,6 +182,15 @@ public:
 
 	void getChunkPosFromIndex(int index, uint &lineNum, uint &chunkNum, uint &offset);
 	void getRowCol(int x, int y, int *sx, int *sy, int *row, int *col, int *chunk_ = nullptr);
+	/**
+	 * Gives the position of a character: its left edge on the baseline of its
+	 * line. index counts from 0 in the plain text, a paragraph end being one
+	 * character; the text's length is the place after its last character.
+	 *
+	 * @param aligned add the line's alignment offset to x
+	 * @returns false if index lies outside the text
+	 */
+	bool getCharPos(int index, Common::Point &pos, bool aligned = true);
 	void getLineCharacter(int x, int y, int *sx, int *sy, int *line, int *character, int *chunk_ = nullptr);
 	Common::U32String getTextChunk(int startRow, int startCol, int endRow, int endCol, bool formatted = false, bool newlines = true);
 

@@ -4883,10 +4883,16 @@ void LB::b_windowPresent(int nargs) {
 }
 
 void LB::b_charPosToLoc(int nargs) {
-	g_lingo->printSTUBWithArglist("b_charPosToLoc", nargs);
-	g_lingo->dropStack(nargs);
-	Datum res(Common::Point(0, 0));
-	g_lingo->push(res);
+	Datum charNum = g_lingo->pop();
+	Datum memberRef = g_lingo->pop();
+
+	Common::Point loc(0, 0);
+	Movie *movie = g_director->getCurrentMovie();
+	CastMember *member = movie ? movie->getCastMember(memberRef.asMemberID()) : nullptr;
+	if (!member || !member->getCharLoc(charNum.asInt(), loc))
+		warning("b_charPosToLoc: %s is not a text member", memberRef.asString().c_str());
+	debugC(5, kDebugLingoExec, "b_charPosToLoc(%s, %d) = %d, %d", memberRef.asString().c_str(), charNum.asInt(), loc.x, loc.y);
+	g_lingo->push(Datum(loc));
 }
 
 void LB::b_linePosToLocV(int nargs) {

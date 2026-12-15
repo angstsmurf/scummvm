@@ -72,6 +72,7 @@ public:
 
 	int getLineCount();
 	int getLineHeight(int line);
+	bool getCharLoc(int charNum, Common::Point &loc) override;
 
 	int getTextHeight();
 	bool growsWithText() const;

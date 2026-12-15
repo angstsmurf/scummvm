@@ -541,6 +541,19 @@ int TextCastMember::getLineCount() {
 	return 0;
 }
 
+// T_CPOS01 (real D7): the left edge of the character on its line's
+// baseline, measured from the line's start even in a centred field (a
+// #text member adds the centring); 0 counts as 1, the place after the
+// last character is valid and anything further out gives point(0, 0)
+bool TextCastMember::getCharLoc(int charNum, Common::Point &loc) {
+	Graphics::MacText *text = layOutText();
+	bool found = text->getCharPos(MAX(charNum, 1) - 1, loc, false);
+	delete text;
+	if (!found)
+		loc = Common::Point(0, 0);
+	return true;
+}
+
 int TextCastMember::getLineHeight(int line) {
 	Graphics::MacText *target = getWidget();
 	if (target) {

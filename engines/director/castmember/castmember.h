@@ -91,6 +91,8 @@ public:
 	virtual bool neverStretches() { return false; }
 	// The hyperlink of the text at a stage point, empty if none
 	virtual Common::String getHyperlinkAt(Channel *channel, Common::Point pos) { return Common::String(); }
+	// charPosToLoc: where character charNum (from 1) of a text member sits
+	virtual bool getCharLoc(int charNum, Common::Point &loc) { return false; }
 	// Sprite methods of asset Xtras, e.g. sprite(n).MMSetOrg(x, y); args
 	// exclude the sprite. Returns false if the member has no such method.
 	virtual bool callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) { return false; }

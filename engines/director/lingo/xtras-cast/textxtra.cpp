@@ -1230,6 +1230,22 @@ Common::String TextXtraCastMember::toHtml() {
 	return result;
 }
 
+// T_CPOS01 (real D7): the left edge of the character on its line's
+// baseline, like a field, but a character number outside the text gives
+// the place after its last character. F13's Evil Genius moves its typing
+// cursor with it.
+bool TextXtraCastMember::getCharLoc(int charNum, Common::Point &loc) {
+	load();
+	Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
+	int index = charNum - 1;
+	if (index < 0 || index > (int)_text.size())
+		index = _text.size();
+	if (!text->getCharPos(index, loc))
+		loc = Common::Point(0, 0);
+	delete text;
+	return true;
+}
+
 // Imported text resizes the member to all its lines, like an adjusting
 // text box: Egypt pages a page through it 23 lines at a time
 void TextXtraCastMember::fitHeight() {

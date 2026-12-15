@@ -95,6 +95,7 @@ public:
 
 	// The HREF of the hyperlink under a point of a sprite showing the member
 	Common::String getHyperlinkAt(Channel *channel, Common::Point pos) override;
+	bool getCharLoc(int charNum, Common::Point &loc) override;
 
 	Common::U32String _text;
 	Common::Array<TextXtra::StyleRun> _runs;	// sorted by offset, first at 0

@@ -2049,6 +2049,30 @@ void MacText::getRowCol(int x, int y, int *sx, int *sy, int *row, int *col, int 
 		*chunk_ = (int)chunk;
 }
 
+bool MacText::getCharPos(int index, Common::Point &pos, bool aligned) {
+	if (index < 0 || _canvas._text.empty())
+		return false;
+
+	for (uint row = 0; row < _canvas._text.size(); row++) {
+		MacTextLine &line = _canvas._text[row];
+		int n = _canvas.getLineCharWidth(row);
+		// The place after a wrapped line's last character is the next line's start
+		if (index < n || (index == n && (line.paragraphEnd || row == _canvas._text.size() - 1))) {
+			int ascent = 0;
+			for (auto &chunk : line.chunks) {
+				const Font *font = chunk.getFont();
+				if (font)
+					ascent = MAX(ascent, font->getFontAscent());
+			}
+			pos.x = (aligned ? _canvas.getAlignOffset(row) : 0) + _canvas.getLineWidth(row, false, index);
+			pos.y = line.y + ascent;
+			return true;
+		}
+		index -= n + (line.paragraphEnd ? 1 : 0);
+	}
+	return false;
+}
+
 void MacText::getLineCharacter(int x, int y, int *sx, int *sy, int *line, int *character, int *chunk_) {
 	int nsx = 0, nsy = 0, nrow = 0, ncol = 0;
 	getRowCol(x, y, &nsx, &nsy, &nrow, &ncol, chunk_);
