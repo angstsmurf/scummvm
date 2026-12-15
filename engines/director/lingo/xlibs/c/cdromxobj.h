@@ -23,13 +23,21 @@
 #define DIRECTOR_LINGO_XLIBS_CDROMXOBJ_H
 
 #include "backends/audiocd/audiocd.h"
+#include "common/formats/cue.h"
+#include "common/ptr.h"
 
 namespace Director {
 
 class CDROMXObject : public Object<CDROMXObject> {
 public:
 	CDROMXObject(ObjectType objType);
-    AudioCDManager::Status _cdda_status;
+	void startedPlaying();
+	int trackPosition() const;
+	AudioCDManager::Status _cdda_status;
+	// Table of contents, read from disc.cue, for the absolute disc time
+	Common::SharedPtr<Common::CueSheet> _cue;
+	uint32 _playStartTime;	// When the current play started, in ms
+	int _stoppedPosition;	// Frames into the track where play stopped, -1 while playing
 };
 
 namespace CDROMXObj {

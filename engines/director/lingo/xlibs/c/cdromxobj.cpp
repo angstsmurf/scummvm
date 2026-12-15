@@ -163,6 +163,7 @@
  */
 
 #include "backends/audiocd/audiocd.h"
+#include "common/file.h"
 #include "director/director.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
@@ -237,6 +238,28 @@ CDROMXObject::CDROMXObject(ObjectType ObjectType) :Object<CDROMXObject>("AppleAu
 	_cdda_status.numLoops = 0;
 	_cdda_status.volume = Audio::Mixer::kMaxChannelVolume;
 	_cdda_status.balance = 0;
+	_playStartTime = 0;
+	_stoppedPosition = 0;
+
+	Common::File cuefile;
+	if (cuefile.open("disc.cue")) {
+		Common::String cuestring = cuefile.readString(0, cuefile.size());
+		_cue = Common::SharedPtr<Common::CueSheet>(new Common::CueSheet(cuestring.c_str()));
+	}
+}
+
+// Call after every play request, to start counting the play position
+void CDROMXObject::startedPlaying() {
+	_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	_playStartTime = g_system->getMillis();
+	_stoppedPosition = -1;
+}
+
+// Frames (1/75 s) from the start of the current track
+int CDROMXObject::trackPosition() const {
+	if (_stoppedPosition >= 0)
+		return _stoppedPosition;
+	return _cdda_status.start + (int)((uint64)(g_system->getMillis() - _playStartTime) * 75 / 1000);
 }
 
 void CDROMXObj::m_new(int nargs) {
@@ -260,7 +283,7 @@ void CDROMXObj::m_play(int nargs) {
 		return;
 
 	g_director->_system->getAudioCDManager()->play(me->_cdda_status.track, -1, 0, 0);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->startedPlaying();
 }
 
 void CDROMXObj::m_playTrack(int nargs) {
@@ -268,7 +291,7 @@ void CDROMXObj::m_playTrack(int nargs) {
 
 	int track = g_lingo->pop().asInt();
 	g_director->_system->getAudioCDManager()->play(track - 1, -1, 0, 0);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->startedPlaying();
 }
 
 // Name format is "TRACK NN", with one-digit tracks padded with a leading space
@@ -291,7 +314,7 @@ void CDROMXObj::m_playName(int nargs) {
 	}
 
 	g_director->_system->getAudioCDManager()->play(trackNumI - 1, -1, 0, 0);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->startedPlaying();
 }
 
 void CDROMXObj::m_playAbsTime(int nargs) {
@@ -328,7 +351,7 @@ void CDROMXObj::m_stepFwd(int nargs) {
 	CDROMXObject *me = static_cast<CDROMXObject *>(g_lingo->_state->me.u.obj);
 
 	g_director->_system->getAudioCDManager()->play(me->_cdda_status.track + 1, -1, 0, 0);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->startedPlaying();
 }
 
 void CDROMXObj::m_stepBwd(int nargs) {
@@ -339,14 +362,14 @@ void CDROMXObj::m_stepBwd(int nargs) {
 		track = 1;
 
 	g_director->_system->getAudioCDManager()->play(track, -1, 0, 0);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->startedPlaying();
 }
 
 void CDROMXObj::m_pause(int nargs) {
 	CDROMXObject *me = static_cast<CDROMXObject *>(g_lingo->_state->me.u.obj);
 
 	// Leaves a trace of the current position so we can resume from it
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->_stoppedPosition = me->trackPosition();
 	me->_cdda_status.playing = false;
 	g_director->_system->getAudioCDManager()->stop();
 }
@@ -358,13 +381,15 @@ void CDROMXObj::m_continue(int nargs) {
 	if (me->_cdda_status.track == 0)
 		return;
 
-	g_director->_system->getAudioCDManager()->play(me->_cdda_status.track, -1, me->_cdda_status.start, 0);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	g_director->_system->getAudioCDManager()->play(me->_cdda_status.track, -1, me->_stoppedPosition >= 0 ? me->_stoppedPosition : me->_cdda_status.start, 0);
+	me->startedPlaying();
 }
 
 void CDROMXObj::m_stop(int nargs) {
 	CDROMXObject *me = static_cast<CDROMXObject *>(g_lingo->_state->me.u.obj);
 
+	if (me->_stoppedPosition < 0)
+		me->_stoppedPosition = me->trackPosition();
 	g_director->_system->getAudioCDManager()->stop();
 	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
 }
@@ -382,7 +407,7 @@ void CDROMXObj::m_stopTrack(int nargs) {
 	// This play command ensures we continue from here and end with this
 	// track, regardless of previous commands.
 	g_director->_system->getAudioCDManager()->play(status.track, 1, status.start, status.start + status.duration);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->startedPlaying();
 }
 
 void CDROMXObj::m_stopAbsTime(int nargs) {
@@ -406,7 +431,7 @@ void CDROMXObj::m_removeStop(int nargs) {
 		return;
 
 	g_director->_system->getAudioCDManager()->play(status.track, -1, status.start, status.start + status.duration);
-	me->_cdda_status = g_director->_system->getAudioCDManager()->getStatus();
+	me->startedPlaying();
 }
 
 void CDROMXObj::m_eject(int nargs) {
@@ -474,7 +499,38 @@ void CDROMXObj::m_currentTrack(int nargs) {
 	g_lingo->push(Datum(me->_cdda_status.track));
 }
 
-XOBJSTUBV(CDROMXObj::m_currentTime)
+// Absolute disc time "mm:ss:ff", as the drive reports it, including the
+// two-second lead-in. Over-Ring-Under times its opening to this.
+void CDROMXObj::m_currentTime(int nargs) {
+	CDROMXObject *me = static_cast<CDROMXObject *>(g_lingo->_state->me.u.obj);
+
+	int frame = 0;
+	if (!me->_cue) {
+		warning("CDROMXObj::m_currentTime: No disc.cue, can't tell the disc time");
+	} else if (me->_cdda_status.track > 0) {
+		// Ripped tracks are numbered from the first audio track (see m_playTrack),
+		// the cue sheet has the disc's own numbers
+		int cdTrack = me->_cdda_status.track + 1;
+		Common::Array<Common::CueSheet::CueTrack> tracks = me->_cue->tracks();
+		for (uint i = 0; i < tracks.size(); i++) {
+			if (tracks[i].number != cdTrack || tracks[i].indices.empty())
+				continue;
+			int start = tracks[i].indices.size() > 1 ? tracks[i].indices[1] : tracks[i].indices[0];
+			frame = start + me->trackPosition();
+			// The track's audio ends where the next track starts
+			if (i + 1 < tracks.size() && !tracks[i + 1].indices.empty()) {
+				int end = tracks[i + 1].indices[0];
+				if (end < 0 && tracks[i + 1].indices.size() > 1)
+					end = tracks[i + 1].indices[1];
+				if (end > start && frame >= end)
+					frame = end - 1;
+			}
+			break;
+		}
+	}
+	frame += 150;
+	g_lingo->push(Datum(Common::String::format("%02d:%02d:%02d", frame / (60 * 75), (frame / 75) % 60, frame % 75)));
+}
 
 // The next few methods depend on full TOC implementation, so they
 // can't be implemented right now.
