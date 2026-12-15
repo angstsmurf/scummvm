@@ -143,7 +143,7 @@ int Handler::variableMultiplier() {
 	return 6;
 }
 
-Common::SharedPtr<Node> Handler::readVar(int varType) {
+Common::SharedPtr<Node> Handler::readVar(int varType, bool plainId) {
 	Common::SharedPtr<Node> castID;
 	if (varType == 0x6 && script->version >= 500) // field cast ID
 		castID = pop();
@@ -156,13 +156,13 @@ Common::SharedPtr<Node> Handler::readVar(int varType) {
 		return id;
 	case 0x4: // arg
 		{
-			Common::String name_ = getArgumentName(id->getValue()->i / variableMultiplier());
+			Common::String name_ = getArgumentName(id->getValue()->i / (plainId ? 1 : variableMultiplier()));
 			auto ref = Common::SharedPtr<Datum>(new Datum(kDatumVarRef, name_));
 			return Common::SharedPtr<Node>(new LiteralNode(id->_startOffset, Common::move(ref)));
 		}
 	case 0x5: // local
 		{
-			Common::String name_ = getLocalName(id->getValue()->i / variableMultiplier());
+			Common::String name_ = getLocalName(id->getValue()->i / (plainId ? 1 : variableMultiplier()));
 			auto ref = Common::SharedPtr<Datum>(new Datum(kDatumVarRef, name_));
 			return Common::SharedPtr<Node>(new LiteralNode(id->_startOffset, Common::move(ref)));
 		}
@@ -932,7 +932,9 @@ uint32 Handler::translateBytecode(Bytecode &bytecode, uint32 index) {
 		{
 			PutType putType = static_cast<PutType>((bytecode.obj >> 4) & 0xF);
 			uint32 varType = bytecode.obj & 0xF;
-			auto var = readVar(varType);
+			// Director 7 numbers the variables of a plain put without the
+			// multiplier, unlike put into a chunk or delete (T_PUTL01)
+			auto var = readVar(varType, script->version >= 700);
 			auto val = pop();
 			translation = Common::SharedPtr<Node>(new PutStmtNode(bytecode.pos, putType, Common::move(var), Common::move(val)));
 		}

@@ -70,6 +70,7 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0x1d, LC::c_telldone,		"" },
 	{ 0x1e, LC::cb_list,		"" },
 	{ 0x1f, LC::cb_proplist,	"" },
+	{ 0x21, LC::c_swap,			"" },	// D7: put ... into member
 	{ 0x22, LC::cb_hilitenolib,	"" },
 	{ 0x23, LC::cb_fieldnolib,	"" },
 
@@ -365,7 +366,7 @@ void Lingo::initBytecode() {
 	}
 }
 
-Datum Lingo::findVarV4(int varType, const Datum &id, bool noCastLib) {
+Datum Lingo::findVarV4(int varType, const Datum &id, bool noCastLib, bool plainId) {
 	Datum res;
 	switch (varType) {
 	case 1: // global
@@ -387,7 +388,9 @@ Datum Lingo::findVarV4(int varType, const Datum &id, bool noCastLib) {
 				return res;
 			}
 			int stride = 6;
-			if (g_director->getVersion() >= 500) {
+			if (plainId) {
+				stride = 1;
+			} else if (g_director->getVersion() >= 500) {
 				stride = 8;
 			}
 			if (id.asInt() % stride != 0) {
@@ -542,7 +545,10 @@ static void v4Assign(bool noCastLib) {
 	int varType = arg & 0xF;
 	Datum varId = g_lingo->pop();
 
-	Datum var = g_lingo->findVarV4(varType, varId, noCastLib);
+	// D7's put into/after/before numbers locals and arguments plainly, where
+	// its put into a chunk and delete still count in eights (T_PUTL01; F13's
+	// Evil Genius builds its story with "put ... after theStory")
+	Datum var = g_lingo->findVarV4(varType, varId, noCastLib, g_director->getVersion() >= 700);
 	g_lingo->push(var);
 
 	switch (op) {

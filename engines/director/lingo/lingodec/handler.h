@@ -76,7 +76,7 @@ struct Handler {
 	Common::String getLocalName(int id) const;
 	Common::SharedPtr<Node> pop();
 	int variableMultiplier();
-	Common::SharedPtr<Node> readVar(int varType);
+	Common::SharedPtr<Node> readVar(int varType, bool plainId = false);
 	Common::String getVarNameFromSet(const Bytecode &bytecode);
 	Common::SharedPtr<Node> readV4Property(uint32 offset, int propertyType, int propertyID);
 	Common::SharedPtr<Node> readChunkRef(uint32 offset, Common::SharedPtr<Node> string);

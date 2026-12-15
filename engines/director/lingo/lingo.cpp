@@ -1927,6 +1927,11 @@ void Lingo::varAssign(const Datum &var, const Datum &value) {
 				movie->markModified(*var.u.cast);
 				break;
 			default:
+				// D7 text members (Text Xtra)
+				if (member->hasField(kTheText)) {
+					member->setField(kTheText, value);
+					break;
+				}
 				warning("varAssign: Unhandled cast type %d", member->_type);
 				break;
 			}
@@ -2077,6 +2082,11 @@ Common::U32String Lingo::evalChunkRef(const Datum &var) {
 				result = ((TextCastMember *)member)->getText();
 				break;
 			default:
+				// D7 text members (Text Xtra)
+				if (member->hasField(kTheText)) {
+					result = member->getField(kTheText).asString().decode(Common::kUtf8);
+					break;
+				}
 				warning("evalChunkRef: Unhandled cast type %d", member->_type);
 				break;
 			}

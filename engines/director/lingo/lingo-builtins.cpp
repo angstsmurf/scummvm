@@ -214,6 +214,9 @@ static const BuiltinProto builtins[] = {
 	{ "rollOver",		LB::b_rollOver,		0, 1, 200, FBLTIN },	// D2 f
 	{ "sendAllSprites",	LB::b_sendAllSprites,-1,0,600, HBLTIN },	// 					D6 c (also usable as function)
 	{ "sendSprite",		LB::b_sendSprite,	-1,0, 600, HBLTIN },	// 					D6 c (also usable as function)
+	{ "setContents",	LB::b_setContents,	2, 2, 700, CBLTIN },	//						D7 c (put into member)
+	{ "setContentsAfter",LB::b_setContentsAfter,2,2,700, CBLTIN },	//						D7 c (put after member)
+	{ "setContentsBefore",LB::b_setContentsBefore,2,2,700,CBLTIN },	//						D7 c (put before member)
 	{ "spriteBox",		LB::b_spriteBox,	5, 5, 200, CBLTIN },	// D2 c
 	{ "unLoad",			LB::b_unLoad,		0, 2, 300, CBLTIN },	//		D3.1 c
 	{ "unLoadCast",		LB::b_unLoadCast,	0, 2, 300, CBLTIN },	//		D3.1 c
@@ -3838,6 +3841,27 @@ void LB::b_sendAllSprites(int nargs) {
 
 	if (allowRetVal)
 		g_lingo->push(result);
+}
+
+// D7 compiles "put value into member m" (and after/before) to a call to these,
+// with the target first: push value, push target, swap (opcode 0x21), call.
+// F13's Evil Genius clears its typing members this way
+void LB::b_setContents(int nargs) {
+	Datum value = g_lingo->pop();
+	Datum target = g_lingo->pop();
+	g_lingo->varAssign(target, value);
+}
+
+void LB::b_setContentsAfter(int nargs) {
+	Datum value = g_lingo->pop();
+	Datum target = g_lingo->pop();
+	g_lingo->varAssign(target, Datum(g_lingo->varFetch(target).asString() + value.asString()));
+}
+
+void LB::b_setContentsBefore(int nargs) {
+	Datum value = g_lingo->pop();
+	Datum target = g_lingo->pop();
+	g_lingo->varAssign(target, Datum(value.asString() + g_lingo->varFetch(target).asString()));
 }
 
 void LB::b_sendSprite(int nargs) {
