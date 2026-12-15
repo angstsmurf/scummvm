@@ -2890,10 +2890,13 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACDEMO1("iptr", "Sampler", "I Photograph to RememberBIG", "a46f8441517e09088aad16decb13580d", 2632155, 311),
 
 	// Windows version is not Director
-	// Mac version requires installation, 'Iron Helix™ Installer' / 'Iron Helix™ Minimum Installer', Stuffit
+	// Mac version comes as 'Iron Helix™ Installer' / 'Iron Helix™ Minimum Installer', StuffIt archives
 	// Original English filenames are 'Iron Helix™' and 'Iron Helix™ Minimum'
 	MACGAME1("ironhelix", "", "xn--Iron Helix-398e/xn--Iron Helix-398e", "1ae45c23586b41997ba52e2e7c771c4c", 1757732, 311),
 	MACGAME1("ironhelix", "Minimum", "xn--Iron Helix Minimum-lu3k/xn--Iron Helix Minimum-lu3k", "1ae45c23586b41997ba52e2e7c771c4c", 1608601, 311),
+	// Run straight from the StuffIt installers on the CD
+	MACGAME1("ironhelix", "", "xn--Iron Helix Installer-yh7l", "d:91cc2568dd5e8561654c7c04637eba07", 6775863, 311),
+	MACGAME1("ironhelix", "Minimum", "xn--Iron Helix Minimum Installer-g11r", "d:865520fa522d67279470a4eee2182215", 6626941, 311),
 	MACGAME1_l("ironhelix", "", "Iron Helix", "f5277c53bacd27936158dd3867e587e2", 1746029, Common::JA_JPN, 311),
 	MACGAME1_l("ironhelix", "Compact", "Iron Helix Compact", "f5277c53bacd27936158dd3867e587e2", 1596222, Common::JA_JPN, 311),
 	MACDEMO1("ironhelix", "1992 Demo", "IRON HELIX DEMO", "7c80091b84d4d5d48f7c773b30b10598", 1634645, 310),

@@ -20,6 +20,7 @@
  */
 
 #include "common/compression/dcl_installer.h"
+#include "common/compression/stuffit.h"
 #include "common/compression/vise.h"
 #include "common/file.h"
 #include "common/hashmap.h"
@@ -388,6 +389,45 @@ static void quirkEgyptMac() {
 	g_director->_exeNameOverride = "Montparnasse - La 5eme:Egypt:Egypt";
 }
 
+// The Mac CD has the projector and its sounds only inside StuffIt
+// archives, which an installer program unpacks to the hard disk; the
+// movies and videos are on the CD
+static void quirkIronHelixMac() {
+	const char *installerName;
+	const char *projector;
+	if (g_director->getRawEXEName() == "xn--Iron Helix Installer-yh7l") {
+		installerName = "Iron Helix\xe2\x84\xa2 Installer";
+		projector = "Iron Helix\xe2\x84\xa2:Iron Helix\xe2\x84\xa2";
+	} else if (g_director->getRawEXEName() == "xn--Iron Helix Minimum Installer-g11r") {
+		installerName = "Iron Helix\xe2\x84\xa2 Minimum Installer";
+		projector = "Iron Helix\xe2\x84\xa2 Minimum:Iron Helix\xe2\x84\xa2 Minimum";
+	} else {
+		return;
+	}
+
+	// The quirks run again whenever the game lists a folder
+	if (SearchMan.hasArchive(installerName)) {
+		g_director->_exeNameOverride = projector;
+		return;
+	}
+
+	Common::SeekableReadStream *installer = Common::MacResManager::openFileOrDataFork(installerName);
+	if (!installer) {
+		warning("quirkIronHelixMac(): Cannot open installer \"%s\"", installerName);
+		return;
+	}
+
+	// The archive takes the stream, even when it fails
+	Common::Archive *archive = Common::createStuffItArchive(installer);
+	if (!archive) {
+		warning("quirkIronHelixMac(): Failed to open installer \"%s\"", installerName);
+		return;
+	}
+
+	SearchMan.add(installerName, createMacRomanPathArchive(archive, nullptr), 5);
+	g_director->_exeNameOverride = projector;
+}
+
 static void quirkTrekTechWin() {
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
 	fontMan->loadWindowsFont("TREKCON4.FON");
@@ -471,6 +511,7 @@ const struct Quirk {
 	{ "safecracker", Common::kPlatformWindows, &quirkSafecrackerWin },
 	{ "safecracker", Common::kPlatformMacintosh, &quirkSafecrackerMac },
 	{ "egypt", Common::kPlatformMacintosh, &quirkEgyptMac },
+	{ "ironhelix", Common::kPlatformMacintosh, &quirkIronHelixMac },
 
 	// Star Trek titles install fonts into the system
 	{ "trektech", Common::kPlatformWindows, &quirkTrekTechWin },
