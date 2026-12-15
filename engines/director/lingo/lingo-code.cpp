@@ -1920,8 +1920,15 @@ void LC::call(const Symbol &funcSym, int nargs, bool allowRetVal) {
 					warning("Builtin '%s' dropping return value: %s", funcSym.name->c_str(), extra.asString(true).c_str());
 				}
 			} else if (stackSize == stackSizeBefore) {
-				if (allowRetVal)
-					error("Builtin '%s' did not return value", funcSym.name->c_str());
+				if (allowRetVal) {
+					// An object method without a result, such as the generic
+					// mDispose, gives VOID when used as a function: Amber calls
+					// oBackdrop(mDispose) in an expression
+					if (target.type == VOID)
+						error("Builtin '%s' did not return value", funcSym.name->c_str());
+					debugC(1, kDebugLingoExec, "Method '%s' did not return value, using VOID", funcSym.name->c_str());
+					g_lingo->pushVoid();
+				}
 			} else if (stackSize > stackSizeBefore) {
 				error("Builtin '%s' returned extra %d values", funcSym.name->c_str(), stackSize - stackSizeBefore);
 			} else {
