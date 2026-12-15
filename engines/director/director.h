@@ -231,6 +231,7 @@ public:
 	uint32 transformColor(uint32 color);
 	uint32 reverseTransformColor(uint32 color);
 	uint32 findBlendColor(byte r, byte g, byte b);
+	uint32 findBlendColor(byte r, byte g, byte b, const byte *pal, int count, bool truncate = false);
 	Graphics::MacPatterns &getPatterns();
 	void setCursor(DirectorCursor type);
 	void draw();
@@ -364,6 +365,8 @@ private:
 	byte _currentPalette[768];
 	uint16 _currentPaletteLength;
 	Common::Array<byte> _inverseTable;	// Windows Director's 15-bit colour lookup, built on demand
+	Common::Array<byte> _otherInverseTable;	// the same for a palette not on screen yet
+	Common::Array<byte> _otherInversePalette;
 	bool _gammaCorrection;
 	Lingo *_lingo;
 	uint16 _version;

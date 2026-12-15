@@ -188,11 +188,52 @@ Graphics::MacWidget *RichTextCastMember::createWidget(Common::Rect &bbox, Channe
 	Graphics::Surface *dithered = nullptr;
 	Picture *src = _pictureWithBg;
 
-	if (channel->_sprite->_ink == kInkTypeBackgndTrans)
-		src = _picture;
+	bool bgTrans = channel->_sprite->_ink == kInkTypeBackgndTrans;
 
 	if (dstBpp == 1) {
-		dithered = src->_surface.convertTo(g_director->_wm->_pixelformat, nullptr, 0, g_director->_wm->getPalette(), g_director->_wm->getPaletteSize());
+		// The D5 player blends each of the 15 alpha levels between the
+		// text and background colours (min + |a - b| * level / 15,
+		// truncated) and looks the result up in the inverse table, one
+		// 5-bit cell per channel, truncated (sc_eng.exe FUN_0049dc30,
+		// FUN_0049d8b0, LAB_0049db90; T_RTXT01). The palette is the
+		// frame's: on a movie switch the screen still shows the previous
+		// movie's until the frame is drawn.
+		const byte *pal = g_director->_wm->getPalette();
+		int palSize = g_director->_wm->getPaletteSize();
+		Movie *movie = g_director->getCurrentMovie();
+		CastMemberID palId = movie->getScore()->getCurrentPalette();
+		// Widgets are made before the first frame sets its palette
+		if (palId.isNull())
+			palId = movie->_defaultPalette;
+		PaletteV4 *framePal = g_director->getPalette(palId);
+		if (framePal && framePal->palette) {
+			pal = framePal->palette;
+			palSize = framePal->length;
+		}
+		// Background transparent keys out only the pixels the text does
+		// not touch: paint them in the sprite's background colour, which
+		// the ink then removes, and keep the blended edges.
+		byte bg = channel->_sprite->getBackColor();
+		const Graphics::Surface &s = src->_surface;
+		const Graphics::Surface &alpha = _picture->_surface;
+		dithered = new Graphics::Surface();
+		dithered->create(s.w, s.h, g_director->_wm->_pixelformat);
+		for (int y = 0; y < s.h; y++) {
+			for (int x = 0; x < s.w; x++) {
+				uint8 a, r, g, b;
+				if (bgTrans) {
+					alpha.format.colorToARGB(alpha.getPixel(x, y), a, r, g, b);
+					if (a == 0) {
+						*(byte *)dithered->getBasePtr(x, y) = bg;
+						continue;
+					}
+				}
+				s.format.colorToARGB(s.getPixel(x, y), a, r, g, b);
+				*(byte *)dithered->getBasePtr(x, y) = g_director->findBlendColor(r, g, b, pal, palSize, true);
+			}
+		}
+	} else if (bgTrans) {
+		src = _picture;
 	}
 
 	// scale for drawing a different size sprite

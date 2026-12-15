@@ -384,91 +384,124 @@ void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect,
  * order, so a tie goes to the earlier (brighter) entry. sc_eng.exe (D5)
  * FUN_0042a540; the colours match the Win D4 projector (T_SPRT17).
  */
+static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n) {
+	table.resize(32768);
+	Common::Array<bool> claimed(32768, false);
+	Common::Array<InverseBox> boxes;
+
+	auto seed = [&](int i) {
+		byte cr = inverseCell(pal[i * 3]);
+		byte cg = inverseCell(pal[i * 3 + 1]);
+		byte cb = inverseCell(pal[i * 3 + 2]);
+		if (!claimInverseCells(table, claimed, i, cr, cr, cg, cg, cb, cb))
+			return false;
+		InverseBox box;
+		box.index = i;
+		box.active = true;
+		for (int f = 0; f < 6; f++)
+			box.faceActive[f] = true;
+		box.face[0] = box.face[1] = cr;
+		box.face[2] = box.face[3] = cg;
+		box.face[4] = box.face[5] = cb;
+		boxes.push_back(box);
+		return true;
+	};
+
+	bool lastSeeded = seed(n - 1);
+	InverseBox last;
+	if (lastSeeded) {
+		last = boxes.back();
+		boxes.pop_back();
+	}
+	seed(0);
+	for (int i = 1; i < n - 1; i++)
+		seed(i);
+	if (lastSeeded)
+		boxes.push_back(last);
+
+	bool grew = true;
+	while (grew) {
+		grew = false;
+		for (auto &box : boxes) {
+			if (!box.active)
+				continue;
+			for (int f = 0; f < 6; f++) {
+				if (!box.faceActive[f])
+					continue;
+				if (f % 2 == 0) {
+					if (box.face[f] == 0)
+						box.faceActive[f] = false;
+					else
+						box.face[f]--;
+				} else {
+					if (box.face[f] == 31)
+						box.faceActive[f] = false;
+					else
+						box.face[f]++;
+				}
+			}
+			const byte *c = box.face;
+			bool any = false;
+			for (int f = 0; f < 6; f++) {
+				if (!box.faceActive[f])
+					continue;
+				int lo[3] = { c[0], c[2], c[4] };
+				int hi[3] = { c[1], c[3], c[5] };
+				lo[f / 2] = hi[f / 2] = c[f];
+				if (claimInverseCells(table, claimed, box.index, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
+					any = true;
+				else
+					box.faceActive[f] = false;
+			}
+			if (any)
+				grew = true;
+			else
+				box.active = false;
+		}
+	}
+	table[0] = n - 1;
+	table[0x7fff] = 0;
+}
+
 uint32 DirectorEngine::findBlendColor(byte r, byte g, byte b) {
 	if (_pixelformat.bytesPerPixel != 1 || getPlatform() != Common::kPlatformWindows || _currentPaletteLength < 2)
 		return _wm->findBestColor(r, g, b);
 
-	if (_inverseTable.empty()) {
-		int n = _currentPaletteLength;
-		_inverseTable.resize(32768);
-		Common::Array<bool> claimed(32768, false);
-		Common::Array<InverseBox> boxes;
+	if (_inverseTable.empty())
+		buildInverseTable(_inverseTable, _currentPalette, _currentPaletteLength);
+	return _inverseTable[(inverseCell(r) << 10) | (inverseCell(g) << 5) | inverseCell(b)];
+}
 
-		auto seed = [&](int i) {
-			byte cr = inverseCell(_currentPalette[i * 3]);
-			byte cg = inverseCell(_currentPalette[i * 3 + 1]);
-			byte cb = inverseCell(_currentPalette[i * 3 + 2]);
-			if (!claimInverseCells(_inverseTable, claimed, i, cr, cr, cg, cg, cb, cb))
-				return false;
-			InverseBox box;
-			box.index = i;
-			box.active = true;
-			for (int f = 0; f < 6; f++)
-				box.faceActive[f] = true;
-			box.face[0] = box.face[1] = cr;
-			box.face[2] = box.face[3] = cg;
-			box.face[4] = box.face[5] = cb;
-			boxes.push_back(box);
-			return true;
-		};
-
-		bool lastSeeded = seed(n - 1);
-		InverseBox last;
-		if (lastSeeded) {
-			last = boxes.back();
-			boxes.pop_back();
-		}
-		seed(0);
-		for (int i = 1; i < n - 1; i++)
-			seed(i);
-		if (lastSeeded)
-			boxes.push_back(last);
-
-		bool grew = true;
-		while (grew) {
-			grew = false;
-			for (auto &box : boxes) {
-				if (!box.active)
-					continue;
-				for (int f = 0; f < 6; f++) {
-					if (!box.faceActive[f])
-						continue;
-					if (f % 2 == 0) {
-						if (box.face[f] == 0)
-							box.faceActive[f] = false;
-						else
-							box.face[f]--;
-					} else {
-						if (box.face[f] == 31)
-							box.faceActive[f] = false;
-						else
-							box.face[f]++;
-					}
-				}
-				const byte *c = box.face;
-				bool any = false;
-				for (int f = 0; f < 6; f++) {
-					if (!box.faceActive[f])
-						continue;
-					int lo[3] = { c[0], c[2], c[4] };
-					int hi[3] = { c[1], c[3], c[5] };
-					lo[f / 2] = hi[f / 2] = c[f];
-					if (claimInverseCells(_inverseTable, claimed, box.index, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
-						any = true;
-					else
-						box.faceActive[f] = false;
-				}
-				if (any)
-					grew = true;
-				else
-					box.active = false;
+/**
+ * The same lookup for a palette that is not on screen yet. Without the
+ * Windows table it falls back to the nearest colour of that palette.
+ * The rich text renderer truncates each channel to its cell instead of
+ * rounding (sc_eng.exe LAB_0049db90).
+ */
+uint32 DirectorEngine::findBlendColor(byte r, byte g, byte b, const byte *pal, int count, bool truncate) {
+	if (count < 2)
+		return findBlendColor(r, g, b);
+	if (_pixelformat.bytesPerPixel != 1 || getPlatform() != Common::kPlatformWindows) {
+		uint32 best = 0, bestDist = 0xffffffff;
+		for (int i = 0; i < count; i++) {
+			int dr = pal[i * 3] - r, dg = pal[i * 3 + 1] - g, db = pal[i * 3 + 2] - b;
+			uint32 dist = dr * dr + dg * dg + db * db;
+			if (dist < bestDist) {
+				bestDist = dist;
+				best = i;
 			}
 		}
-		_inverseTable[0] = n - 1;
-		_inverseTable[0x7fff] = 0;
+		return best;
 	}
-
-	return _inverseTable[(inverseCell(r) << 10) | (inverseCell(g) << 5) | inverseCell(b)];
+	if (_otherInverseTable.empty() || _otherInversePalette.size() != (uint)count * 3 || memcmp(_otherInversePalette.data(), pal, count * 3)) {
+		_otherInversePalette.resize(count * 3);
+		memcpy(_otherInversePalette.data(), pal, count * 3);
+		_otherInverseTable.clear();
+		buildInverseTable(_otherInverseTable, pal, count);
+	}
+	if (truncate)
+		return _otherInverseTable[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)];
+	return _otherInverseTable[(inverseCell(r) << 10) | (inverseCell(g) << 5) | inverseCell(b)];
 }
 
 void DirectorEngine::setPalette(const byte *palette, uint16 count) {
