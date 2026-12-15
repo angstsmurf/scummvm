@@ -136,6 +136,7 @@
 #include "director/lingo/xlibs/r/registercomponent.h"
 #include "director/lingo/xlibs/r/remixxcmd.h"
 #include "director/lingo/xlibs/r/runninginforeground.h"
+#include "director/lingo/xlibs/s/screenwidthxfcn.h"
 #include "director/lingo/xlibs/s/serialportxobj.h"
 #include "director/lingo/xlibs/s/smallutil.h"
 #include "director/lingo/xlibs/s/soundjam.h"
@@ -413,6 +414,7 @@ static const struct XLibProto {
 	XLIBDEF(RunningInForegroundXFCN,	kXObj,		400),	// D4
 	XLIBDEF(SaveNRestoreXObj,			kXObj,					400),	// D4
 	XLIBDEF(ScrnUtilXtra,		kXtraObj,		500),	// D5
+	XLIBDEF(ScreenWidthXFCN,	kXObj,			300),	// D3
 	XLIBDEF(SerialPortXObj,		kXObj,			200),	// D2
 	XLIBDEF(SetMouseXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SmackerXtra,			kXtraObj,					500),	// D5
