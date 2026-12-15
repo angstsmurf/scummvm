@@ -196,6 +196,8 @@ const char *BudAPIXtra::xlibName = "BudAPI";
 const XlibFileDesc BudAPIXtra::fileNames[] = {
 	{ "budapi",   nullptr },
 	{ "budapi32", nullptr },
+	{ "Buddy API Xtra", nullptr },	// Stephen King's F13 (Mac)
+	{ "Buddy API", nullptr },		// Rhem 4 (Mac OS X bundle)
 	{ nullptr,        nullptr },
 };
 
@@ -378,7 +380,46 @@ void BudAPIXtra::m_new(int nargs) {
 }
 
 XOBJSTUB(BudAPIXtra::m_baVersion, 0)
-XOBJSTUB(BudAPIXtra::m_baSysFolder, 0)
+void BudAPIXtra::m_baSysFolder(int nargs) {
+	Common::String folderType = g_lingo->pop().asString();
+
+	static const struct {
+		const char *type;
+		const char *winPath;
+		const char *macPath;
+	} folders[] = {
+		{ "windows",	"C:\\WINDOWS\\",			nullptr },
+		{ "system",		"C:\\WINDOWS\\SYSTEM\\",	"Macintosh HD:System Folder:" },
+		{ "system32",	"C:\\WINDOWS\\SYSTEM32\\",	nullptr },
+		{ "temp",		"C:\\WINDOWS\\TEMP\\",		"Macintosh HD:Temporary Items:" },
+		{ "fonts",		"C:\\WINDOWS\\FONTS\\",		"Macintosh HD:System Folder:Fonts:" },
+		{ "desktop",	"C:\\WINDOWS\\DESKTOP\\",	"Macintosh HD:Desktop Folder:" },
+		{ "personal",	"C:\\My Documents\\",		nullptr },
+		{ "prefs",		nullptr,					"Macintosh HD:System Folder:Preferences:" },
+		{ "extensions",	nullptr,					"Macintosh HD:System Folder:Extensions:" },
+		{ "control",	nullptr,					"Macintosh HD:System Folder:Control Panels:" },
+		{ "apple",		nullptr,					"Macintosh HD:System Folder:Apple Menu Items:" },
+		{ "startup",	nullptr,					"Macintosh HD:System Folder:Startup Items:" },
+		{ "trash",		nullptr,					"Macintosh HD:Trash:" },
+		{ nullptr, nullptr, nullptr }
+	};
+
+	bool isWin = g_director->getPlatform() == Common::kPlatformWindows;
+	for (auto f = folders; f->type; f++) {
+		if (folderType.equalsIgnoreCase(f->type)) {
+			const char *path = isWin ? f->winPath : f->macPath;
+			if (path) {
+				g_lingo->push(Datum(Common::String(path)));
+				return;
+			}
+			break;
+		}
+	}
+
+	// Buddy API gives an empty string for folders the platform lacks
+	warning("BudAPIXtra::m_baSysFolder: unknown folder type '%s'", folderType.c_str());
+	g_lingo->push(Datum(Common::String()));
+}
 XOBJSTUB(BudAPIXtra::m_baCpuInfo, 0)
 void BudAPIXtra::m_baDiskInfo(int nargs) {
 	Common::String infoType = g_lingo->pop().asString();
