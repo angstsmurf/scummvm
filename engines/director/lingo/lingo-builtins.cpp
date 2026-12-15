@@ -3569,16 +3569,17 @@ void LB::b_puppetSound(int nargs) {
 			// It is however documented in the D5 Lingo dictionary.
 			Datum arg2 = g_lingo->pop();
 			Datum arg1 = g_lingo->pop();
-			int channel = 1;
-			CastMemberID castMember;
-			if (arg1.type == STRING) {
-				// Apparently if the first argument is a string, it will be evaluated as per the 1-arg case
-				castMember = arg1.asMemberID(kCastSound);
-			} else {
-				// FIXME: Figure out how to deal with multilib in D5+
-				castMember = arg2.asMemberID(kCastSound);
-				channel = arg1.asInt();
+			if (arg1.type == STRING || arg1.isCastRef()) {
+				// A member first is the 1-arg case: real Win D4 plays
+				// puppetSound(cast "x", 2) and ("x", 2) in channel 1, and
+				// only at the next update. Skyborg starts its intro music
+				// with puppetSound(cast "SKYBORG.AIF", 1).
+				sound->setPuppetSound(arg1.asMemberID(kCastSound), 1);
+				return;
 			}
+			// FIXME: Figure out how to deal with multilib in D5+
+			CastMemberID castMember = arg2.asMemberID(kCastSound);
+			int channel = arg1.asInt();
 			sound->setPuppetSound(castMember, channel);
 
 			// The D4 two-arg variant of puppetSound plays
