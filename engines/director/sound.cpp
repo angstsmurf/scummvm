@@ -34,6 +34,7 @@
 #include "audio/decoders/adpcm.h"
 #include "audio/decoders/aiff.h"
 #include "audio/decoders/mac_snd_mace.h"
+#include "audio/decoders/mp3.h"
 
 #include "director/director.h"
 #include "director/movie.h"
@@ -987,6 +988,19 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 		stream.readUint32();
 		stream.readUint32();
 		stream.readUint32();
+
+		// Internal sounds compressed with Shockwave Audio keep the header of
+		// the 16-bit original, followed by a 4-byte value and MPEG audio
+		// (all 61 sounds of F13's It's Just Lightning screensaver)
+		int64 dataSize = stream.size() - stream.pos();
+		if (dataSize >= 8 && dataSize < (int64)frameCount * _channels * (_bits / 8)) {
+			int64 dataStart = stream.pos();
+			stream.skip(4);
+			uint16 sync = stream.readUint16BE();
+			stream.seek(dataStart);
+			if ((sync & 0xffe0) == 0xffe0)
+				return loadMPEGAudio(stream, frameCount);
+		}
 	} else if (encoding == 0xfe) {
 		// Compressed sound header. As in the extended header, the length
 		// field holds the channel count, but numFrames counts compressed
@@ -1077,12 +1091,51 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 	return true;
 }
 
+bool SNDDecoder::loadMPEGAudio(Common::SeekableReadStreamEndian &stream, uint32 frameCount) {
+#ifdef USE_MAD
+	uint32 unk = stream.readUint32BE();
+	debugC(5, kDebugSound, "SNDDecoder: Shockwave Audio sound, %d frames at %d Hz, value %d", frameCount, _rate, unk);
+	Common::SeekableReadStream *data = stream.readStream(stream.size() - stream.pos());
+	Audio::SeekableAudioStream *decoder = Audio::makeMP3Stream(data, DisposeAfterUse::YES);
+	if (!decoder)
+		return false;
+
+	_channels = decoder->isStereo() ? 2 : 1;
+	_rate = decoder->getRate();
+
+	// Decode it all up front, like the compressed headers below. MPEG
+	// frames pad the end, so stop at the length of the original.
+	int16 *samples = (int16 *)malloc(frameCount * _channels * sizeof(int16));
+	assert(samples);
+	int decoded = decoder->readBuffer(samples, frameCount * _channels);
+	delete decoder;
+	decoded = MAX(decoded, 0);
+
+	if (_loopEnd > (uint32)decoded / _channels)
+		_loopEnd = decoded / _channels;
+
+	_bits = 16;
+	_flags = Audio::FLAG_16BITS;
+#ifdef SCUMM_LITTLE_ENDIAN
+	_flags |= Audio::FLAG_LITTLE_ENDIAN;
+#endif
+	_flags |= (_channels == 2) ? Audio::FLAG_STEREO : 0;
+	_data = (byte *)samples;
+	_size = decoded * sizeof(int16);
+	return true;
+#else
+	warning("SNDDecoder: Shockwave Audio sound needs MP3 support");
+	return false;
+#endif
+}
+
 Audio::AudioStream *SNDDecoder::getAudioStream(bool looping, bool forPuppet, DisposeAfterUse::Flag disposeAfterUse) {
 	if (!_data)
 		return nullptr;
 	byte *buffer = (byte *)malloc(_size);
 	memcpy(buffer, _data, _size);
 
+	debugC(5, kDebugSound, "SNDDecoder::getAudioStream: %d bytes at %d Hz", _size, _rate);
 	Audio::SeekableAudioStream *stream = Audio::makeRawStream(buffer, _size, _rate, _flags, disposeAfterUse);
 
 	if (looping) {
