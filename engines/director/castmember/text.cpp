@@ -121,7 +121,7 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, Common::SeekableReadSt
 		if (debugChannelSet(2, kDebugLoading)) {
 			_initialRect.debugPrint(2, "TextCastMember(): rect:");
 		}
-	} else if (version >= kFileVer400 && version < kFileVer1100) {
+	} else if (version >= kFileVer400 && version < kFileVer1200) {
 		_flags1 = flags1;
 		_borderSize = stream.readByte();
 		_gutterSize = stream.readByte();

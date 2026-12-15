@@ -40,7 +40,7 @@ TransitionCastMember::TransitionCastMember(Cast *cast, uint16 castId, Common::Se
 	if (debugChannelSet(5, kDebugLoading)) {
 		stream.hexdump(stream.size());
 	}
-	if (_cast->_version < kFileVer1100) {
+	if (_cast->_version < kFileVer1200) {
 		_transTime = stream.readByte();
 		_chunkSize = stream.readByte();
 		_transType = static_cast<TransitionType>(stream.readByte());
@@ -128,11 +128,11 @@ Common::String TransitionCastMember::formatInfo() {
 }
 
 bool TransitionCastMember::canWriteCastData() {
-	return _cast->_version >= kFileVer500 && _cast->_version < kFileVer1100;
+	return _cast->_version >= kFileVer500 && _cast->_version < kFileVer1200;
 }
 
 uint32 TransitionCastMember::getCastDataSize() {
-	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1100) {
+	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1200) {
 		// Ignored 1 byte
 		// _chunkSize 1 byte
 		// _transType 1 byte
@@ -146,7 +146,7 @@ uint32 TransitionCastMember::getCastDataSize() {
 }
 
 void TransitionCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {
-	if (_cast->_version >= kFileVer400 && _cast->_version < kFileVer1100) {
+	if (_cast->_version >= kFileVer400 && _cast->_version < kFileVer1200) {
 		writeStream->writeByte(_transTime);
 		writeStream->writeByte(_chunkSize);
 		writeStream->writeByte((uint8)_transType);

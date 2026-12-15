@@ -100,7 +100,7 @@ void PaletteCastMember::load() {
 	if (_cast->_version < kFileVer400) {
 		// For D3 and below, palette IDs are stored in the CLUT resource as cast ID + 1024
 		paletteId = _castId + _cast->_castIDoffset;
-	} else if (_cast->_version >= kFileVer400 && _cast->_version < kFileVer1100) {
+	} else if (_cast->_version >= kFileVer400 && _cast->_version < kFileVer1200) {
 		for (auto &it : _children) {
 			if (it.tag == MKTAG('C', 'L', 'U', 'T')) {
 				paletteId = it.index;
@@ -140,12 +140,12 @@ void PaletteCastMember::unload() {
 // PaletteCastMember has no data in the 'CASt' resource or is ignored
 bool PaletteCastMember::canWriteCastData() {
 	// D5-D10 legitimately have no 'CASt' data (it lives in 'CLUT')
-	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer1100;
+	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer1200;
 }
 
 // This is the data in 'CASt' resource
 uint32 PaletteCastMember::getCastDataSize() {
-	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1100) {
+	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1200) {
 		// D5 onward palette lives in the CLUT resources
 		return 0;
 	} else if (_cast->_version >= kFileVer400 && _cast->_version < kFileVer500) {

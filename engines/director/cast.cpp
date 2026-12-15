@@ -390,7 +390,7 @@ void configLenSanityCheck(uint16 len, uint16 fileVersion) {
 		tlen = 80;							// D4, D5
 	} else if (fileVersion < kFileVer1000) {
 		tlen = 84;							// D6, D7, D8, D9
-	} else if (fileVersion < kFileVer1100) {
+	} else if (fileVersion < kFileVer1200) {
 		tlen = 100;							// D10
 	}
 
@@ -649,7 +649,7 @@ bool Cast::loadConfig() {
 
 		// 84 bytes
 
-		if (_version >= kFileVer1000 && _version < kFileVer1100) {
+		if (_version >= kFileVer1000 && _version < kFileVer1200) {
 			_windowFlags = stream->readUint32();
 			_windowIconId.castLib = stream->readSint16();
 			_windowIconId.member = stream->readSint16();
@@ -662,7 +662,7 @@ bool Cast::loadConfig() {
 				_windowFlags, _windowIconId.asString().c_str(), _windowMaskId.asString().c_str(), _windowDragRegionMaskId.asString().c_str());
 
 			// 100 bytes
-		} else if (_version >= kFileVer1100) {
+		} else if (_version >= kFileVer1200) {
 			warning("STUB: Cast::loadConfig(): Extended config not yet supported for version v%d (%d)", humanVersion(_version), _version);
 		}
 		debugC(1, kDebugLoading, "Cast::loadConfig(): platform: %s, defaultPalette: %s, frameRate: %d", getPlatformAbbrev(_platform), _defaultPalette.asString().c_str(), _frameRate);
@@ -773,7 +773,7 @@ void Cast::saveConfig(Common::SeekableWriteStream *writeStream, uint32 offset, u
 		writeStream->writeSint16BE(_netPreloadNumFrames);
 	}
 
-	if (_version >= kFileVer1000 && _version < kFileVer1100) {
+	if (_version >= kFileVer1000 && _version < kFileVer1200) {
 		writeStream->writeUint32BE(_windowFlags);
 		writeStream->writeSint16BE(_windowIconId.castLib);
 		writeStream->writeSint16BE(_windowIconId.member);

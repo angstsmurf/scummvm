@@ -167,7 +167,7 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId, Common::SeekableRe
 				Common::hexdump(buf, tail);
 			}
 		}
-	} else if (version >= kFileVer600 && version < kFileVer1100) {
+	} else if (version >= kFileVer600 && version < kFileVer1200) {
 		_flags1 = flags1;
 		_pitch = stream.readUint16();
 

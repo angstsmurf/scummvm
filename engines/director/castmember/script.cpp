@@ -39,7 +39,7 @@ ScriptCastMember::ScriptCastMember(Cast *cast, uint16 castId, Common::SeekableRe
 
 	if (version < kFileVer400) {
 		error("Unhandled Script cast");
-	} else if (version >= kFileVer400 && version < kFileVer1100) {
+	} else if (version >= kFileVer400 && version < kFileVer1200) {
 		uint16 type = stream.readUint16BE();
 
 		switch (type) {

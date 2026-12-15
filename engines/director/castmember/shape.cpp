@@ -50,7 +50,7 @@ ShapeCastMember::ShapeCastMember(Cast *cast, uint16 castId, Common::SeekableRead
 		_ink = static_cast<InkType>(_fillType & 0x3f);
 		_lineThickness = stream.readByte();
 		_lineDirection = stream.readByte();
-	} else if (version >= kFileVer400 && version < kFileVer1100) {
+	} else if (version >= kFileVer400 && version < kFileVer1200) {
 		_shapeType = static_cast<ShapeType>(stream.readUint16BE());
 		_initialRect = Movie::readRect(stream);
 		_pattern = stream.readUint16BE();
@@ -236,7 +236,7 @@ uint32 ShapeCastMember::getCastDataSize() {
 		// writeCAStResource() writes 1 byte for the cast type plus 1 for
 		// _flags1 when it isn't 0xFF
 		return 17 + 1 + (_flags1 != 0xFF ? 1 : 0);
-	} else if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1100) {
+	} else if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1200) {
 		return 17;
 	} else {
 		warning("ShapeCastMember::getCastDataSize(): invalid or unhandled cast version: %d", _cast->_version);
@@ -245,7 +245,7 @@ uint32 ShapeCastMember::getCastDataSize() {
 }
 
 bool ShapeCastMember::canWriteCastData() {
-	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer1100;
+	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer1200;
 }
 
 void ShapeCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {

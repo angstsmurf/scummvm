@@ -41,7 +41,7 @@ RichTextCastMember::RichTextCastMember(Cast *cast, uint16 castId, Common::Seekab
 
 	_pf32 = Graphics::PixelFormat(4, 8, 8, 8, 8, 24, 16, 8, 0);
 
-	if (version >= kFileVer500 && version < kFileVer1100) {
+	if (version >= kFileVer500 && version < kFileVer1200) {
 		if (debugChannelSet(5, kDebugLoading)) {
 			debugC(5, kDebugLoading, "RichTextCastMember():");
 			stream.hexdump(stream.size());
@@ -314,7 +314,7 @@ Common::String RichTextCastMember::formatInfo() {
 }
 
 uint32 RichTextCastMember::getCastDataSize() {
-	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1100) {
+	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1200) {
 		// 8 bytes (_initialRect) + 8 bytes (_boundingRect)
 		// 1 antialiasFlag, 1 cropFlags, 2 scrollPos, 2 antialiasFontSize,
 		// 2 displayHeight, 1 skip byte
@@ -328,7 +328,7 @@ uint32 RichTextCastMember::getCastDataSize() {
 }
 
 void RichTextCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {
-	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1100) {
+	if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1200) {
 		Movie::writeRect(writeStream, _initialRect);
 		Movie::writeRect(writeStream, _boundingRect);
 
@@ -355,7 +355,7 @@ void RichTextCastMember::writeCastData(Common::SeekableWriteStream *writeStream)
 }
 
 bool RichTextCastMember::canWriteCastData() {
-	return _cast->_version >= kFileVer500 && _cast->_version < kFileVer1100;
+	return _cast->_version >= kFileVer500 && _cast->_version < kFileVer1200;
 }
 
 }	// End of namespace Director
