@@ -1880,6 +1880,15 @@ int compareStringOrder(const Common::String &s1, const Common::String &s2) {
 }
 
 static int getCharEquality(Common::u32char_type_t ch) {
+	int version = g_director->getVersion();
+
+	// Director 11 strings are Unicode. The D11.5 Mac IMLLib (imIntlCompareIgnore)
+	// converts both strings to UTF-32 and compares them a character at a time
+	// through __tolower. It switches to en_US.UTF-8 only for the conversion and
+	// restores the "C" locale before comparing, so only ASCII letters fold.
+	if (version >= 1100)
+		return (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
+
 	int num = charToNum(ch);
 
 	if (num > 255)
@@ -1887,7 +1896,6 @@ static int getCharEquality(Common::u32char_type_t ch) {
 
 	Common::Platform pl = g_director->getPlatform();
 	Common::Language lang = g_director->getLanguage();
-	int version = g_director->getVersion();
 
 	// The Mac order table is unchanged from D2 to D8.5 (orderTableD2mac ==
 	// orderTableD8mac), so the Mac equality table is assumed to hold up to D8.5 too.
