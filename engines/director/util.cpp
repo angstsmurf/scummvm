@@ -932,6 +932,12 @@ Common::Path findPath(const Common::String &path, bool currentFolder, bool searc
 			base = Common::Path();
 			base = resolvePathWithFuzz(searchIn, base, true, exts);
 			if (base.empty()) {
+				// Drop leading components, as for files: a search path
+				// may start with a volume name (Skyborg adds
+				// "SkyBorg:BorgData:DV:INTRO" for the CD's intro media).
+				base = resolvePartialPathWithFuzz(searchIn, Common::Path(), true, exts);
+			}
+			if (base.empty()) {
 				debugCN(1, kDebugPaths, "%s", recIndent());
 				debugC(1, kDebugPaths, "findPath(): couldn't resolve search path folder %s, skipping", searchIn.c_str());
 				continue;
