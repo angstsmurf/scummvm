@@ -461,6 +461,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "rainbowfish2",		"Rainbow Fish and the Whale" },
 	{ "realpool",			"RealPool" },
 	{ "rhem1",				"Rhem" },
+	{ "rhem4",				"Rhem 4: The Golden Fragments" },
 	{ "rhlava",				"Rescue Heroes: Lava Landslide" },
 	{ "rhmeteor",			"Rescue Heroes: Meteor Madness" },
 	{ "robinson",			"Robinson Crusoe" },
@@ -11377,6 +11378,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME1("ispymystery", "Mini Game", "ISPYMystery.exe",							   "t:6a8a1cf2f7a34de7e6b3dfc928b4d895", 7672342, 1150),
 
 	WINGAME1("mentalmaths", "", "Mental Maths.exe", "b162d633891f0ab2e2fc6ba6164df337", 5017068, 1100),
+
+	// Hybrid DVD; the Windows version is only in the installer RHEM4_INSTALL.exe
+	MACGAME1f("rhem4", "", "RHEM4.app/Contents/MacOS/START_RHEM4", "t:73b9b14c3e88f695ecc0de47c3e1f2f8", 214528, 1150, GF_TRUECOLOR),
 
 	WINGAME1_l("pixelineskolevik", "", "Pixeline - Vikingerne.exe",	"5a8596277cab40345b3266dce3b54c1a", 2816536, Common::DA_DNK, 1100),
 	WINGAME1_l("pixelineskolevik", "", "Pixeline - Vikingerne.exe",	"b162d633891f0ab2e2fc6ba6164df337", 5909524, Common::DA_DNK, 1100),

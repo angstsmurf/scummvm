@@ -620,7 +620,25 @@ Archive *DirectorEngine::loadMac(const Common::Path &movie) {
 		uint32 tag = dataFork->readUint32BE();
 		uint32 startOffset;
 
-		if (SWAP_BYTES_32(tag) == MKTAG('P', 'J', '9', '3') || tag == MKTAG('P', 'J', '9', '5') || tag == MKTAG('P', 'J', '0', '0')) {
+		if (tag == 0xcafebabe || tag == 0xfeedface || tag == 0xcefaedfe) {
+			// Mac OS X projector (D10+): a Mach-O binary with the movie
+			// appended, and a PJ01 block near the end that points at it
+			// (big-endian, unlike the Windows one)
+			startOffset = 0;
+			int32 size = dataFork->size();
+			int32 from = MAX<int32>(0, size - 256);
+			dataFork->seek(from);
+			byte tail[256];
+			int32 len = dataFork->read(tail, size - from);
+			for (int32 i = len - 8; i >= 0; i--) {
+				if (tail[i] == 'P' && tail[i + 1] == 'J' && tail[i + 2] == '0') {
+					startOffset = READ_BE_UINT32(tail + i + 4);
+					break;
+				}
+			}
+			if (!startOffset)
+				debugC(5, kDebugLoading, "DirectorEngine::loadMac(): No projector block in Mach-O binary '%s'", movie.toString().c_str());
+		} else if (SWAP_BYTES_32(tag) == MKTAG('P', 'J', '9', '3') || tag == MKTAG('P', 'J', '9', '5') || tag == MKTAG('P', 'J', '0', '0')) {
 			// PPC: The RIFX shares the data fork with the binary
 			startOffset = dataFork->readUint32BE();
 		} else {
