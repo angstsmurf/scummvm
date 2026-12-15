@@ -77,7 +77,7 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, Common::SeekableReadSt
 		_gutterSize = stream.readByte();
 		_boxShadow = stream.readByte();
 		_textType = static_cast<TextType>(stream.readByte());
-		_textAlign = static_cast<TextAlignType>(stream.readUint16());
+		_textAlign = static_cast<TextAlignType>(stream.readSint16()); // right is -1
 		_bgpalinfo1 = stream.readUint16();
 		_bgpalinfo2 = stream.readUint16();
 		_bgpalinfo3 = stream.readUint16();
