@@ -181,6 +181,20 @@ public:
 	uint16 _castLibID;
 	uint32 _libResourceId;
 	bool _isExternal;
+	// The path the movie's MCsL gives for an external cast
+	Common::String _castPath;
+
+	// 'ccl ' resource: the castLibs that this cast's film loops refer to.
+	// A film loop sprite stores an index into this list in its castLib
+	// field (-1 = the loop's own castLib). Each entry names a castLib by
+	// number, or by path when the number is 0.
+	struct FilmLoopCastLibRef {
+		int16 castLib;
+		Common::String path;
+	};
+	Common::Array<FilmLoopCastLibRef> _filmLoopCastLibs;
+	void loadFilmLoopCastLibs(Common::SeekableReadStreamEndian &stream);
+
 	// An external cast changed by Lingo, saved to its own file on a branch
 	// while updateMovieEnabled is set
 	bool _isModified = false;

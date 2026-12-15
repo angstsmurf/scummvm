@@ -880,6 +880,13 @@ void Cast::loadCast() {
 		}
 	}
 
+	// Film loop castLib list (checked in D7 DIRAPI, used by D11.5 Rhem 4)
+	if (_version >= kFileVer500 && _castArchive->hasResource(MKTAG('c', 'c', 'l', ' '), -1) &&
+			(r = _castArchive->getFirstResource(MKTAG('c', 'c', 'l', ' '), _libResourceId)) != nullptr) {
+		loadFilmLoopCastLibs(*r);
+		delete r;
+	}
+
 	Common::Array<uint16> vwci = _castArchive->getResourceIDList(MKTAG('V', 'W', 'C', 'I'));
 	if (vwci.size() > 0) {
 		debugC(2, kDebugLoading, "****** Loading %d CastInfos VWCI", vwci.size());
@@ -2309,6 +2316,32 @@ void Cast::loadCastInfo(Common::SeekableReadStreamEndian &stream, uint16 id) {
 		_castsScriptIds[ci->scriptId] = id;
 
 	_castsInfo[id] = ci;
+}
+
+void Cast::loadFilmLoopCastLibs(Common::SeekableReadStreamEndian &stream) {
+	// A list: offset of the entry count, the count, count + 1 entry offsets,
+	// then the entries. Each entry is a castLib number and a Pascal string
+	// holding the path of an external cast, used when the number is 0.
+	_filmLoopCastLibs.clear();
+	uint32 countOffset = stream.readUint32();
+	stream.seek(countOffset);
+	uint16 count = stream.readUint16();
+	Common::Array<uint32> offsets;
+	for (uint i = 0; i <= count; i++)
+		offsets.push_back(stream.readUint32());
+	uint32 dataStart = stream.pos();
+	for (uint i = 0; i < count; i++) {
+		FilmLoopCastLibRef ref;
+		stream.seek(dataStart + offsets[i]);
+		uint32 end = dataStart + offsets[i + 1];
+		ref.castLib = stream.readSint16();
+		if ((uint32)stream.pos() < end) {
+			uint len = stream.readByte();
+			ref.path = stream.readString('\0', MIN<uint32>(len, end - stream.pos()));
+		}
+		debugC(2, kDebugLoading, "Cast::loadFilmLoopCastLibs(): %d: castLib %d path '%s'", i, ref.castLib, ref.path.c_str());
+		_filmLoopCastLibs.push_back(ref);
+	}
 }
 
 void Cast::loadCastLibInfo(Common::SeekableReadStreamEndian &stream, uint16 id) {

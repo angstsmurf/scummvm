@@ -249,6 +249,8 @@ void Movie::loadCastLibMapping(Common::SeekableReadStreamEndian &stream) {
 			_casts.setVal(libId, cast);
 		}
 		_castNames[name] = libId;
+		if (isExternal)
+			cast->_castPath = path;
 		cast->setArchive(castArchive);
 		// For multiple internal casts, inject the cast array start and end indexes,
 		// as the single pair in the config chunk won't be correct.

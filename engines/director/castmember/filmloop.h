@@ -47,6 +47,7 @@ public:
 	virtual Common::Array<Channel> *getSubChannels(Common::Rect &bbox, uint frame);
 	virtual CastMemberID getSubChannelSound1(uint frame);
 	virtual CastMemberID getSubChannelSound2(uint frame);
+	CastMemberID resolveSubChannelCastId(const CastMemberID &id);
 
 	void loadFilmLoopDataD2(Common::SeekableReadStreamEndian &stream);
 	void loadFilmLoopDataD4(Common::SeekableReadStreamEndian &stream);

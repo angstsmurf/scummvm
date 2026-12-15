@@ -146,8 +146,7 @@ Common::Array<Channel> *FilmLoopCastMember::getSubChannels(Common::Rect &bbox, u
 			continue;
 
 		if (src._cast == nullptr && _cast != nullptr)
-			src.setCast(src._castId);
-
+			src.setCast(resolveSubChannelCastId(src._castId));
 		debugCN(5, kDebugImages, "FilmLoopCastMember::getSubChannels(): sprite: %d - cast: %s, orig: %d,%d %dx%d",
 				iter, src._castId.asString().c_str(),
 				src._startPoint.x, src._startPoint.y, src._width, src._height);
@@ -197,7 +196,7 @@ CastMemberID FilmLoopCastMember::getSubChannelSound1(uint frame) {
 		return CastMemberID();
 	}
 
-	return _score->_scoreCache[frame]->_mainChannels.sound1;
+	return resolveSubChannelCastId(_score->_scoreCache[frame]->_mainChannels.sound1);
 }
 
 CastMemberID FilmLoopCastMember::getSubChannelSound2(uint frame) {
@@ -208,7 +207,58 @@ CastMemberID FilmLoopCastMember::getSubChannelSound2(uint frame) {
 		return CastMemberID();
 	}
 
-	return _score->_scoreCache[frame]->_mainChannels.sound2;
+	return resolveSubChannelCastId(_score->_scoreCache[frame]->_mainChannels.sound2);
+}
+
+static Common::String castPathStem(const Common::String &path) {
+	// Last component of a Mac (:) or Windows (\) path, without extension
+	Common::String name = path;
+	for (int i = (int)name.size() - 1; i >= 0; i--) {
+		if (name[i] == ':' || name[i] == '\\' || name[i] == '/') {
+			name = name.substr(i + 1);
+			break;
+		}
+	}
+	for (int i = (int)name.size() - 1; i >= 0; i--) {
+		if (name[i] == '.') {
+			name = name.substr(0, i);
+			break;
+		}
+	}
+	return name;
+}
+
+CastMemberID FilmLoopCastMember::resolveSubChannelCastId(const CastMemberID &id) {
+	// The castLib of a sprite in a film loop is not a castLib number. Director
+	// remaps it when the loop is made (D7 DIRAPI FUN_680691ff) and when it is
+	// copied out (FUN_68069116): -1 is the castLib holding the loop, n >= 0 is
+	// entry n of the 'ccl ' list of that cast. Meister Zufall's D6 loops store
+	// -1; Rhem 4's D11.5 loops store 0, the external picture cast.
+	if (id.member == 0 || !_cast || _cast->_version < kFileVer600)
+		return id;
+
+	int16 castLib = (int16)id.castLib;
+	if (castLib == -1)
+		return CastMemberID(id.member, _cast->_castLibID);
+
+	if (castLib < 0 || castLib >= (int)_cast->_filmLoopCastLibs.size())
+		return id;
+
+	const Cast::FilmLoopCastLibRef &ref = _cast->_filmLoopCastLibs[castLib];
+	Movie *movie = _cast->getMovie();
+	if (ref.castLib > 0)
+		return CastMemberID(id.member, ref.castLib);
+
+	if (movie && !ref.path.empty()) {
+		Common::String stem = castPathStem(ref.path);
+		for (auto &it : *movie->getCasts()) {
+			if (it._value->_isExternal && castPathStem(it._value->_castPath).equalsIgnoreCase(stem))
+				return CastMemberID(id.member, it._key);
+		}
+	}
+	warning("FilmLoopCastMember::resolveSubChannelCastId(): castLib %d of %s not found (castLib %d, path '%s')",
+			castLib, id.asString().c_str(), ref.castLib, ref.path.c_str());
+	return id;
 }
 
 Common::String FilmLoopCastMember::formatInfo() {
@@ -236,7 +286,8 @@ void FilmLoopCastMember::load() {
 		filmLoopId = _castId + _cast->_castIDoffset;
 		tag = MKTAG('S', 'C', 'V', 'W');
 		loop = _cast->getResource(tag, filmLoopId);
-	} else if (_cast->_version >= kFileVer400 && _cast->_version < kFileVer700) {
+	} else {
+		// D4 and later (checked up to D11.5, Rhem 4): the score is an SCVW child
 		for (auto &it : _children) {
 			if (it.tag == MKTAG('S', 'C', 'V', 'W')) {
 				filmLoopId = it.index;
@@ -247,8 +298,6 @@ void FilmLoopCastMember::load() {
 				debugC(5, kDebugLoading, "FilmLoopCastMember::load(): Ignoring child with tag '%s' id: %d", tag2str(it.tag), it.index);
 			}
 		}
-	} else {
-		warning("STUB: FilmLoopCastMember::load(): Film loops not yet supported for version v%d (%d)", humanVersion(_cast->_version), _cast->_version);
 	}
 
 	if (_score) {
