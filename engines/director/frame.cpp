@@ -1377,8 +1377,27 @@ void Frame::readMainChannelsD6(Common::MemoryReadStreamEndian &stream, uint16 of
 		// 144 bytes (24 * 6)
 
 		default:
-			// This means that a `case` label has to be split at this position
-			error("Frame::readMainChannelsD6(): Miscomputed field position: %" PRId64, stream.pos() - initPos + offset);
+			{
+				// A frame delta can start inside the padding of a channel: some
+				// converted movies keep old data there (Mumin's S0LOGTXT has
+				// D4-style transition bytes at 60-63)
+				static const uint16 padStarts[] = { 9, 32, 57, 81, 105, 140 };
+				static const uint16 padEnds[] = { 24, 48, 72, 96, 120, 144 };
+				int64 pos = stream.pos() - initPos + offset;
+				int bytes = 0;
+				for (int i = 0; i < ARRAYSIZE(padEnds); i++) {
+					if (pos > padStarts[i] && pos < padEnds[i]) {
+						bytes = MIN<int>(finishPosition - stream.pos(), padEnds[i] - pos);
+						break;
+					}
+				}
+				if (!bytes) {
+					// This means that a `case` label has to be split at this position
+					error("Frame::readMainChannelsD6(): Miscomputed field position: %" PRId64, pos);
+				}
+				stream.read(unk, bytes);
+				hexdumpIfNotZero(unk, bytes, "Frame::readMainChannelsD6(): padding: ");
+			}
 			break;
 		}
 	}
