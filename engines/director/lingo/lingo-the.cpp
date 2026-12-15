@@ -212,10 +212,12 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 
 const TheEntityField fields[] = {
 	{ kTheSprite,	"backColor",	kTheBackColor,	200 },// D2 p
+	{ kTheSprite,	"bgColor",		kTheBgColor,	700 },//							D7 p
 	{ kTheSprite,	"blend",		kTheBlend,		400 },//				D4 p
 	{ kTheSprite,	"bottom",		kTheBottom,		200 },// D2 p
 	{ kTheSprite,	"castNum",		kTheCastNum,	200 },// D2 p
 	{ kTheSprite,	"castLibNum",	kTheCastLibNum,	500 },//					D5 p
+	{ kTheSprite,	"color",		kTheColor,		700 },//							D7 p
 	{ kTheSprite,	"constraint",	kTheConstraint, 200 },// D2 p
 	{ kTheSprite,	"currentTime",	kTheCurrentTime,600 },//						D6 p
 	{ kTheSprite,	"cursor",		kTheCursor,		200 },// D2 p
@@ -1704,7 +1706,11 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 
 	switch (field) {
 	case kTheBackColor:
-		d = (int)sprite->_backColorIndex;
+		// T_SCOL01 (real D7): an RGB colour reads as its nearest palette index
+		if ((sprite->_colorcode & kColorCodeBackRGB) && g_director->getVersion() >= 700)
+			d = ColorRef((byte)sprite->_backColorIndex, sprite->_bgColorG, sprite->_bgColorB).getPaletteIndex();
+		else
+			d = (int)sprite->_backColorIndex;
 		break;
 	case kTheBlend:
 		d = ((255 - sprite->_blendAmount) * 100 + 127) / 255;	// D4: byte 64 reads 75
@@ -1746,7 +1752,22 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 		d = (sprite->_thickness & kTFlipV) ? 1 : 0;
 		break;
 	case kTheForeColor:
-		d = (int)sprite->_foreColorIndex;
+		if ((sprite->_colorcode & kColorCodeForeRGB) && g_director->getVersion() >= 700)
+			d = ColorRef((byte)sprite->_foreColorIndex, sprite->_fgColorG, sprite->_fgColorB).getPaletteIndex();
+		else
+			d = (int)sprite->_foreColorIndex;
+		break;
+	case kTheColor: // D7
+		if (sprite->_colorcode & kColorCodeForeRGB)
+			d = ColorRef((byte)sprite->_foreColorIndex, sprite->_fgColorG, sprite->_fgColorB);
+		else
+			d = ColorRef((int)sprite->_foreColorIndex);
+		break;
+	case kTheBgColor: // D7
+		if (sprite->_colorcode & kColorCodeBackRGB)
+			d = ColorRef((byte)sprite->_backColorIndex, sprite->_bgColorG, sprite->_bgColorB);
+		else
+			d = ColorRef((int)sprite->_backColorIndex);
 		break;
 	case kTheHeight:
 		d = channel->getHeight();
@@ -2087,6 +2108,39 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 		sprite->setAutoPuppet(kAPThickness, true);
 
 		warning("STUB: Sprite flipV was set to %d", d.asInt());
+		break;
+	case kTheColor: // D7: the foreColor as an rgb or paletteIndex
+	case kTheBgColor:
+		// T_SCOL01 (real D7): a number is a script error
+		if (d.type != COLORREF) {
+			g_lingo->lingoError("Color expected");
+			break;
+		}
+		if (d.u.color->isRGB) {
+			bool fore = field == kTheColor;
+			uint32 &r = fore ? sprite->_foreColorIndex : sprite->_backColorIndex;
+			byte &g = fore ? sprite->_fgColorG : sprite->_bgColorG;
+			byte &b = fore ? sprite->_fgColorB : sprite->_bgColorB;
+			byte code = fore ? kColorCodeForeRGB : kColorCodeBackRGB;
+			if (!(sprite->_colorcode & code) || r != d.u.color->r || g != d.u.color->g || b != d.u.color->b)
+				channel->setDirty();
+			sprite->_colorcode |= code;
+			r = d.u.color->r;
+			g = d.u.color->g;
+			b = d.u.color->b;
+			sprite->setAutoPuppet(fore ? kAPForeColor : kAPBackColor, true);
+			break;
+		}
+		{
+			int index = d.u.color->getPaletteIndex();
+			bool fore = field == kTheColor;
+			byte code = fore ? kColorCodeForeRGB : kColorCodeBackRGB;
+			bool wasRGB = sprite->_colorcode & code;
+			sprite->_colorcode &= ~code;
+			if ((fore ? sprite->setForeColor(index) : sprite->setBackColor(index)) || wasRGB)
+				channel->setDirty();
+			sprite->setAutoPuppet(fore ? kAPForeColor : kAPBackColor, true);
+		}
 		break;
 	case kTheForeColor:
 		{
