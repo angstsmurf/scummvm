@@ -1483,6 +1483,14 @@ void Frame::readSpriteD6(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 		stream.hexdump(size);
 	}
 
+	if (spritePosition + 1 >= _sprites.size()) {
+		// The score keeps every channel, but only the displayed ones are
+		// played: F13's IntroM has a byte in channel 25 of a 20-channel score
+		debugC(1, kDebugLoading, "Frame::readSpriteD6(): skipping channel %d beyond the %d displayed", spritePosition + 1, _sprites.size() - 1);
+		stream.skip(size);
+		return;
+	}
+
 	Sprite &sprite = *_sprites[spritePosition + 1];
 
 	uint32 initPos = stream.pos();
@@ -1932,6 +1940,14 @@ void Frame::readSpriteD7(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	debugC(5, kDebugLoading, "Frame::readSpriteD7(): sprite: %d offset: %d size: %d, field: %d", spritePosition, offset, size, fieldPosition);
 	if (debugChannelSet(8, kDebugLoading)) {
 		stream.hexdump(size);
+	}
+
+	if (spritePosition + 1 >= _sprites.size()) {
+		// The score keeps every channel, but only the displayed ones are
+		// played: F13's IntroM has a byte in channel 25 of a 20-channel score
+		debugC(1, kDebugLoading, "Frame::readSpriteD7(): skipping channel %d beyond the %d displayed", spritePosition + 1, _sprites.size() - 1);
+		stream.skip(size);
+		return;
 	}
 
 	Sprite &sprite = *_sprites[spritePosition + 1];
