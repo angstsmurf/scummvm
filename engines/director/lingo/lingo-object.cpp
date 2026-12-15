@@ -891,6 +891,65 @@ void LM::m_respondsTo(int nargs) {
 	}
 }
 
+// TopLevelObject
+
+TopLevelObject::TopLevelObject(const Common::String &name) : Object<TopLevelObject>(name) {
+}
+
+Common::String TopLevelObject::asString() {
+	return getName();
+}
+
+Symbol TopLevelObject::getMethod(const Common::String &methodName) {
+	Symbol sym;
+	if (g_lingo->_builtinFuncs.contains(methodName))
+		sym = g_lingo->_builtinFuncs[methodName];
+	else if (g_lingo->_builtinCmds.contains(methodName))
+		sym = g_lingo->_builtinCmds[methodName];
+	else
+		warning("TopLevelObject: %s has no method '%s'", getName().c_str(), methodName.c_str());
+	if (sym.type != VOIDSYM)
+		sym.target = this;
+	return sym;
+}
+
+const TheEntity *TopLevelObject::findEntity(const Common::String &propName) {
+	Common::String name = propName;
+	if (getName().equalsIgnoreCase("_movie")) {
+		if (propName.equalsIgnoreCase("path"))
+			name = "moviePath";
+		else if (propName.equalsIgnoreCase("name"))
+			name = "movieName";
+	}
+	if (g_lingo->_theEntities.contains(name))
+		return g_lingo->_theEntities[name];
+	return nullptr;
+}
+
+bool TopLevelObject::hasProp(const Common::String &propName) {
+	if (findEntity(propName))
+		return true;
+	warning("TopLevelObject: %s has no property '%s'", getName().c_str(), propName.c_str());
+	return false;
+}
+
+Datum TopLevelObject::getProp(const Common::String &propName) {
+	const TheEntity *entity = findEntity(propName);
+	if (!entity)
+		return Datum();
+	Datum id;
+	return g_lingo->getTheEntity(entity->entity, id, kTheNOField);
+}
+
+void TopLevelObject::setProp(const Common::String &propName, const Datum &value, bool force) {
+	const TheEntity *entity = findEntity(propName);
+	if (!entity)
+		return;
+	Datum id;
+	Datum v = value;
+	g_lingo->setTheEntity(entity->entity, id, kTheNOField, v);
+}
+
 // Window
 
 Common::String Window::asString() {

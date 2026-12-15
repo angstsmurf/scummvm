@@ -116,6 +116,7 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0x6c, LC::cb_v4theentityassignnolib, "b" },
 	{ 0x6e, LC::c_intpush,		"B" },	// D8 pushInt16
 	{ 0x6f, LC::c_intpush,		"B" },	// D8 pushInt32
+	{ 0x72, LC::cb_toplevelproppush, "bN" },	// D10 getTopLevelProp (_movie, _player...)
 
 	{ 0x81, LC::c_intpush,		"W" },
 	{ 0x82, LC::c_argcnoretpush,"w" },
@@ -159,6 +160,7 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0xac, LC::cb_v4theentityassignnolib, "w" },
 	{ 0xae, LC::c_intpush,		"W" },	// D8 pushInt16
 	{ 0xaf, LC::c_intpush,		"W" },	// D8 pushInt32
+	{ 0xb2, LC::cb_toplevelproppush, "wN" },
 	{ 0, nullptr, nullptr }
 };
 
@@ -655,6 +657,19 @@ void LC::cb_objectfieldpush() {
 	Common::String fieldName = g_lingo->readString();
 	Datum object = g_lingo->pop();
 	g_lingo->getObjectProp(object, fieldName);
+}
+
+void LC::cb_toplevelproppush() {
+	Common::String name = g_lingo->readString();
+	Common::HashMap<Common::String, AbstractObject *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> &objects = g_lingo->_topLevelObjects;
+	if (!objects.contains(name)) {
+		if (name.equalsIgnoreCase("_global"))
+			warning("STUB: cb_toplevelproppush: _global");
+		TopLevelObject *obj = new TopLevelObject(name);
+		obj->incRefCount(); // kept for the life of the engine
+		objects[name] = obj;
+	}
+	g_lingo->push(Datum(objects[name]));
 }
 
 void LC::cb_varrefpush() {

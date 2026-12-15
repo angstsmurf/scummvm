@@ -265,6 +265,24 @@ public:
 	Common::String formatFunctionList(const char *prefix);
 };
 
+// The top-level objects of D10+ dot syntax: _movie, _player, _system,
+// _sound, _mouse, _key. Their methods are the builtins of the same name
+// (_movie.go(...) = go(...)), their properties the "the" entities
+// (the milliSeconds of _system = the milliSeconds)
+class TopLevelObject : public Object<TopLevelObject> {
+public:
+	TopLevelObject(const Common::String &name);
+
+	Common::String asString() override;
+	Symbol getMethod(const Common::String &methodName) override;
+	bool hasProp(const Common::String &propName) override;
+	Datum getProp(const Common::String &propName) override;
+	void setProp(const Common::String &propName, const Datum &value, bool force = false) override;
+
+private:
+	const TheEntity *findEntity(const Common::String &propName);
+};
+
 namespace LM {
 
 // predefined methods

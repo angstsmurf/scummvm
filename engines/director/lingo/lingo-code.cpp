@@ -154,6 +154,7 @@ static const struct FuncDescr {
 	{ LC::cb_objectcall,	"cb_objectcall",	"i" },
 	{ LC::cb_objectfieldassign, "cb_objectfieldassign", "s" },
 	{ LC::cb_objectfieldpush, "cb_objectfieldpush", "s" },
+	{ LC::cb_toplevelproppush, "cb_toplevelproppush", "N" },
 	{ LC::cb_varrefpush,	"cb_varrefpush",	"s" },
 	{ LC::cb_theassign,		"cb_theassign",		"s" },
 	{ LC::cb_theassign2,	"cb_theassign2",	"s" },

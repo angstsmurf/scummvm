@@ -94,6 +94,7 @@ enum TheEntityType {
 	kTheMachineType,
 	kTheMaxInteger,
 	kTheMemorySize,
+	kTheMilliseconds,
 	kTheMenu,
 	kTheMenuItem,
 	kTheMenuItems,

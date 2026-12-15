@@ -116,6 +116,7 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 	{ kTheMachineType,		"machineType",		false, 200, true },	// D2 f
 	{ kTheMaxInteger,		"maxInteger",		false, 300, true },	//		D3.1 f
 	{ kTheMemorySize,		"memorySize",		false, 200, true },	// D2 f
+	{ kTheMilliseconds,		"milliSeconds",		false, 800, true },	//						D8 f
 	{ kTheMenu,				"menu",				true,  300, false },//		D3 p
 	{ kTheMenuItem,			"menuitem",			true,  300, false },//		D3 p
 	{ kTheMenuItems,		"menuitems",		false, 300, true },	//		D3 f
@@ -1178,6 +1179,10 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		break;
 	case kTheTicks:
 		d = (int)_vm->getMacTicks();
+		break;
+	case kTheMilliseconds:
+		// The same baseline as the ticks
+		d = (int)(g_system->getMillis() - _vm->_tickBaseline * 1000LL / 60);
 		break;
 	case kTheTime:
 		d = getTheTime(field);

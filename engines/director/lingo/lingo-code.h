@@ -161,6 +161,7 @@ void cb_localcall();
 void cb_objectcall();
 void cb_objectfieldassign();
 void cb_objectfieldpush();
+void cb_toplevelproppush();
 void cb_varrefpush();
 void cb_theassign();
 void cb_theassign2();
