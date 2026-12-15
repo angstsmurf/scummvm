@@ -728,6 +728,18 @@ int MacFontManager::registerFontName(Common::String name, int preferredId) {
 	return id;
 }
 
+bool MacFontManager::registerTTFData(const Common::String &name, Common::SeekableReadStream *stream) {
+	int id = registerFontName(name);
+	Common::String key = getFontName(id, 0, kMacFontRegular);
+	if (_ttfData.contains(key)) {
+		delete stream;
+		return false;
+	}
+	debugC(1, kDebugLevelMacGUI, "MacFontManager::registerTTFData('%s') as %s", toPrintable(name).c_str(), toPrintable(key).c_str());
+	_ttfData[key] = stream;
+	return true;
+}
+
 void MacFontManager::setLineHeights(int id, const byte *heights, uint count) {
 	_lineHeights[id] = LineHeights{heights, count};
 }
@@ -953,6 +965,15 @@ void MacFontManager::generateFontSubstitute(MacFont &macFont) {
 		}
 
 		if (sizes.empty()) {
+#ifdef USE_FREETYPE2
+			// A styled font that only has regular TrueType data, such as
+			// a font that a game embeds, draws with the regular one
+			name = getFontName(macFont.getId(), 0, kMacFontRegular);
+			if (!(_mode & MacGUIConstants::kWMModeForceMacFonts) && _ttfData.contains(name)) {
+				generateTTFFont(macFont, _ttfData[name]);
+				return;
+			}
+#endif
 			debugC(1, kDebugLevelMacGUI, "No viable substitute found (2) for font %s", toPrintable(getFontName(macFont)).c_str());
 			return;
 		}

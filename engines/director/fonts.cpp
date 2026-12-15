@@ -21,11 +21,14 @@
 
 #include "common/substream.h"
 
+#include "graphics/fonts/macfont.h"
 #include "graphics/macgui/macfontmanager.h"
 #include "graphics/macgui/macwindowmanager.h"
 
 #include "director/director.h"
+#include "director/archive.h"
 #include "director/cast.h"
+#include "director/pfr1.h"
 
 namespace Director {
 
@@ -133,6 +136,78 @@ void Cast::loadFontMap(Common::SeekableReadStreamEndian &stream) {
 	}
 }
 
+// Director 7 font cast members (Font Xtra) keep their font as PFR1 in an
+// XMED chunk. Make each a TrueType font under the member's font name, e.g.
+// "QuickType Mono *", which the font map and text runs then use
+void Cast::loadEmbeddedFonts() {
+#ifdef USE_FREETYPE2
+	Common::Array<uint16> ids = _castArchive->getResourceIDList(MKTAG('X', 'M', 'E', 'D'));
+	for (auto id : ids) {
+		Common::SeekableReadStreamEndian *r = _castArchive->getResource(MKTAG('X', 'M', 'E', 'D'), id);
+		if (!r)
+			continue;
+		uint32 size = r->size();
+		byte magic[4] = { 0, 0, 0, 0 };
+		r->read(magic, 4);
+		if (memcmp(magic, "PFR1", 4) != 0) {
+			delete r;
+			continue;
+		}
+		Common::Array<byte> data(size);
+		r->seek(0);
+		r->read(data.data(), size);
+		delete r;
+
+		Common::String name;
+		Common::SeekableReadStream *ttf = convertPFR1ToTTF(data.data(), size, name);
+		if (!ttf || name.empty()) {
+			warning("Cast::loadEmbeddedFonts(): XMED %d: PFR1 font '%s' could not be read", id, name.c_str());
+			delete ttf;
+			continue;
+		}
+		if (_vm->_wm->_fontMan->registerTTFData(name, ttf))
+			debugC(2, kDebugLoading, "Cast::loadEmbeddedFonts(): XMED %d: font '%s'", id, name.c_str());
+	}
+#endif
+}
+
+static bool hasFontData(Graphics::MacFontManager *fontMan, const Common::String &name) {
+	for (auto *family : fontMan->getFontFamilies())
+		if (family->getName().equalsIgnoreCase(name))
+			return true;
+	// Windows fonts that a game quirk loaded
+	int id = fontMan->getFontIdByName(name);
+	if (id == 1 && !fontMan->getFontName(1).equalsIgnoreCase(name))
+		return false;
+	Graphics::MacFont macFont(id, 12);
+	const Graphics::Font *font = fontMan->getFont(&macFont);
+	return font && font != macFont.getFallback();
+}
+
+// A name ending in " *" is a font cast member (Font Asset Xtra). Its own
+// outlines are used when loadEmbeddedFonts could convert them (this needs
+// FreeType); otherwise draw with the font it was made from, or else a Mac
+// font of the same kind. Left to itself the font manager
+// falls back to a Latin-1 GUI font, which draws the Mac Roman text it is
+// given wrongly: F13's Evil Genius types in "QuickType Mono *", and its
+// curly quotes came out as Ò and Ó
+Common::String substituteFontMember(const Common::String &name) {
+	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
+	if (!name.hasSuffix(" *") || fontMan->getFontFamilies().empty() || hasFontData(fontMan, name))
+		return name;
+	Common::String original(name.c_str(), name.size() - 2);
+	if (hasFontData(fontMan, original))
+		return original;
+	Common::String lower = original;
+	lower.toLowercase();
+	const char *sub = (lower.contains("mono") || lower.contains("courier") || lower.contains("typewriter"))
+		? "Courier" : "Geneva";
+	if (!hasFontData(fontMan, sub))
+		return name;
+	debugC(3, kDebugLoading, "substituteFontMember: no font '%s', using %s", name.c_str(), sub);
+	return sub;
+}
+
 void Cast::loadFontMapV4(Common::SeekableReadStreamEndian &stream) {
 	if (stream.size() == 0)
 		return;
@@ -176,7 +251,7 @@ void Cast::loadFontMapV4(Common::SeekableReadStreamEndian &stream) {
 			entry->remapChars = xinfo->remapChars;
 			entry->sizeMap = xinfo->sizeMap;
 		} else {
-			entry->toFont = _vm->_wm->_fontMan->registerFontName(name, id);
+			entry->toFont = _vm->_wm->_fontMan->registerFontName(substituteFontMember(name), id);
 		}
 		setWinFontLineHeights(name, entry->toFont);
 		_fontMap[id] = entry;

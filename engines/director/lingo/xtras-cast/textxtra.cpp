@@ -552,7 +552,7 @@ static uint16 fontIdForName(Cast *cast, const Common::String &fontName) {
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
 	if (fontName.empty())
 		return 1;
-	Common::String name = mapWindowsFont(cast, fontName);
+	Common::String name = substituteFontMember(mapWindowsFont(cast, fontName));
 	int id = fontMan->getFontIdByName(name);
 	// getFontIdByName answers 1 for unknown names too
 	if (id == 1 && !fontMan->getFontName(1).equalsIgnoreCase(name))

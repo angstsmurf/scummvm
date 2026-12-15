@@ -828,6 +828,9 @@ void Cast::loadCast() {
 		delete r;
 	}
 
+	// Fonts that font cast members embed, before the font map names them
+	loadEmbeddedFonts();
+
 	// Font Mapping
 	if ((r = _castArchive->getMovieResourceIfPresent(MKTAG('V', 'W', 'F', 'M'))) != nullptr) {
 		loadFontMap(*r);

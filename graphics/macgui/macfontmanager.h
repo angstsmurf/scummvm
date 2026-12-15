@@ -199,6 +199,14 @@ public:
 	 */
 	int registerFontName(Common::String name, int preferredId = -1);
 
+	/**
+	 * Give a font name TrueType data, e.g. a font that a game embeds.
+	 * The manager takes the stream; it is dropped if the name has some.
+	 * @param name name of the font
+	 * @return true if the data was taken into use
+	 */
+	bool registerTTFData(const Common::String &name, Common::SeekableReadStream *stream);
+
 	void forceBuiltinFonts() { _builtInFonts = true; }
 	int parseSlantFromName(const Common::String &name);
 	Common::String getNameFromSlant(int slantVal);

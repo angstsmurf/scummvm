@@ -18,6 +18,7 @@ MODULE_OBJS = \
 	images.o \
 	metaengine.o \
 	movie.o \
+	pfr1.o \
 	picture.o \
 	resource.o \
 	rte.o \
