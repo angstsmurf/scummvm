@@ -919,7 +919,9 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			Common::Point pos = g_director->getCurrentWindow()->getMousePos();
 			uint16 spriteId = score->getSpriteIDFromPos(pos);
 			if (spriteId) {
-				d = score->getSpriteById(spriteId)->_cast;
+				// A member reference, as member() and the other member
+				// properties take it (Mumin's language menu)
+				d = Datum(score->getSpriteById(spriteId)->_castId);
 			} else {
 				d = getVoid();
 			}
