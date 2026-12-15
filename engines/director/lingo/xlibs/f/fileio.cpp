@@ -239,6 +239,18 @@ Datum FileObject::getProp(const Common::String &propName) {
 	return Datum();
 }
 
+// openForLoading() gives nothing for a save file shorter than two bytes,
+// as it peeks at a compression header. FileIO writes its files
+// uncompressed, so open such a file raw instead of falling back to the
+// copy in the game folder: Rhem 4 empties DPOT:vers.txt with createFile()
+// and then opens it to write the language number.
+static Common::SeekableReadStream *openSaveFile(Common::SaveFileManager *saves, const Common::String &filename) {
+	Common::SeekableReadStream *stream = saves->openForLoading(filename);
+	if (!stream && saves->exists(filename))
+		stream = saves->openRawFile(filename);
+	return stream;
+}
+
 FileIOError FileObject::open(const Common::String &origpath, const Common::String &mode) {
 	Common::SaveFileManager *saves = g_system->getSavefileManager();
 	Common::String path = origpath;
@@ -279,7 +291,7 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 		filename = prefix + filenameOrig;
 
 	if (option.equalsIgnoreCase("read")) {
-		_inStream = saves->openForLoading(filename);
+		_inStream = openSaveFile(saves, filename);
 		if (!_inStream) {
 			// Maybe we're trying to read one of the game files
 			Common::Path location = findPath(origpath);
@@ -294,7 +306,7 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 		// which will be written to the save file upon disposal
 		_outStream = new Common::MemoryWriteStreamDynamic(DisposeAfterUse::YES);
 	} else if (option.equalsIgnoreCase("append") || readWrite) {
-		Common::SeekableReadStream *inFile = saves->openForLoading(filename);
+		Common::SeekableReadStream *inFile = openSaveFile(saves, filename);
 		if (!inFile) {
 			// Create file if it doesn't exist.
 			Common::Path location = findPath(origpath);
