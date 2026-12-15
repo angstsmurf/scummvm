@@ -3458,6 +3458,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 //	MACGAME1("vvvampire", "", "The Vampire's Coffin", "d41d8cd98f00b204e9800998ecf8427e", AD_NO_SIZE, 300),
 	MACGAME1("vvvampire", "", "The Vampire's Coffin", "7f443f2e63fd497a9ad85b10dc880a91", 384070, 313),
+	// The same projector, named as on a disc copy that added .app
+	MACGAME1("vvvampire", "", "The Vampire's Coffin.app", "7f443f2e63fd497a9ad85b10dc880a91", 384070, 313),
 	WINGAME2t("vvvampire", "", "VAMPIRE.EXE", "97019593c1c86ac3be60c3ba468c07b6", 370837,
 							   "START.MMM",	  "425df941db805b5599e37a1e7b1c4d59", 1584, 310),
 
