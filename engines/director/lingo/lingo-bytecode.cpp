@@ -1565,6 +1565,29 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 			uint8 opcode = codeStore[pointer];
 			pointer += 1;
 
+			// Opcodes 0xc0 and up are the 0x80 ones with a 4-byte argument
+			// (seen in D11 movies, e.g. pushInt32 0xef)
+			bool wide = false;
+			if (opcode >= 0xc0) {
+				wide = true;
+				opcode -= 0x40;
+			}
+			// Read the argument of a 0x80 opcode, noting one offset per byte
+			auto readWideArg = [&](bool isSigned) -> int {
+				int n = wide ? 4 : 2;
+				for (int k = 0; k < n; k++) {
+					offsetList.push_back(_currentAssembly->size());
+					byteOffsets.push_back(_currentAssembly->size());
+				}
+				int v;
+				if (wide)
+					v = (int32)READ_BE_UINT32(&codeStore[pointer]);
+				else
+					v = isSigned ? (int)(int16)READ_BE_INT16(&codeStore[pointer]) : (int)(uint16)READ_BE_UINT16(&codeStore[pointer]);
+				pointer += n;
+				return v;
+			};
+
 			if (opcode == 0x44 || opcode == 0x84) {
 				// Opcode for pushing a value from the constants table.
 				// Rewrite these to inline the constant into our bytecode.
@@ -1572,8 +1595,8 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 				byteOffsets.push_back(_currentAssembly->size());
 				int arg = 0;
 				if (opcode == 0x84) {
-					arg = (uint16)READ_BE_UINT16(&codeStore[pointer]);
-					pointer += 2;
+					arg = wide ? (int32)READ_BE_UINT32(&codeStore[pointer]) : (uint16)READ_BE_UINT16(&codeStore[pointer]);
+					pointer += wide ? 4 : 2;
 				} else {
 					arg = (uint8)codeStore[pointer];
 					pointer += 1;
@@ -1600,10 +1623,10 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 					break;
 				}
 				if (opcode == 0x84) {
-					offsetList.push_back(_currentAssembly->size());
-					offsetList.push_back(_currentAssembly->size());
-					byteOffsets.push_back(_currentAssembly->size());
-					byteOffsets.push_back(_currentAssembly->size());
+					for (int k = 0; k < (wide ? 4 : 2); k++) {
+						offsetList.push_back(_currentAssembly->size());
+						byteOffsets.push_back(_currentAssembly->size());
+					}
 				} else {
 					offsetList.push_back(_currentAssembly->size());
 					byteOffsets.push_back(_currentAssembly->size());
@@ -1648,22 +1671,12 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 							pointer += 1;
 							break;
 						case 'w':
-							// read one uint16 as an argument
-							offsetList.push_back(_currentAssembly->size());
-							offsetList.push_back(_currentAssembly->size());
-							byteOffsets.push_back(_currentAssembly->size());
-							byteOffsets.push_back(_currentAssembly->size());
-							arg = (uint16)READ_BE_UINT16(&codeStore[pointer]);
-							pointer += 2;
+							// read one uint16 (uint32 for 0xc0+) as an argument
+							arg = readWideArg(false);
 							break;
 						case 'W':
-							// read one int16 as an argument
-							offsetList.push_back(_currentAssembly->size());
-							offsetList.push_back(_currentAssembly->size());
-							byteOffsets.push_back(_currentAssembly->size());
-							byteOffsets.push_back(_currentAssembly->size());
-							arg = (int16)READ_BE_INT16(&codeStore[pointer]);
-							pointer += 2;
+							// read one int16 (int32 for 0xc0+) as an argument
+							arg = readWideArg(true);
 							break;
 						case 'n':
 							// argument is negative
@@ -1730,6 +1743,14 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 					byteOffsets.push_back(_currentAssembly->size());
 					codeInt((uint)codeStore[pointer]);
 					pointer += 1;
+				} else if (wide) { // 5 byte instruction
+					debugC(5, kDebugCompile, "Unimplemented opcode: 0x%02x (%d)", opcode + 0x40, READ_BE_UINT32(&codeStore[pointer]));
+					offsetList.push_back(_currentAssembly->size());
+					byteOffsets.push_back(_currentAssembly->size());
+					code1(LC::cb_unk1);
+					codeInt(opcode + 0x40);
+					int v = readWideArg(false);
+					codeInt(v);
 				} else { // 3 byte instruction
 					debugC(5, kDebugCompile, "Unimplemented opcode: 0x%02x (%d, %d)", opcode, (uint)codeStore[pointer], (uint)codeStore[pointer+1]);
 					offsetList.push_back(_currentAssembly->size());
