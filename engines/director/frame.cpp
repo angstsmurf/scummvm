@@ -1016,8 +1016,10 @@ void Frame::readSpriteD5(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	}
 
 	// Sometimes removed sprites leave garbage in the channel
-	// We set it to zero, so then could skip
-	if (sprite._width <= 0 || sprite._height <= 0)
+	// We set it to zero, so then could skip. A side of 0 is not garbage:
+	// a vertical line shape is 0 wide, and its rect still constrains a
+	// moveable sprite (VinceWorld's volume slider, sprite 46)
+	if (sprite._width < 0 || sprite._height < 0)
 		sprite._width = sprite._height = 0;
 }
 
