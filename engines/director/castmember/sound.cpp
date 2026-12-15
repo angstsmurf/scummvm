@@ -192,9 +192,11 @@ void SoundCastMember::load() {
 		_audio = audio;
 		_size = sndData->size();
 		if (_cast->_version < kFileVer400) {
-			// The looping flag wasn't added to sound cast members until D4.
-			// In older versions, always loop sounds that contain a loop start and end.
-			_looping = audio->hasLoopBounds();
+			// D3 has no loop checkbox, but the player still honours the
+			// play-once bit (cast info flags & 16) and otherwise loops any
+			// sound with usable loop points (L-Zone 0x2c83a, 0x155ae)
+			CastMemberInfo *ci = _cast->getCastMemberInfo(_castId);
+			_looping = audio->hasValidLoopBounds() && !(ci && (ci->flags & 16));
 		} else {
 			// Some sound cast members at version kFileVer400 have looping=true with
 			// invalid loop bounds (bigger than sample size or non-consecutive).

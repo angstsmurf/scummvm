@@ -191,9 +191,9 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 		//   4. maybe more?
 		if (shouldStopOnZero(soundChannel)) {
 			stopSound(soundChannel);
-			// Director 4 will stop after the current loop iteration, but
-			// Director 3 will continue looping until the sound is replaced.
-		} else if (g_director->getVersion() >= 400 && !_channels[soundChannel]->fromLastMovie) {
+		} else if (g_director->getVersion() >= 300 && !_channels[soundChannel]->fromLastMovie) {
+			// A looping sound ends after the current loop iteration, from D3
+			// on (Mac L-Zone 0x15a4c, Win YBR waveOutBreakLoop at 1058:1ba6)
 			// If there is a loopable stream specified, set the loop to expire by itself
 			if (_channels[soundChannel]->loopPtr) {
 				debugC(5, kDebugSound, "DirectorSound::playCastMember(): telling loop in channel %d to stop", soundChannel);
@@ -376,11 +376,9 @@ bool DirectorSound::isChannelActive(int soundChannel) {
 	if (!_mixer->isSoundHandleActive(_channels[soundChannel]->handle))
 		return false;
 
-	// Looped sounds are considered to be inactive after the first play
-	// WORKAROUND HACK
-	if (_channels[soundChannel]->loopPtr != nullptr)
-		return _channels[soundChannel]->loopPtr->getCompleteIterations() < 1;
-
+	// A looping sound stays busy until it is stopped (L-Zone D3 0x158fa,
+	// real D7 T_SNDL01). The Seven Colors' doors, which wait for soundBusy,
+	// end their sounds in a 1-frame loop the player refuses to loop.
 	return true;
 }
 
@@ -1072,7 +1070,16 @@ bool SNDDecoder::hasLoopBounds() {
 }
 
 bool SNDDecoder::hasValidLoopBounds() {
-	return hasLoopBounds() && _loopStart < _loopEnd && _loopEnd <= _size;
+	if (!hasLoopBounds() || _loopStart >= _loopEnd || _loopEnd > _size)
+		return false;
+	// A loop too short to hear is played once, not looped: Mac Director 3-5
+	// need at least 3 frames (L-Zone 0x155ae, Jewels 0x1bde8, Svea Rike),
+	// Windows Director 5 more than 10 bytes (Safecracker 0x4411c0).
+	// The Seven Colors has door sounds ending in a 1-frame loop.
+	uint32 frames = _loopEnd - _loopStart;
+	if (g_director->getPlatform() == Common::kPlatformWindows)
+		return frames * _channels * (_bits / 8) > 10;
+	return frames >= 3;
 }
 
 void SNDDecoder::resetLoopBounds() {
