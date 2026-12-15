@@ -1150,8 +1150,16 @@ void LB::b_getaProp(int nargs) {
 
 void LB::b_getAt(int nargs) {
 	Datum indexD = g_lingo->pop();
-	TYPECHECK2(indexD, INT, FLOAT);
 	Datum list = g_lingo->pop();
+	// list[#prop] in D8+ dot syntax compiles to getAt; on a property
+	// list it looks the property up, giving VOID when it is missing
+	if (list.type == PARRAY && indexD.type != INT && indexD.type != FLOAT) {
+		g_lingo->push(list);
+		g_lingo->push(indexD);
+		LB::b_getaProp(2);
+		return;
+	}
+	TYPECHECK2(indexD, INT, FLOAT);
 	int index = indexD.asInt();
 
 	switch (list.type) {
@@ -1595,6 +1603,15 @@ void LB::b_setAt(int nargs) {
 	Datum value = g_lingo->pop();
 	Datum indexD = g_lingo->pop();
 	Datum list = g_lingo->pop();
+
+	// list[#prop] = value: sets the property, adding it when missing
+	if (list.type == PARRAY && indexD.type != INT && indexD.type != FLOAT) {
+		g_lingo->push(list);
+		g_lingo->push(indexD);
+		g_lingo->push(value);
+		LB::b_setaProp(3);
+		return;
+	}
 
 	TYPECHECK2(indexD, INT, FLOAT);
 	TYPECHECK4(list, ARRAY, PARRAY, POINT, RECT);
