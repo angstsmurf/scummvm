@@ -1249,6 +1249,18 @@ Datum LC::readChunkRef(const Datum &src) {
 	Datum firstChar = g_lingo->pop();
 
 	Datum ref = src;
+
+	// A first char of -30000 to -30003 stands for the last char, word,
+	// item or line, and the rest of the chunk spec is dropped (D4 Mac
+	// projector FUN_00036ae2; the Win projector agrees). Skyborg's
+	// projector strips the movie name from a path with
+	// "delete char -30002 of myPath".
+	int firstCharNum = firstChar.asInt();
+	if (firstCharNum <= -30000 && firstCharNum >= -30003) {
+		static const ChunkType lastTypes[] = { kChunkChar, kChunkWord, kChunkItem, kChunkLine };
+		return LC::lastChunk(lastTypes[-(firstCharNum + 30000)], ref);
+	}
+
 	if (firstLine.asInt() != 0)
 		ref = LC::chunkRef(kChunkLine, firstLine.asInt(), lastLine.asInt(), ref);
 	if (firstItem.asInt() != 0)
