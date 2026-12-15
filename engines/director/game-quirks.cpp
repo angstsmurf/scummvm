@@ -180,6 +180,11 @@ struct CachedFile {
 	{ "pingu1", Common::kPlatformWindows, "PINGUDRV.PNG", (const byte *)"C:\\\r\nC:\\\r\nD:\\\r\n", -1},
 	{ "pingu1", Common::kPlatformWindows, "CHECKDRV.PNG", (const byte *)"D:\\\r\n", -1},
 
+	// Stephen King's F13 reads the install folder from the file its installer
+	// writes into the Windows system folder. The Mac disc carries a copy of it.
+	{ "f13", Common::kPlatformWindows, "ajsoftdat.ini",
+		(const byte *)"[Prefs]\r\nInstallDirectory=C:\\\r\nCDROM=D:\r\n", -1},
+
 	{ "frankenstein", Common::kPlatformWindows, "GAMEFILE/VOLUME", (const byte *)"D:\\", -1},
 	{ "frankenstein", Common::kPlatformMacintosh, "GAMEFILE/VOLUME", (const byte *)"@", -1},
 
