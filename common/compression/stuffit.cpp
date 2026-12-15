@@ -177,6 +177,11 @@ bool StuffItArchive::open(Common::SeekableReadStream *stream, bool flattenTree) 
 		byte fileNameLength = headStream.readByte();
 		Common::String name;
 
+		// End-of-folder entries have no name; some archivers leave
+		// junk in the name field (Iron Helix installer)
+		if ((dataForkCompression & 0x6f) == 33)
+			fileNameLength = 0;
+
 		if (fileNameLength > kMaxFileLength)
 			error("File name length too long in stuffit archive: %d at 0x%x", fileNameLength, (int) (_stream->pos() - 3));
 
