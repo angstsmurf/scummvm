@@ -944,6 +944,18 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 	uint32 param = stream.readUint32();
 	_rate = stream.readUint16();
 	/*uint16 rateExt =*/stream.readUint16();
+	// The Windows players hand the samples to waveOut unconverted, with the
+	// rate snapped to 11025, 22050 or 44100 Hz (D5 VWORLD.EXE 0x43eb70; the
+	// same routine is in the D3 and D4 players), so a Mac sound at another
+	// rate plays off pitch. VinceWorld's Illusion.dir has 7418 and 14852 Hz.
+	if (g_director->getPlatform() == Common::kPlatformWindows && g_director->getVersion() < 600 && _rate) {
+		if (_rate < 15592)
+			_rate = 11025;
+		else if (_rate <= 31183)
+			_rate = 22050;
+		else
+			_rate = 44100;
+	}
 	_loopStart = stream.readUint32();
 	_loopEnd = stream.readUint32();
 	byte encoding = stream.readByte();
