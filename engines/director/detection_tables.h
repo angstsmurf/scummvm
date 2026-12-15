@@ -1792,8 +1792,8 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "dinosafari",			"Dinosaur Safari" },
 	{ "dotsafe",			"Dotsafe" },
 	{ "earthwormjim",		"Earthworm Jim" },
-	{ "ephemeralfilms",		"Ephemeral Films: 1931-1961" },
 	{ "easyshare",			"EasyShare Mac" },
+	{ "ephemeralfilms",		"Ephemeral Films: 1931-1961" },
 	{ "exos",				"Exos PowerStick" },
 	{ "explorapedia",		"Microsoft Explorapedia" },
 	{ "eyewitnessscience",	"Eyewitness Encyclopedia of Science" },
@@ -1802,8 +1802,8 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "freehand",			"Aldus FreeHand 2.0" },
 	{ "geoquery",			"Odesta GeoQuery" },
 	{ "greeneggs",			"Green Eggs and Ham" },
-	{ "hollywoodhigh",		"Hollywood High" },
 	{ "guidedtourmac",		"Guided Tour of the Macintosh" },
+	{ "hollywoodhigh",		"Hollywood High" },
 	{ "hoyle5",				"Hoyle Classic Games" },
 	{ "hyperblade",			"HyperBlade" },
 	{ "ideacomm",			"IDEAcomm Mac" },
@@ -1816,19 +1816,19 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "leopardspots",		"How the Leopard Got His Spots" },
 	{ "lion",				"Lion" },
 	{ "lotus123",			"Lotus 1-2-3" },
-	{ "macbasics",			"Macintosh Basics" },
 	{ "mac2cxtour",			"Tour of the Macintosh IIcx" },
 	{ "mac2tour",			"Tour of the Macintosh II" },
 	{ "mac2xtour",			"Tour of the Macintosh IIx" },
+	{ "macbasics",			"Macintosh Basics" },
 	{ "macbeth",			"Macbeth" },
 	{ "macos8",				"Mac OS 8" },
 	{ "macos85",			"Mac OS 8.5" },
-	{ "macportable",		"Your Apple Tour of the Macintosh Portable" },
 	{ "macplustour",		"Tour of the Macintosh Plus" },
-	{ "mathblasterjr",		"Math Blaster Jr." },
+	{ "macportable",		"Your Apple Tour of the Macintosh Portable" },
 	{ "macse30tour",		"Tour of the Macintosh SE/30" },
 	{ "macsetour",			"Tour of the Macintosh SE" },
 	{ "mactour",			"Tour of the Macintosh" },
+	{ "mathblasterjr",		"Math Blaster Jr." },
 	{ "mathmunchersdx",		"Math Munchers Deluxe" },
 	{ "mathsworkshop",		"Maths Workshop" },
 	{ "mavisbeacon",		"Mavis Beacon Teaches Typing" },
@@ -1897,8 +1897,8 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "smashsounds1",		"Smash Sounds Volume 1" },
 	{ "spycraft",			"Spycraft: The Great Game" },
 	{ "statusmac",			"STATUS*Mac" },
-	{ "system7smash",		"System 7 is a SMASH!" },
 	{ "symantecmore",		"Symantec MORE" },
+	{ "system7smash",		"System 7 is a SMASH!" },
 	{ "tesselmaniadx",		"TesselMania! Deluxe" },
 	{ "texturescape",		"Specular TextureScape" },
 	{ "thetowerxmas",		"TOWER/CD ~Christmas Disc~" },
@@ -2107,7 +2107,6 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Touring Engine Ver 1.00
 	MACDEMO1("illustrator", "v1 Tour", "Adobe Illustrator Tour", "4d331ce05dbec4a84465ed33fa5538fa", 64692, 10),
 
-	MACGAME2_l("madmac", "", "VW Player", "16034c0db4619552e4fe7e108cb98dae", 17070,
 	// Guided Tour disks from Apple Tech I.S. 3.0. Touring Engine Ver 1.00 player
 	// (OVWT), but the tour is driven by the "Tour Guide" application
 	MACGAME2("guidedtourmac", "Mac 512KE", "System Folder/OVWT", "091c58b2108892907f6baf6cc2ce55a8", 25856,
@@ -2115,6 +2114,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME2("guidedtourmac", "Mac Plus", "System Folder/OVWT", "c0e25c4f77798232a430bd138fbc7ee1", 22272,
 										  "System Folder/Tour List", "a9ccc0d31fc48edfd482caf5e0586fac", 54504, 10),
 
+	MACGAME2_l("madmac", "", "VW Player", "16034c0db4619552e4fe7e108cb98dae", 17070,
 							 "Vieux", "3555a71c668ce58018bc0863bdc18022", 14341, Common::FR_FRA, 10),
 
 	// Published by MacroMind. Contains some VW-style animations.
@@ -2160,7 +2160,6 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME2("macportable", "", "Double Click Me", "341b6ae632d9e52979e478ce27ffc42c", 114423,
 								"MAIN MENU", "5bfdbf8b0fc6698c9724cd7634427fe1", 30071, 0),
 
-//////////////////////////////////////////////////
 	// Tour disks from Apple Tech I.S. 3.0
 
 	// Touring Engine Ver 1.00
@@ -2192,6 +2191,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME2("macbasics", "v3.0", "Basics Tour", "c69c8b2f230a022d02c4f4f1d59d18a1", 115010,
 								  "MENU-TOUR", "9b90217527b0e30dc1af599a285fe00c", 7243, 20),
 
+//////////////////////////////////////////////////
 //
 // MacroMind Director v1
 //
@@ -2244,10 +2244,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Movies called from HyperCard with external MacroMind Player 2.0
 	MACGAME1("beyondcyberpunk", "v1.5", "1984", "026bda630919f3692e649c00b1b52dd9", 34169, 200),
 
-	MACDEMO1("illustrator", "v3.0 Demo", "a double click please", "cfa68a1bc49251497ebde18e5fc9c217", 194065, 200),
 	// EasyShare Mac presentation disk by Learning Performance Corporation
 	MACDEMO1("easyshare", "Demo", "LPC Projector", "9f0bb7ec7720e4f680ee3aa3d22c1c9d", 1427740, 300),
 
+	MACDEMO1("illustrator", "v3.0 Demo", "a double click please", "cfa68a1bc49251497ebde18e5fc9c217", 194065, 200),
 
 	MACGAME2("mindvirus", "Issue 02.94", "Projector", "r:cfa68a1bc49251497ebde18e5fc9c217",  271057,
 										 "1",		  "r:409c1b65614c01facad7da6eb689f1c8", 1129852, 200),
@@ -2264,10 +2264,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Original file name is STATUS*Mac 2.0 Demo
 	MACDEMO1("statusmac", "2.0 Demo", "xn--STATUSMac 2.0 Demo-za43f", "cfa68a1bc49251497ebde18e5fc9c217", 742048, 200),
 
-	MACGAME2("system7smash", "", "Double Click", "e54ec74aeb4355b0acd46320327c1bed", 225921,
 	// Original file name is MORE™ 3.0 Demo
 	MACDEMO1("symantecmore", "3.0 Demo", "xn--MORE 3.0 Demo-zq9g", "cfa68a1bc49251497ebde18e5fc9c217", 695288, 200),
 
+	MACGAME2("system7smash", "", "Double Click", "e54ec74aeb4355b0acd46320327c1bed", 225921,
 								 "Smash", "7c11c3c07b87188cdf6260f922bb9e3c", 9031, 201),
 
 	MACGAME1_l("tri3dtrial", "", "Tri-3D-Trial", "cfa68a1bc49251497ebde18e5fc9c217", 270967, Common::JA_JPN, 200),
