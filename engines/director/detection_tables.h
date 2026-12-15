@@ -1793,6 +1793,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "dotsafe",			"Dotsafe" },
 	{ "earthwormjim",		"Earthworm Jim" },
 	{ "ephemeralfilms",		"Ephemeral Films: 1931-1961" },
+	{ "easyshare",			"EasyShare Mac" },
 	{ "exos",				"Exos PowerStick" },
 	{ "explorapedia",		"Microsoft Explorapedia" },
 	{ "eyewitnessscience",	"Eyewitness Encyclopedia of Science" },
@@ -1802,6 +1803,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "geoquery",			"Odesta GeoQuery" },
 	{ "greeneggs",			"Green Eggs and Ham" },
 	{ "hollywoodhigh",		"Hollywood High" },
+	{ "guidedtourmac",		"Guided Tour of the Macintosh" },
 	{ "hoyle5",				"Hoyle Classic Games" },
 	{ "hyperblade",			"HyperBlade" },
 	{ "ideacomm",			"IDEAcomm Mac" },
@@ -1815,11 +1817,18 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "lion",				"Lion" },
 	{ "lotus123",			"Lotus 1-2-3" },
 	{ "macbasics",			"Macintosh Basics" },
+	{ "mac2cxtour",			"Tour of the Macintosh IIcx" },
+	{ "mac2tour",			"Tour of the Macintosh II" },
+	{ "mac2xtour",			"Tour of the Macintosh IIx" },
 	{ "macbeth",			"Macbeth" },
 	{ "macos8",				"Mac OS 8" },
 	{ "macos85",			"Mac OS 8.5" },
 	{ "macportable",		"Your Apple Tour of the Macintosh Portable" },
+	{ "macplustour",		"Tour of the Macintosh Plus" },
 	{ "mathblasterjr",		"Math Blaster Jr." },
+	{ "macse30tour",		"Tour of the Macintosh SE/30" },
+	{ "macsetour",			"Tour of the Macintosh SE" },
+	{ "mactour",			"Tour of the Macintosh" },
 	{ "mathmunchersdx",		"Math Munchers Deluxe" },
 	{ "mathsworkshop",		"Maths Workshop" },
 	{ "mavisbeacon",		"Mavis Beacon Teaches Typing" },
@@ -1889,6 +1898,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "spycraft",			"Spycraft: The Great Game" },
 	{ "statusmac",			"STATUS*Mac" },
 	{ "system7smash",		"System 7 is a SMASH!" },
+	{ "symantecmore",		"Symantec MORE" },
 	{ "tesselmaniadx",		"TesselMania! Deluxe" },
 	{ "texturescape",		"Specular TextureScape" },
 	{ "thetowerxmas",		"TOWER/CD ~Christmas Disc~" },
@@ -2098,6 +2108,13 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACDEMO1("illustrator", "v1 Tour", "Adobe Illustrator Tour", "4d331ce05dbec4a84465ed33fa5538fa", 64692, 10),
 
 	MACGAME2_l("madmac", "", "VW Player", "16034c0db4619552e4fe7e108cb98dae", 17070,
+	// Guided Tour disks from Apple Tech I.S. 3.0. Touring Engine Ver 1.00 player
+	// (OVWT), but the tour is driven by the "Tour Guide" application
+	MACGAME2("guidedtourmac", "Mac 512KE", "System Folder/OVWT", "091c58b2108892907f6baf6cc2ce55a8", 25856,
+										   "System Folder/Tour List", "12e8524604f150537207cee01bc3a1ce", 54496, 10),
+	MACGAME2("guidedtourmac", "Mac Plus", "System Folder/OVWT", "c0e25c4f77798232a430bd138fbc7ee1", 22272,
+										  "System Folder/Tour List", "a9ccc0d31fc48edfd482caf5e0586fac", 54504, 10),
+
 							 "Vieux", "3555a71c668ce58018bc0863bdc18022", 14341, Common::FR_FRA, 10),
 
 	// Published by MacroMind. Contains some VW-style animations.
@@ -2144,6 +2161,37 @@ static const DirectorGameDescription gameDescriptions[] = {
 								"MAIN MENU", "5bfdbf8b0fc6698c9724cd7634427fe1", 30071, 0),
 
 //////////////////////////////////////////////////
+	// Tour disks from Apple Tech I.S. 3.0
+
+	// Touring Engine Ver 1.00
+	MACGAME2("mac2tour", "", "Tour Engine", "746c1a001b2b8078fd7a957e3fbf0c26", 60698,
+							 "MAIN MENU", "f5e78eecc4df588b36d26886bc41c3ef", 19219, 20),
+	MACGAME2("mac2xtour", "", "Tour Engine", "746c1a001b2b8078fd7a957e3fbf0c26", 200366,
+							  "MAIN MENU", "5ac20fdc9678a68456cab1b5fe9be158", 19068, 20),
+	MACGAME2("macplustour", "", "Tour Engine", "746c1a001b2b8078fd7a957e3fbf0c26", 59012,
+								"MAIN MENU", "54b150da43bbdfec85a760d8af1b10e1", 16934, 20),
+	MACGAME2("macsetour", "800K", "Tour Engine", "746c1a001b2b8078fd7a957e3fbf0c26", 58950,
+								  "MAIN MENU", "9cc5189de8c482c32981c6ff700e6933", 16990, 20),
+	MACGAME2("mactour", "", "Tour Engine", "746c1a001b2b8078fd7a957e3fbf0c26", 59012,
+							"MAIN MENU", "a92f22a7bed3e8c20365dd6ffe296d3b", 16934, 20),
+
+	// Touring Engine 3.3
+	// Original filename is Mac SE/30 Tour
+	MACGAME2("macse30tour", "", "xn--Mac SE30 Tour-ua40e", "b19aca85ffba19c818a63b9cef1b50d4", 93121,
+								"MAIN MENU", "a1d092249747e836c776c39287cd233f", 16429, 20),
+
+	// Touring Engine 3.4
+	MACGAME2("mac2cxtour", "", "Mac IIcx Tour", "593cffa12d9b7e3e4b9ee01190d28c55", 101008,
+							   "MAIN MENU", "c7b53b7bae0fb29e6572a36117fa5f29", 18726, 20),
+
+	// Touring Engine 3.7
+	MACGAME2("macsetour", "1.4MB", "Mac SE Tour", "a8894776984ab2c0ba0b763d6708fdfc", 104859,
+								   "MAIN MENU", "a1d092249747e836c776c39287cd233f", 16429, 20),
+
+	// Touring Engine © Apple Computer, Inc. & MacroMind 1985-1990
+	MACGAME2("macbasics", "v3.0", "Basics Tour", "c69c8b2f230a022d02c4f4f1d59d18a1", 115010,
+								  "MENU-TOUR", "9b90217527b0e30dc1af599a285fe00c", 7243, 20),
+
 //
 // MacroMind Director v1
 //
@@ -2197,6 +2245,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME1("beyondcyberpunk", "v1.5", "1984", "026bda630919f3692e649c00b1b52dd9", 34169, 200),
 
 	MACDEMO1("illustrator", "v3.0 Demo", "a double click please", "cfa68a1bc49251497ebde18e5fc9c217", 194065, 200),
+	// EasyShare Mac presentation disk by Learning Performance Corporation
+	MACDEMO1("easyshare", "Demo", "LPC Projector", "9f0bb7ec7720e4f680ee3aa3d22c1c9d", 1427740, 300),
+
 
 	MACGAME2("mindvirus", "Issue 02.94", "Projector", "r:cfa68a1bc49251497ebde18e5fc9c217",  271057,
 										 "1",		  "r:409c1b65614c01facad7da6eb689f1c8", 1129852, 200),
@@ -2214,6 +2265,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACDEMO1("statusmac", "2.0 Demo", "xn--STATUSMac 2.0 Demo-za43f", "cfa68a1bc49251497ebde18e5fc9c217", 742048, 200),
 
 	MACGAME2("system7smash", "", "Double Click", "e54ec74aeb4355b0acd46320327c1bed", 225921,
+	// Original file name is MORE™ 3.0 Demo
+	MACDEMO1("symantecmore", "3.0 Demo", "xn--MORE 3.0 Demo-zq9g", "cfa68a1bc49251497ebde18e5fc9c217", 695288, 200),
+
 								 "Smash", "7c11c3c07b87188cdf6260f922bb9e3c", 9031, 201),
 
 	MACGAME1_l("tri3dtrial", "", "Tri-3D-Trial", "cfa68a1bc49251497ebde18e5fc9c217", 270967, Common::JA_JPN, 200),
