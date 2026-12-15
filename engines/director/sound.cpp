@@ -1175,9 +1175,8 @@ Audio::AudioStream *SNDDecoder::getAudioStream(bool looping, bool forPuppet, Dis
 				return new Audio::SubLoopingAudioStream(stream, 0, Audio::Timestamp(0, _loopStart, _rate), Audio::Timestamp(0, _loopEnd, _rate));
 			}
 		} else {
-			// Not sure if looping sounds can appear without loop bounds.
-			// Let's just log a warning and loop the entire sound...
-			warning("SNDDecoder::getAudioStream: Looping sound has no loop bounds");
+			// From D7 on, a looping sound without loop points loops in full
+			debugC(5, kDebugSound, "SNDDecoder::getAudioStream: Looping sound has no loop bounds, looping the entire sound");
 			return new Audio::LoopingAudioStream(stream, 0);
 		}
 	}

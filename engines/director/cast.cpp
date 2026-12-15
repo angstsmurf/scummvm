@@ -2298,11 +2298,10 @@ void Cast::loadCastInfo(Common::SeekableReadStreamEndian &stream, uint16 id) {
 		}
 	}
 
-	// Looping = play-once bit (flags & 16) cleared; verified on D7 only
-	if (_version >= kFileVer400 && _version < kFileVer800 && member->_type == kCastSound) {
+	// Looping = play-once bit (flags & 16) cleared. Verified on D7; D11 keeps
+	// it (Rhem 4: of 358 sounds only 'mini_loop' has the bit cleared)
+	if (_version >= kFileVer400 && member->_type == kCastSound) {
 		((SoundCastMember *)member)->_looping = castInfo.flags & 16 ? 0 : 1;
-	} else if (_version >= kFileVer800 && member->_type == kCastSound) {
-		warning("STUB: Cast::loadCastInfo(): Sound cast member info not yet supported for version v%d (%d)", humanVersion(_version), _version);
 	}
 
 	// For PaletteCastMember, run load() as we need it right now

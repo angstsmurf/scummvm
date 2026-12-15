@@ -202,7 +202,11 @@ void SoundCastMember::load() {
 			// invalid loop bounds (bigger than sample size or non-consecutive).
 			// Resetting loop bounds to sample bounds and disabling looping similar
 			// to how D4 playback seems to work.
-			if (!audio->hasValidLoopBounds()) {
+			// From D7 on, a looping sound without loop points loops in full
+			// (T_SNDL01 in real D7; Rhem 4's 'mini_loop' has none either).
+			if (!audio->hasLoopBounds() && _cast->_version >= kFileVer700) {
+				// loop the whole sound
+			} else if (!audio->hasValidLoopBounds()) {
 				// only emit a warning for files > kFileVer400 as it's only kFileVer400 files that should be affected
 				if (_cast->_version > kFileVer400) {
 					warning("Sound::load(): Invalid loop bounds detected. Disabling looping for cast member id %d, sndId %d", _castId, sndId);
