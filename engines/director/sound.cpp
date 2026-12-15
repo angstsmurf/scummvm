@@ -89,7 +89,7 @@ void DirectorSound::playFile(Common::String filename, int soundChannel) {
 	stopSound(soundChannel);
 
 	setChannelDefaultVolume(soundChannel);
-	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, sound, -1, getChannelVolume(soundChannel));
+	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, sound, -1, mixerVolume(_channels[soundChannel]->volume));
 	_channels[soundChannel]->originalRate = (int)_mixer->getChannelRate(_channels[soundChannel]->handle);
 	if (_channels[soundChannel]->pitchShiftPercent != 100) {
 		_mixer->setChannelRate(_channels[soundChannel]->handle, _channels[soundChannel]->originalRate*_channels[soundChannel]->pitchShiftPercent/100);
@@ -115,7 +115,7 @@ void DirectorSound::playMCI(Audio::SeekableAudioStream *stream, uint32 from, uin
 	_mciStream = stream;
 
 	// TODO: make sound enable settings work on this one
-	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_scriptSound, subSeekStream);
+	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_scriptSound, subSeekStream, -1, mixerVolume(Audio::Mixer::kMaxChannelVolume));
 }
 
 void DirectorSound::stopMCI(Audio::SeekableAudioStream *stream) {
@@ -159,7 +159,7 @@ void DirectorSound::playStream(Audio::AudioStream &stream, int soundChannel) {
 	setChannelDefaultVolume(soundChannel);
 
 
-	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, &stream, -1, getChannelVolume(soundChannel));
+	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, &stream, -1, mixerVolume(_channels[soundChannel]->volume));
 	_channels[soundChannel]->originalRate = (int)_mixer->getChannelRate(_channels[soundChannel]->handle);
 	if (_channels[soundChannel]->pitchShiftPercent != 100) {
 		_mixer->setChannelRate(_channels[soundChannel]->handle, _channels[soundChannel]->originalRate*_channels[soundChannel]->pitchShiftPercent/100);
@@ -317,7 +317,7 @@ void DirectorSound::registerFade(int soundChannel, int startVol, int targetVol, 
 	cancelFade(soundChannel);
 
 	_channels[soundChannel]->fade = new FadeParams(startVol, targetVol, ticks, _window->getVM()->getMacTicks(), targetVol > startVol, autoStop);
-	_mixer->setChannelVolume(_channels[soundChannel]->handle, startVol);
+	_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(startVol));
 
 	_channels[soundChannel]->volume = startVol;
 }
@@ -345,7 +345,7 @@ bool DirectorSound::fadeChannels() {
 		}
 
 		debugC(5, kDebugSound, "DirectorSound::fadeChannel(): fading channel %d volume to %d", it._key, fadeVol);
-		_mixer->setChannelVolume(it._value->handle, fadeVol);
+		_mixer->setChannelVolume(it._value->handle, mixerVolume(fadeVol));
 
 		it._value->volume = fadeVol;
 		ongoing = true;
@@ -362,7 +362,7 @@ void DirectorSound::cancelFade(int soundChannel) {
 	if (_channels[soundChannel]->fade) {
 		int restoreVol = _channels[soundChannel]->fade->fadeIn ? _channels[soundChannel]->fade->targetVol : _channels[soundChannel]->fade->startVol;
 		debugC(5, kDebugSound, "DirectorSound::cancelFade(): resetting channel %d volume to %d", soundChannel, restoreVol);
-		_mixer->setChannelVolume(_channels[soundChannel]->handle, restoreVol);
+		_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(restoreVol));
 
 		delete _channels[soundChannel]->fade;
 		_channels[soundChannel]->fade = nullptr;
@@ -719,7 +719,37 @@ void DirectorSound::setChannelVolumeInternal(int soundChannel, uint8 volume) {
 	_volumes[soundChannel] = volume;
 
 	if (_enable)
-		_mixer->setChannelVolume(_channels[soundChannel]->handle, _channels[soundChannel]->volume);
+		_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(_channels[soundChannel]->volume));
+}
+
+// The wave out volume of each soundLevel, as the Director 5 Windows
+// projector sets it (VinceWorld: 0x516ee8, sent to waveOutSetVolume):
+// 0xffff * sqrt(level / 7), so level 0 is silent
+static const uint16 kSoundLevelVolumes[8] = {
+	0x0000, 0x60c2, 0x88d6, 0xa797, 0xc184, 0xd85c, 0xed02, 0xffff
+};
+
+uint8 DirectorSound::mixerVolume(int volume) const {
+	if (!_enable)
+		return 0;
+	return volume * kSoundLevelVolumes[_soundLevel] / 0xffff;
+}
+
+void DirectorSound::setSoundLevel(int level) {
+	level = CLIP(level, 0, 7);
+	if (level == _soundLevel)
+		return;
+
+	debugC(5, kDebugSound, "DirectorSound::setSoundLevel: %d", level);
+	_soundLevel = level;
+
+	// Sounds already playing change at once; a fading one follows at its
+	// next step
+	for (auto &it : _channels) {
+		if (!it._value->fade)
+			_mixer->setChannelVolume(it._value->handle, mixerVolume(it._value->volume));
+	}
+	_mixer->setChannelVolume(_scriptSound, mixerVolume(Audio::Mixer::kMaxChannelVolume));
 }
 
 // -1 represent all the sound channel

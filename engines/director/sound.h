@@ -183,6 +183,9 @@ private:
 	Common::String _currentSoundName;
 
 	bool _enable;
+	// the soundLevel, 0-7: the computer's volume, which scales every
+	// channel's own volume (the volume of sound n). See mixerVolume()
+	uint8 _soundLevel = 7;
 
 	Common::Array<AudioDecoder *> _sampleSounds[kNumSampledMenus];
 
@@ -213,6 +216,8 @@ public:
 	void playPuppetSound(int soundChannel);
 
 	bool getSoundEnabled() { return _enable; }
+	int getSoundLevel() const { return _soundLevel; }
+	void setSoundLevel(int level);
 
 	Common::String getCurrentSound() { return _currentSoundName; }
 
@@ -242,6 +247,7 @@ private:
 	bool shouldStopOnZero(int soundChannel);
 
 	void setChannelVolumeInternal(int soundChannel, uint8 volume);
+	uint8 mixerVolume(int volume) const;
 	bool assertChannel(int soundChannel);
 	void cancelFade(int soundChannel);
 };

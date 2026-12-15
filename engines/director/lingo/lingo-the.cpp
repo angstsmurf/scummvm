@@ -1137,8 +1137,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		d = 1;
 		break;
 	case kTheSoundLevel:
-		// getting sound level of channel 1, maybe need to be amended in higher version
-		d = _vm->getCurrentWindow()->getSoundManager()->getChannelVolume(1) / 32;
+		d = _vm->getCurrentWindow()->getSoundManager()->getSoundLevel();
 		break;
 	case kTheSprite:
 		d = getTheSprite(id, field);
@@ -1508,8 +1507,9 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 		// We do not need to unload the sound driver, so just ignore this.
 		break;
 	case kTheSoundLevel:
-		// setting all of the channel for now
-		_vm->getCurrentWindow()->getSoundManager()->setChannelVolume(-1, MAX(0, MIN(d.asInt() * 32, 255)));
+		// The computer's volume, separate from the volume of each sound
+		// channel: VinceWorld's slider sets it, then reads it back
+		_vm->getCurrentWindow()->getSoundManager()->setSoundLevel(d.asInt());
 		break;
 	case kTheSprite:
 		setTheSprite(id, field, d);
