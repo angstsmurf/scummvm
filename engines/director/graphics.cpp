@@ -622,6 +622,12 @@ private:
 	}
 };
 
+// The colour bits of a pixel, without alpha. The XOR inks must not
+// touch alpha, wherever the format keeps it.
+static inline uint32 rgbMask(const Graphics::PixelFormat &fmt) {
+	return ~(fmt.aBits() ? (uint32)((0xff >> fmt.aLoss) << fmt.aShift) : 0);
+}
+
 template <typename T>
 void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 	DirectorPlotData *p = (DirectorPlotData *)data;
@@ -789,8 +795,11 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 			// index ^ 255 gives a grey ramp on the black stage.
 			*dst ^= src;
 		} else {
-			// In 32-bit mode, this is the opposite??
-			*dst ^= ~(src);
+			// Invert where src is black, as index 255 does in 8-bit.
+			// Leave alpha alone: flipping it made the pixels
+			// transparent, and The Apartment's panel text broke up
+			// when the stage was copied to the screen.
+			*dst ^= ~src & rgbMask(wm->_pixelformat);
 		}
 		break;
 	case kInkTypeNotReverse:
@@ -798,8 +807,7 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 			// XOR dst palette index with the inverse of src.
 			*dst ^= ~(src);
 		} else {
-			// In 32-bit mode, this is the opposite??
-			*dst ^= src & 0xffffff00;
+			*dst ^= src & rgbMask(wm->_pixelformat);
 		}
 		break;
 	case kInkTypeGhost:
@@ -985,8 +993,16 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 	case kInkTypeNotGhost:
 		return;
 	case kInkTypeReverse:
-		ms->foreColor = 255;
-		ms->backColor = 0;
+		if (d->_wm->_pixelformat.bytesPerPixel == 1) {
+			ms->foreColor = 255;
+			ms->backColor = 0;
+		} else {
+			// 32-bit reverse XORs dst with ~src: black inverts, white
+			// leaves it alone, as index 255 and 0 do in 8-bit. The raw
+			// indices drew The Apartment's menu lines red and cyan.
+			ms->foreColor = colorBlack;
+			ms->backColor = colorWhite;
+		}
 		break;
 	default:
 		break;
