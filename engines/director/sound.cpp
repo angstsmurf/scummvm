@@ -228,6 +228,18 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 				if (!forPuppet && isLastPlayedSound(soundChannel, memberID))
 					return;
 
+				// Mac D4 (Jewels FUN_0001b602) compares only the sound type and
+				// member number with a global channel record that a movie switch
+				// leaves alone, so a sound already playing goes on in the next
+				// movie (Kyoto street music). It then belongs to this movie's
+				// score again: a 0 stops it.
+				if (!forPuppet && g_director->getVersion() >= 400 && g_director->getVersion() < 500 &&
+						_channels[soundChannel]->movieChanged && _channels[soundChannel]->lastPlayedSound == SoundID(kSoundCast, memberID.member, memberID.castLib)) {
+					setLastPlayedSound(soundChannel, _channels[soundChannel]->lastPlayedSound, !looping);
+					_channels[soundChannel]->fromLastMovie = false;
+					return;
+				}
+
 				if (!forPuppet && looping) {
 					// We know that this is a non-puppet, looping sound.
 					// We don't want to stop it if this channel's cast member changes to 0.
