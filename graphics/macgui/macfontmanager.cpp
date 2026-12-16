@@ -742,9 +742,9 @@ int MacFontManager::registerFontName(Common::String name, int preferredId) {
 	return id;
 }
 
-bool MacFontManager::registerTTFData(const Common::String &name, Common::SeekableReadStream *stream) {
+bool MacFontManager::registerTTFData(const Common::String &name, Common::SeekableReadStream *stream, int slant) {
 	int id = registerFontName(name);
-	Common::String key = getFontName(id, 0, kMacFontRegular);
+	Common::String key = getFontName(id, 0, slant);
 	if (_ttfData.contains(key)) {
 		delete stream;
 		return false;

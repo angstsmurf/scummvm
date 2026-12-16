@@ -203,9 +203,11 @@ public:
 	 * Give a font name TrueType data, e.g. a font that a game embeds.
 	 * The manager takes the stream; it is dropped if the name has some.
 	 * @param name name of the font
+	 * @param slant the style the data draws, for a family that has a
+	 *        file for each of bold and italic
 	 * @return true if the data was taken into use
 	 */
-	bool registerTTFData(const Common::String &name, Common::SeekableReadStream *stream);
+	bool registerTTFData(const Common::String &name, Common::SeekableReadStream *stream, int slant = kMacFontRegular);
 
 	void forceBuiltinFonts() { _builtInFonts = true; }
 	int parseSlantFromName(const Common::String &name);
