@@ -166,6 +166,7 @@ public:
 private:
 	void loadScriptV2(Common::SeekableReadStreamEndian &stream, uint16 id);
 	void loadFontMap(Common::SeekableReadStreamEndian &stream);
+	void mapWinD3Fonts();
 	void loadFontMapV4(Common::SeekableReadStreamEndian &stream);
 	void loadEmbeddedFonts();
 	void loadFXmp(Common::SeekableReadStreamEndian &stream);

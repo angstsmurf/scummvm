@@ -836,6 +836,8 @@ void Cast::loadCast() {
 		loadFontMap(*r);
 		delete r;
 	}
+	// Director 3 for Windows draws Mac fonts in Windows ones, larger
+	mapWinD3Fonts();
 
 	// Cross-Platform Font Mapping
 	if ((r = _castArchive->getMovieResourceIfPresent(MKTAG('F', 'X', 'm', 'p'))) != nullptr) {
