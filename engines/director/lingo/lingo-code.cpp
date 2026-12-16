@@ -1930,7 +1930,15 @@ void LC::call(const Symbol &funcSym, int nargs, bool allowRetVal) {
 			if (stackSize == stackSizeBefore + 1) {
 				if (!allowRetVal) {
 					Datum extra = g_lingo->pop();
-					warning("Builtin '%s' dropping return value: %s", funcSym.name->c_str(), extra.asString(true).c_str());
+					if (target.type != VOID) {
+						// An XObject method used as a command leaves its value in
+						// the result, as a handler does: Team Xtreme reads the
+						// picture size after blitFactory(mInit, ...)
+						debugC(5, kDebugLingoExec, "Method '%s' dropping return value, storing as the result", funcSym.name->c_str());
+						g_lingo->_theResult = extra;
+					} else {
+						warning("Builtin '%s' dropping return value: %s", funcSym.name->c_str(), extra.asString(true).c_str());
+					}
 				}
 			} else if (stackSize == stackSizeBefore) {
 				if (allowRetVal) {
