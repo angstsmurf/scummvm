@@ -2260,6 +2260,18 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 		sound2 = CastMemberID();
 		sound2Changed = false;
 	}
+	if (_version >= kFileVer400 && _version < kFileVer500) {
+		// The Mac D4 player (Jewels FUN_0001b602) starts a cast sound only
+		// for type 0x17. Any other type stops the old sound and plays
+		// nothing. Cosmology of Kyoto's KON_00 has a type 0x15 voice in the
+		// frame it loops back to, which is silent in the original.
+		const byte type1 = _currentFrame->_mainChannels.soundType1;
+		const byte type2 = _currentFrame->_mainChannels.soundType2;
+		if (type1 != 0x17 && !(type1 >= kMinSampledMenu && type1 <= kMaxSampledMenu))
+			sound1 = CastMemberID();
+		if (type2 != 0x17 && !(type2 >= kMinSampledMenu && type2 <= kMaxSampledMenu))
+			sound2 = CastMemberID();
+	}
 	for (int i = (int)_channels.size() - 1; i >= 0; i--) {
 		if (_channels[i]->hasSubChannels()) {
 			if (sound1.isNull())
