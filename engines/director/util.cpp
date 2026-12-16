@@ -1422,7 +1422,16 @@ Common::CodePage getEncoding(Common::Platform platform, Common::Language languag
 }
 
 Common::CodePage detectFontEncoding(Common::Platform platform, uint16 fontId) {
-	return getEncoding(platform, g_director->_wm->_fontMan->getFontLanguage(fontId));
+	Common::Language lang = g_director->_wm->_fontMan->getFontLanguage(fontId);
+	// On a Japanese Mac the Script Manager takes a font's script from its ID:
+	// System and Application are Osaka (aliased to it in Japanese mode), IDs
+	// from 0x4000 are Japanese, and any other font is Roman and draws its
+	// text one byte at a time in MacRoman. Kyoto's English index is in
+	// CKFont: MacRoman on the Mac disc, Windows-1252 on the Windows one,
+	// where the font map sends CKFont to a Western TrueType font.
+	if (lang == Common::UNK_LANG && g_director->getLanguage() == Common::JA_JPN)
+		return (platform == Common::kPlatformWindows) ? Common::kWindows1252 : Common::kMacRoman;
+	return getEncoding(platform, lang);
 }
 
 int charToNum(Common::u32char_type_t ch) {
