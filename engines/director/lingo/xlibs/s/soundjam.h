@@ -24,12 +24,18 @@
 
 namespace Director {
 
+class SoundJamStream;
+
 class SoundJamObject : public Object<SoundJamObject> {
 public:
-	Common::HashMap<int, CastMemberID> _soundMap;
-
-public:
 	SoundJamObject(ObjectType objType);
+	SoundJamObject(const SoundJamObject &obj);
+	~SoundJamObject() override;
+
+	void dispose() override;
+
+	SoundJamStream *_jam;
+	int _numChannels;
 };
 
 namespace SoundJam {
