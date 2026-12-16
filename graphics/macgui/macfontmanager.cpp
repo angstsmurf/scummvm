@@ -488,6 +488,20 @@ void MacFontManager::loadWindowsFont(const Common::Path &fileName) {
 }
 
 const Font *MacFontManager::getFont(MacFont *macFont) {
+	if (_drawSizes.contains(macFont->getId())) {
+		int size = _drawSizes.getVal(macFont->getId()).get(macFont->getSize());
+		if (size && size != macFont->getSize()) {
+			MacFont drawn(macFont->getId(), size, macFont->getSlant());
+			const Font *font = getFontAtSize(&drawn);
+			macFont->setId(drawn.getId());
+			return font;
+		}
+	}
+
+	return getFontAtSize(macFont);
+}
+
+const Font *MacFontManager::getFontAtSize(MacFont *macFont) {
 	Common::String name;
 	const Font *font = 0;
 
@@ -740,19 +754,35 @@ bool MacFontManager::registerTTFData(const Common::String &name, Common::Seekabl
 	return true;
 }
 
-void MacFontManager::setLineHeights(int id, const byte *heights, uint count) {
-	_lineHeights[id] = LineHeights{heights, count};
+void MacFontManager::setLineHeights(int id, const byte *heights, uint count, int slant, const byte *ascents) {
+	int key = id * 8 + (slant < 0 ? 4 : slant & (kMacFontBold | kMacFontItalic));
+	_lineHeights[key] = SizeTable{heights, count, ascents};
 }
 
-int MacFontManager::getLineHeight(int id, int size) const {
-	if (!_lineHeights.contains(id))
-		return 0;
+const MacFontManager::SizeTable *MacFontManager::findLineHeights(int id, int size, int slant) const {
+	int key = id * 8 + (slant & (kMacFontBold | kMacFontItalic));
+	if (_lineHeights.contains(key) && _lineHeights.getVal(key).get(size))
+		return &_lineHeights.getVal(key);
 
-	const LineHeights &lh = _lineHeights.getVal(id);
-	if (size < 0 || (uint)size >= lh.count)
-		return 0;
+	key = id * 8 + 4;
+	if (_lineHeights.contains(key) && _lineHeights.getVal(key).get(size))
+		return &_lineHeights.getVal(key);
 
-	return lh.heights[size];
+	return nullptr;
+}
+
+int MacFontManager::getLineHeight(int id, int size, int slant) const {
+	const SizeTable *table = findLineHeights(id, size, slant);
+	return table ? table->get(size) : 0;
+}
+
+int MacFontManager::getLineAscent(int id, int size, int slant) const {
+	const SizeTable *table = findLineHeights(id, size, slant);
+	return table ? table->getAscent(size) : 0;
+}
+
+void MacFontManager::setDrawSizes(int id, const byte *sizes, uint count) {
+	_drawSizes[id] = SizeTable{sizes, count, nullptr};
 }
 
 int MacFontManager::registerTTFFont(const TTFMap ttfList[]) {

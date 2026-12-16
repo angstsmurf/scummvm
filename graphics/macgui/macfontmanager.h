@@ -222,18 +222,42 @@ public:
 	/**
 	 * Give the lines of text in a font the heights another system lays them
 	 * out with, such as the heights of the Windows fonts a Mac font stands in
-	 * for. Sizes past the end of the table keep the font's own height.
+	 * for. Sizes past the end of the table, and sizes with a height of 0,
+	 * keep the font's own height.
 	 * @param id the font's ID
 	 * @param heights the line height for each size, from size 0
 	 * @param count the number of sizes in the table
+	 * @param slant the style the heights are for, bold and italic only: a
+	 *        table for one style comes before the one for all styles, set
+	 *        with -1
+	 * @param ascents optionally, how far below the top of a line its text
+	 *        stands for each size, in place of the font's own ascent
 	 */
-	void setLineHeights(int id, const byte *heights, uint count);
+	void setLineHeights(int id, const byte *heights, uint count, int slant = -1, const byte *ascents = nullptr);
 
 	/**
 	 * @return the line height set for a font size with setLineHeights,
 	 *         or 0 if there is none
 	 */
-	int getLineHeight(int id, int size) const;
+	int getLineHeight(int id, int size, int slant = kMacFontRegular) const;
+
+	/**
+	 * @return the ascent set for a font size with setLineHeights, or 0 if
+	 *         there is none
+	 */
+	int getLineAscent(int id, int size, int slant = kMacFontRegular) const;
+
+	/**
+	 * Draw the sizes of a font at other sizes, as another system does: the
+	 * Windows player of Director 3 gives its fonts more pixels than points.
+	 * The size a font is asked for stays its size everywhere else, such as
+	 * in getLineHeight. Sizes past the end of the table, and sizes of 0,
+	 * keep their own size.
+	 * @param id the font's ID
+	 * @param sizes the size to draw each size at, from size 0
+	 * @param count the number of sizes in the table
+	 */
+	void setDrawSizes(int id, const byte *sizes, uint count);
 
 #ifdef USE_FREETYPE2
 	/**
@@ -270,11 +294,25 @@ private:
 	Common::HashMap<int, FontInfo *> _fontInfo;
 	Common::HashMap<Common::String, int> _fontIds;
 
-	struct LineHeights {
-		const byte *heights;
+	struct SizeTable {
+		const byte *values;
 		uint count;
+		const byte *ascents;
+
+		int get(int size) const {
+			return (size >= 0 && (uint)size < count) ? values[size] : 0;
+		}
+		int getAscent(int size) const {
+			return (ascents && size >= 0 && (uint)size < count) ? ascents[size] : 0;
+		}
 	};
-	Common::HashMap<int, LineHeights> _lineHeights;
+	const SizeTable *findLineHeights(int id, int size, int slant) const;
+	// Line heights by font ID, for all styles (key id * 8 + 4) or for one
+	// of bold and italic (key id * 8 + style)
+	Common::HashMap<int, SizeTable> _lineHeights;
+	Common::HashMap<int, SizeTable> _drawSizes;
+
+	const Font *getFontAtSize(MacFont *macFont);
 
 	int parseFontSlant(Common::String slant);
 

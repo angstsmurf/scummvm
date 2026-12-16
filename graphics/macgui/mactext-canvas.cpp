@@ -736,10 +736,16 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 			end = -1;
 		}
 
+		// A font can stand its text lower than its own ascent, as the font
+		// of another system it stands in for does
 		int maxAscentForRow = 0;
 		for (int j = start; j != end; j += delta) {
-			if (_text[i].chunks[j].font->getFontAscent() > maxAscentForRow)
-				maxAscentForRow = _text[i].chunks[j].font->getFontAscent();
+			const MacFontRun &chunk = _text[i].chunks[j];
+			int ascent = _wm->_fontMan->getLineAscent(chunk.fontId, chunk.fontSize, chunk.textSlant);
+			if (!ascent)
+				ascent = chunk.font->getFontAscent();
+			if (ascent > maxAscentForRow)
+				maxAscentForRow = ascent;
 		}
 
 		// The boxes stop at the last character that is not a space: a line's
@@ -1066,7 +1072,7 @@ int MacTextCanvas::getLineWidth(int lineNum, bool enforce, int col) {
 
 		int chunkHeight = line->chunks[i].getFont()->getFontHeight();
 		if (_wm) {
-			int lineHeight = _wm->_fontMan->getLineHeight(line->chunks[i].fontId, line->chunks[i].fontSize);
+			int lineHeight = _wm->_fontMan->getLineHeight(line->chunks[i].fontId, line->chunks[i].fontSize, line->chunks[i].textSlant);
 			if (lineHeight)
 				chunkHeight = lineHeight;
 		}
