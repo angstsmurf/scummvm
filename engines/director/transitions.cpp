@@ -215,7 +215,10 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 	}
 
 	t.type = transType;
-	t.duration = MAX<uint16>(250, transDuration); // When duration is < 1/4s, make it 1/4
+	// The projector waits until step k is due at k * duration / steps, so a
+	// duration of 0 draws every step at once (D4 Score_renderTransitionOrSprites,
+	// D5 FUN_1009ab58). Eastern Mind's W_TONNEL dissolves have duration 0.
+	t.duration = transDuration;
 	t.frame = frame;
 	t.chunkSize = MAX<uint>(1, transChunkSize);
 	t.area = MAX<uint>(0, transArea);
@@ -224,7 +227,7 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 
 	// If we requested fast transitions, speed everything up
 	if (debugChannelSet(-1, kDebugFast))
-		t.duration = 250;
+		t.duration = MIN<uint16>(250, t.duration);
 
 	// Copy palette information
 	t.sourcePal = g_director->getPalette();
@@ -1258,7 +1261,8 @@ void Window::initTransParams(TransParams &t, Common::Rect &clipRect) {
 	if (debugChannelSet(-1, kDebugFast))
 		t.chunkSize = MIN((uint) m, t.chunkSize*16);
 
-	uint maxSteps = MAX_STEPS(t.duration);
+	// Short transitions still get a quarter second's worth of steps
+	uint maxSteps = MAX_STEPS(MAX<uint>(250, t.duration));
 
 	switch (transProps[t.type].dir) {
 	case kTransDirHorizontal:
@@ -1326,9 +1330,8 @@ void Window::initTransParams(TransParams &t, Common::Rect &clipRect) {
 	case kTransDirDissolve:
 		if (t.type == kTransDissolvePixelsFast ||
 			t.type == kTransDissolveBitsFast)
-			t.duration = 250;						// Smallest possible delay
-		t.steps = MIN<int>(MAX_STEPS(t.duration), 64);
-		t.stepDuration = t.duration / t.steps;
+			t.duration = MIN<uint16>(250, t.duration);	// Smallest possible delay
+		t.steps = MIN<int>(MAX_STEPS(MAX<uint>(250, t.duration)), 64);
 		break;
 
 	default:
