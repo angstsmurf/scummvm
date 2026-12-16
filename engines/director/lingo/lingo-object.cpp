@@ -53,6 +53,7 @@
 #include "director/lingo/xlibs/d/dialogsxobj.h"
 #include "director/lingo/xlibs/d/dirutil.h"
 #include "director/lingo/xlibs/d/dllglue.h"
+#include "director/lingo/xlibs/d/dolistxcmd.h"
 #include "director/lingo/xlibs/d/dpwavi.h"
 #include "director/lingo/xlibs/d/dpwqtw.h"
 #include "director/lingo/xlibs/d/draw.h"
@@ -310,6 +311,7 @@ static const struct XLibProto {
 	XLIBDEF(DialogsXObj,		kXObj,			400),	// D4
 	XLIBDEF(DirUtilXObj,		kXObj,			400),	// D4
 	XLIBDEF(DirectsoundXtra,	kXtraObj,		500),	// D5
+	XLIBDEF(DoListXCMD,			kXObj,			200),	// D2
 	XLIBDEF(DisplayResXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(DrawXObj,			kXObj,			400),	// D4
 	XLIBDEF(ECDCtrlXObj,			kXObj,					400),	// D4

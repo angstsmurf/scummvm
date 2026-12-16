@@ -87,6 +87,7 @@ MODULE_OBJS = \
 	lingo/xlibs/d/dialogsxobj.o \
 	lingo/xlibs/d/dirutil.o \
 	lingo/xlibs/d/dllglue.o \
+	lingo/xlibs/d/dolistxcmd.o \
 	lingo/xlibs/d/dpwavi.o \
 	lingo/xlibs/d/dpwqtw.o \
 	lingo/xlibs/d/draw.o \
