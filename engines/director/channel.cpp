@@ -1009,8 +1009,11 @@ void Channel::setClean(Sprite *nextSprite, bool partial) {
 		}
 	}
 
-	updateTextCast();
+	// The selection first: a field made editable here is activated by
+	// updateTextCast(), which shows the selection it has. The Apartment's
+	// Testing User sets the selection to 0 before its field is editable.
 	updateGlobalAttr();
+	updateTextCast();
 
 	// reset the stop time when we are not playing video
 	if (_stopTime && (!_sprite->_cast || (_sprite->_cast && _sprite->_cast->_type != kCastDigitalVideo)))
