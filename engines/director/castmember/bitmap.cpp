@@ -990,7 +990,15 @@ void BitmapCastMember::load() {
 		Common::DumpFile bitmapFile;
 
 		bitmapFile.open(Common::Path(filename), true);
-		Image::writePNG(bitmapFile, *img->getSurface(), img->getPalette());
+		// A DIB may carry fewer than 256 colours, while its pixels index
+		// the whole palette: libpng refuses to write those
+		Graphics::Palette pal(256);
+		const Graphics::Palette &imgPal = img->getPalette();
+		pal.set(imgPal, 0, MIN<uint>(imgPal.size(), 256));
+		if (img->getSurface()->format.isCLUT8())
+			Image::writePNG(bitmapFile, *img->getSurface(), pal);
+		else
+			Image::writePNG(bitmapFile, *img->getSurface(), imgPal);
 
 		bitmapFile.close();
 	}
