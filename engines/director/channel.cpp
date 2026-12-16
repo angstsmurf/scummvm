@@ -996,6 +996,19 @@ void Channel::setClean(Sprite *nextSprite, bool partial) {
 		replaceWidget(previousCastId, dimsChanged || spriteTypeChanged);
 	}
 
+	// A widget kept across a score move must follow the sprite, or
+	// it keeps catching clicks at the old place. Operation: Weather
+	// Disaster moves its inventory panel below the stage for the
+	// database, where it covered the article field's scroll bar.
+	if (_widget && !_sprite->_hasQuad) {
+		Common::Rect bbox = getBbox(true);
+		Common::Rect dims = _widget->getDimensions();
+		if (dims.left != bbox.left || dims.top != bbox.top) {
+			dims.moveTo(bbox.left, bbox.top);
+			_widget->setDimensions(dims);
+		}
+	}
+
 	updateTextCast();
 	updateGlobalAttr();
 
