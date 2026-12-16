@@ -474,6 +474,8 @@ void MacText::enforceTextFont(uint16 fontId) {
 		}
 	}
 
+	// The runs measure differently in the new font
+	recalcDims();
 	_fullRefresh = true;
 	render();
 	_contentIsDirty = true;
@@ -486,6 +488,8 @@ void MacText::setTextSize(int textSize) {
 		}
 	}
 
+	// The runs measure differently in the new font
+	recalcDims();
 	_fullRefresh = true;
 	render();
 	_contentIsDirty = true;
@@ -592,6 +596,8 @@ void MacText::setTextChunks(int start, int end, int param, void (*callback)(MacF
 		}
 	}
 
+	// The runs measure differently in the new font
+	recalcDims();
 	_fullRefresh = true;
 	render();
 	_contentIsDirty = true;
@@ -626,6 +632,8 @@ void MacText::enforceTextSlant(int textSlant) {
 		}
 	}
 
+	// The runs measure differently in the new font
+	recalcDims();
 	_fullRefresh = true;
 	render();
 	_contentIsDirty = true;
