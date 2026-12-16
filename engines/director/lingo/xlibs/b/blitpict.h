@@ -22,11 +22,22 @@
 #ifndef DIRECTOR_LINGO_XLIBS_BLITPICT_H
 #define DIRECTOR_LINGO_XLIBS_BLITPICT_H
 
+#include "common/ptr.h"
+
+namespace Graphics {
+class ManagedSurface;
+}
+
 namespace Director {
 
 class BlitPictXObject : public Object<BlitPictXObject> {
 public:
 	BlitPictXObject(ObjectType objType);
+
+	// The bitmap mInit loaded, as 32-bit RGBA. Shared, because a factory
+	// instance is cloned by value.
+	Common::SharedPtr<Graphics::ManagedSurface> _bitmap;
+	Common::String _lastError;
 };
 
 namespace BlitPictXObj {
