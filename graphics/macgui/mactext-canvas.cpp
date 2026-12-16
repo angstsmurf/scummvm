@@ -742,6 +742,22 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 				maxAscentForRow = _text[i].chunks[j].font->getFontAscent();
 		}
 
+		// The boxes stop at the last character that is not a space: a line's
+		// trailing spaces, and a line of nothing but spaces, get none (seen
+		// in Director 4 for Windows with Matte ink)
+		int lastInk = -1;
+		if (bboxesOnly) {
+			for (int j = 0; j < (int)_text[i].chunks.size(); j++) {
+				const Common::U32String &t = _text[i].chunks[j].text;
+				for (uint k = 0; k < t.size(); k++) {
+					if (!Common::isSpace(t[k])) {
+						lastInk = j;
+						break;
+					}
+				}
+			}
+		}
+
 		// TODO: _canvas._textMaxWidth, when -1, was not rendering ANY text.
 		for (int j = start; j != end; j += delta) {
 			D(9, "MacTextCanvas::render: line %d[%d] h:%d at %d,%d (%s) fontid: %d fontsize: %d on %dx%d, fgcolor: %08x bgcolor: %08x",
@@ -775,8 +791,24 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 				xOffset += _text[i].chunks[j].getFont()->getStringWidth(_text[i].chunks[j].text);
 			}
 
-			if (bboxesOnly) {
-				Common::Rect bbox(x1, _text[i].y + yOffset, xOffset, _text[i].y + yOffset + _text[i].chunks[j].font->getFontHeight());
+			if (bboxesOnly && j <= lastInk) {
+				int x2 = xOffset;
+				if (j == lastInk) {
+					if (_text[i].chunks[j].plainByteMode()) {
+						Common::String t = _text[i].chunks[j].getEncodedText();
+						uint len = t.size();
+						while (len > 0 && Common::isSpace(t[len - 1]))
+							len--;
+						x2 = x1 + _text[i].chunks[j].getFont()->getStringWidth(Common::String(t.c_str(), len));
+					} else {
+						const Common::U32String &t = _text[i].chunks[j].text;
+						uint len = t.size();
+						while (len > 0 && Common::isSpace(t[len - 1]))
+							len--;
+						x2 = x1 + _text[i].chunks[j].getFont()->getStringWidth(Common::U32String(t.c_str(), len));
+					}
+				}
+				Common::Rect bbox(x1, _text[i].y + yOffset, x2, _text[i].y + yOffset + _text[i].chunks[j].font->getFontHeight());
 				surface->fillRect(bbox, 0xff);
 			}
 		}

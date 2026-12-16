@@ -1133,6 +1133,20 @@ bool MacText::draw(bool forceRedraw) {
 		_composeSurface->frameRect(borderRect, _borderColor);
 	}
 
+	// Inks that draw only the text keep the border and the shadow too (seen
+	// in Director 4 for Windows with Matte and Background Transparent)
+	ManagedSurface *masks[2] = { _glyphMaskSurface, _charBoxMaskSurface };
+	for (ManagedSurface *mask : masks) {
+		if (!mask || mask->w != _composeSurface->w || mask->h != _composeSurface->h)
+			continue;
+		for (int bb = 0; bb < _shadow; bb++) {
+			mask->hLine(_shadow, mask->h - _shadow + bb, mask->w, 0xff);
+			mask->vLine(mask->w - _shadow + bb, _shadow, mask->h - _shadow, 0xff);
+		}
+		for (int bb = 0; bb < _border; bb++)
+			mask->frameRect(Common::Rect(bb, bb, mask->w - _shadow - bb, mask->h - _shadow - bb), 0xff);
+	}
+
 	if (_selectedText.endY != -1)
 		drawSelection(offset.x, offset.y);
 
