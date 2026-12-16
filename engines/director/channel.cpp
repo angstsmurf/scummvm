@@ -1291,8 +1291,12 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 			// Only auto-expanding text (and buttons) size the sprite from the widget:
 			// fixed text would re-add its shadow chrome each rebuild and creep larger.
 			// A D2/D3 text member on a button sprite is drawn as a button too.
+			// A D2 field is drawn in its member rect whatever the score
+			// says (The Apartment's Selecting Text paragraph is 52 pixels
+			// tall in the score and 156 in the member, and MacroMind
+			// Player 2.0.1 shows all ten lines).
 			if (_sprite->_cast->_type == kCastButton || isButtonSprite(_sprite->_spriteType) ||
-					(_sprite->_cast->_type == kCastText && !((Graphics::MacText *)_widget)->getFixDims())) {
+					(_sprite->_cast->_type == kCastText && (!((Graphics::MacText *)_widget)->getFixDims() || g_director->getVersion() < 300))) {
 				sizeSpriteFromWidget();
 			}
 		}
