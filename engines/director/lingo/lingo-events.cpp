@@ -509,6 +509,14 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 	 * [see: www.columbia.edu/itc/visualarts/r4110/s2001/handouts
 	 * /03_03_Event_Hierarchy.pdf]
 	 */
+	// D4 handles the whole click on an immediate sprite at mouseDown, and
+	// the release then sends nothing, not even to the mouseUpScript or to
+	// the sprite under the mouse (T_MUPT01 in D4-unit). In The Apartment's
+	// Gravity Ball, dropping the ball over the Back button went back.
+	if (event == kEventMouseUp && _vm->getVersion() >= 400 && _vm->getVersion() < 500 &&
+			_currentMouseDownSpriteImmediate)
+		return;
+
 	switch (event) {
 	case kEventMouseDown:
 	case kEventMouseUp:
@@ -620,16 +628,20 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		case kEventKeyUp:
 		case kEventKeyDown:
 		case kEventMouseUp:
-			if (sprite && sprite->_immediate) {
+			// D4 sends a release over an immediate sprite to it as usual
+			if (sprite && sprite->_immediate && !(event == kEventMouseUp && _vm->getVersion() < 500)) {
 				break;
 			}
 			// fall through
 		case kEventMouseDown:
-			if (sprite && sprite->_immediate) {
+			if (event == kEventMouseDown && sprite && sprite->_immediate) {
 				queue.push(LingoEvent(kEventMouseDown, eventId, kSpriteHandler, false, pos, spriteId));
 				queue.push(LingoEvent(kEventMouseDown, eventId, kCastHandler, false, pos, spriteId));
 				_nextEventId++;
 				int mouseUpEventId = _nextEventId;
+				// D4 runs the mouseUpScript at the press as well (T_MUPT01)
+				if (_vm->getVersion() < 500)
+					queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kPrimaryHandler, true, pos));
 				queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kSpriteHandler, false, pos, spriteId));
 				queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kCastHandler, false, pos, spriteId));
 				break;
