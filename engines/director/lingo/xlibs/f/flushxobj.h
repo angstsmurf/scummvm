@@ -27,6 +27,8 @@ namespace Director {
 class FlushXObject : public Object<FlushXObject> {
 public:
 	FlushXObject(ObjectType objType);
+
+	uint16 _eventMask;
 };
 
 namespace FlushXObj {

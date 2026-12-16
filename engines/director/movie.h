@@ -151,6 +151,7 @@ public:
 	bool processInputEvent(LEvent event, int targetId = 0, Common::Point pos = Common::Point(-1, -1));
 	Channel *getDraggedChannel() const { return _currentDraggedChannel; }
 	bool hasQueuedClickOrKey() const;
+	void flushInputEvents(uint16 eventMask);
 
 	Common::String formatMovieInfo();
 

@@ -753,6 +753,40 @@ bool Movie::hasQueuedClickOrKey() const {
 	return false;
 }
 
+// Drop the queued mouse and key events a Toolbox FlushEvents call with
+// this event mask would remove. Clicks and keys that came in while Lingo
+// was running wait here, where the original left them in the OS queue.
+void Movie::flushInputEvents(uint16 eventMask) {
+	Common::Queue<LingoEvent> kept;
+	for (; !_inputEventQueue.empty(); _inputEventQueue.pop()) {
+		const LingoEvent &ev = _inputEventQueue.front();
+		uint16 bit = 0;
+		switch (ev.event) {
+		case kEventMouseDown:
+		case kEventRightMouseDown:
+			bit = 1 << 1;	// mDownMask
+			break;
+		case kEventMouseUp:
+		case kEventRightMouseUp:
+			bit = 1 << 2;	// mUpMask
+			break;
+		case kEventKeyDown:
+			bit = (1 << 3) | (1 << 5);	// keyDownMask, autoKeyMask
+			break;
+		case kEventKeyUp:
+			bit = 1 << 4;	// keyUpMask
+			break;
+		default:
+			break;
+		}
+		if (bit & eventMask)
+			debugC(3, kDebugEvents, "Movie::flushInputEvents(): dropping %s", leventType2str(ev.event));
+		else
+			kept.push(ev);
+	}
+	_inputEventQueue = kept;
+}
+
 bool Movie::processInputEvent(LEvent event, int targetId, Common::Point pos) {
 	// Route a mouse event on a movie cast member into its linked movie so that
 	// movie's own scripts (mouseUp, the clickOn) handle it.

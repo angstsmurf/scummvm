@@ -23,9 +23,9 @@
  * from the Macintosh Toolbox. Its purpose is to flush, i.e. remove, events
  * that happened while loading code.
  *
- * Implemented as a no-op, there's no need to flush events because:
- * - ScummVM handles them and
- * - computers were slower and queued events when the program was loading.
+ * Only mouse and key events are flushed: those that came in while Lingo
+ * was running and still wait in the movie's input queue. Chop Suey's Johnny
+ * calls FlushEvents(0x3e, 0) after a click a delay loop already handled.
  *
  * More information about the Toolbox and the flush events can be found here:
  * https://en.wikipedia.org/wiki/Macintosh_Toolbox
@@ -34,6 +34,7 @@
  */
 
 #include "director/director.h"
+#include "director/movie.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/xlibs/f/flushxobj.h"
@@ -106,6 +107,13 @@ void FlushXObj::close(ObjectType type) {
 
 FlushXObject::FlushXObject(ObjectType ObjectType) :Object<FlushXObject>("FlushXObj") {
 	_objType = ObjectType;
+	_eventMask = 0xffff;	// everyEvent
+}
+
+static void flushEvents(uint16 eventMask) {
+	Movie *movie = g_director->getCurrentMovie();
+	if (movie)
+		movie->flushInputEvents(eventMask);
 }
 
 void FlushXObj::m_new(int nargs) {
@@ -113,24 +121,25 @@ void FlushXObj::m_new(int nargs) {
 }
 
 void FlushXObj::m_clearMask(int nargs) {
-	debug(5, "FlushXobj::m_clearMask: no-op");
+	FlushXObject *me = static_cast<FlushXObject *>(g_lingo->_state->me.u.obj);
+	me->_eventMask = 0;
 }
 
 void FlushXObj::m_addToMask(int nargs) {
-	g_lingo->pop();
-	g_lingo->pop();
-
-	debug(5, "FlushXobj::m_addToMask: no-op");
+	g_lingo->pop();	// stopMask
+	uint16 eventMask = g_lingo->pop().asInt();
+	FlushXObject *me = static_cast<FlushXObject *>(g_lingo->_state->me.u.obj);
+	me->_eventMask |= eventMask;
 }
 
 void FlushXObj::m_flush(int nargs) {
-	debug(5, "FlushXobj::m_flush: no-op");
+	FlushXObject *me = static_cast<FlushXObject *>(g_lingo->_state->me.u.obj);
+	flushEvents(me->_eventMask);
 }
 
 void FlushXObj::m_flushEvents(int nargs) {
-	g_lingo->pop();
-	g_lingo->pop();
-	debug(5, "FlushXobj::m_flush: no-op");
+	g_lingo->pop();	// stopMask
+	flushEvents(g_lingo->pop().asInt());
 }
 
 } // End of namespace Director
