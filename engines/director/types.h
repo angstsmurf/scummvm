@@ -156,6 +156,14 @@ enum FrameRateType {
 	kFrameRateFixed = 2
 };
 
+// Type of a D2/D3 score script (VWAC subId)
+enum ActionType {
+	kActionNormal = 1,
+	kActionEditableText = 2,
+	kActionPause = 3,
+	kActionMoveableSprite = 5,
+};
+
 enum SpriteType {
 	kInactiveSprite					= 0,	// turns the sprite off
 	kBitmapSprite					= 1,

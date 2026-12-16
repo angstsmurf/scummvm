@@ -197,7 +197,6 @@ private:
 	void screenShot();
 	bool checkShotSimilarity(const Graphics::Surface *surface1, const Graphics::Surface *surface2);
 
-	bool processImmediateFrameScript(Common::String s, int id);
 	bool processFrozenScripts(bool recursion = false, int count = 0);
 
 	void writeFrame(Common::SeekableWriteStream *writeStream, Frame frame, uint32 channelSize, uint32 mainChannelSize);
@@ -213,7 +212,9 @@ public:
 	Common::Array<Channel *> _channels;
 	Common::SortedArray<Label *> *_labels;
 	Common::HashMap<uint16, Common::String> _actions;
-	Common::HashMap<uint16, bool> _immediateActions;
+	// D2/D3 score scripts the author typed as editableText or
+	// moveableSprite, by action number
+	Common::HashMap<uint16, ActionType> _immediateActions;
 	Datum _scriptChannelScriptInstance;
 
 	Common::Array<Frame *> _scoreCache;

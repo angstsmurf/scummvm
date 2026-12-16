@@ -1744,13 +1744,20 @@ void Lingo::runTests() {
 
 void Lingo::executeImmediateScripts(Frame *frame) {
 	for (uint16 i = 0; i <= _vm->getCurrentMovie()->getScore()->_numChannelsDisplayed; i++) {
-		if (_vm->getCurrentMovie()->getScore()->_immediateActions.contains(frame->_sprites[i]->_scriptId.member)) {
-			// From D5 only explicit event handlers are processed
-			// Before that you could specify commands which will be executed on mouse up
-			if (_vm->getVersion() < 500)
-				processEvent(kEventGeneric, kScoreScript, frame->_sprites[i]->_scriptId, i);
-			else
-				processEvent(kEventMouseUp, kScoreScript, frame->_sprites[i]->_scriptId, i);
+		Score *score = _vm->getCurrentMovie()->getScore();
+		if (!score->_immediateActions.contains(frame->_sprites[i]->_scriptId.member))
+			continue;
+
+		// The action's type sets the flag; its text is never run
+		Sprite *channelSprite = score->getSpriteById(i);
+		if (score->_immediateActions[frame->_sprites[i]->_scriptId.member] == kActionEditableText) {
+			frame->_sprites[i]->_editable = true;
+			if (channelSprite)
+				channelSprite->_editable = true;
+		} else {
+			frame->_sprites[i]->_moveable = true;
+			if (channelSprite)
+				channelSprite->_moveable = true;
 		}
 	}
 }

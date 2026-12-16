@@ -172,17 +172,6 @@ bool Score::scorePaletteActive() {
 	return !_puppetPalette && controlsPalette();
 }
 
-bool Score::processImmediateFrameScript(Common::String s, int id) {
-	s.trim();
-
-	// In D2/D3 this specifies immediately the sprite/field properties
-	if (!s.compareToIgnoreCase("moveableSprite") || !s.compareToIgnoreCase("editableText")) {
-		_immediateActions[id] = true;
-	}
-
-	return false;
-}
-
 bool Score::processFrozenScripts(bool recursion, int count) {
 	if (!_haveInteractivity)
 		return true;
@@ -2847,7 +2836,15 @@ void Score::loadActions(Common::SeekableReadStreamEndian &stream) {
 	byte subId = stream.readByte(); // I couldn't find how it used in continuity (except print). Frame actionId = 1 byte.
 	uint32 stringPos = stream.readUint16() + offset;
 
+	// The subId is the action's type, which Director sets when the script
+	// is entered. The player goes by the type, not the text: The
+	// Apartment's D2 editableText makes its field editable with a script
+	// reading "editableSprite", and a type-2 script of "zzz" works as well
+	// in MacroMind Player 2.0.1.
 	for (uint16 i = 1; i <= count; i++) {
+		if (subId == kActionEditableText || subId == kActionMoveableSprite)
+			_immediateActions[i] = static_cast<ActionType>(subId);
+
 		uint16 nextId = stream.readByte();
 		byte nextSubId = stream.readByte();
 		uint32 nextStringPos = stream.readUint16() + offset;
@@ -2875,9 +2872,12 @@ void Score::loadActions(Common::SeekableReadStreamEndian &stream) {
 			if (ConfMan.getBool("dump_scripts"))
 				_movie->getCast()->dumpScript(j._value.c_str(), kScoreScript, j._key);
 
-			_movie->getMainLingoArch()->addCode(j._value, kScoreScript, j._key, nullptr, kLPPTrimGarbage);
+			// An editableText or moveableSprite action only sets the
+			// sprite's flag: clicking the sprite runs nothing
+			if (_immediateActions.contains(j._key))
+				continue;
 
-			processImmediateFrameScript(j._value, j._key);
+			_movie->getMainLingoArch()->addCode(j._value, kScoreScript, j._key, nullptr, kLPPTrimGarbage);
 		}
 	}
 }
