@@ -207,9 +207,70 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, TextCastMember &source
 	_fgcolor = source._fgcolor;
 }
 
+// Every run of the text takes the new colour: the member's formatting is
+// where the field's widget reads it from when it is built again
+void TextCastMember::setTextRunsColor(uint32 color) {
+	byte r, g, b;
+	if (g_director->_wm->_pixelformat.isCLUT8())
+		g_director->_wm->getPaletteEntry(color, r, g, b);
+	else
+		g_director->_wm->_pixelformat.colorToRGB(color, r, g, b);
+	_fgpalinfo1 = (r << 8) | r;
+	_fgpalinfo2 = (g << 8) | g;
+	_fgpalinfo3 = (b << 8) | b;
+
+	// \001\016 + font id (4), slant (2), size (4), then the colour (3 x 4)
+	Common::String rgb = Common::String::format("%04x%04x%04x", _fgpalinfo1, _fgpalinfo2, _fgpalinfo3);
+	for (uint i = 0; i + 1 < _ftext.size(); i++) {
+		if (_ftext[i] != '\001')
+			continue;
+		if (_ftext[i + 1] != '\016') {
+			i++;	// an escaped \001
+			continue;
+		}
+		uint32 c = (i + 2 < _ftext.size()) ? _ftext[i + 2] : 0;
+		bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+		if (!isHex || i + 24 > _ftext.size())
+			continue;
+		for (uint j = 0; j < 12; j++)
+			_ftext.setChar(rgb[j], i + 12 + j);
+		i += 23;
+	}
+}
+
+// T_FCOL01: real Windows D4 draws a field again as soon as Lingo sets
+// the foreColor or the text of its member, without an updateStage.
+// Operation: Weather Disaster flashes its feedback text that way.
+void TextCastMember::redrawSpritesNow() {
+	if (g_director->getVersion() < 400 || g_director->getVersion() >= 500)
+		return;
+	Movie *movie = g_director->getCurrentMovie();
+	if (!movie)
+		return;
+	Score *score = movie->getScore();
+	// Before the first draw of a frame, the frame draw shows it
+	if (!score || score->_frameLoadedNotDrawn)
+		return;
+
+	bool shown = false;
+	for (auto &channel : score->_channels) {
+		if (channel->_sprite && channel->_sprite->_cast == this) {
+			channel->replaceWidget();
+			channel->setNeedsDraw();
+			shown = true;
+		}
+	}
+	if (!shown)
+		return;
+	if (movie->getWindow()->render())
+		g_director->draw();
+}
+
 void TextCastMember::setColors(uint32 *fgcolor, uint32 *bgcolor) {
-	if (fgcolor)
+	if (fgcolor) {
 		_fgcolor = *fgcolor;
+		setTextRunsColor(_fgcolor);
+	}
 
 	if (bgcolor) {
 		_bgcolor = *bgcolor;
@@ -220,9 +281,9 @@ void TextCastMember::setColors(uint32 *fgcolor, uint32 *bgcolor) {
 	Graphics::MacText *target = getWidget();
 	if (target) {
 		target->setColors(_fgcolor, _bgcolor);
-	} else {
-		setModified(true);
 	}
+	setModified(true);
+	redrawSpritesNow();
 }
 
 Graphics::TextAlign TextCastMember::getAlignment() {
@@ -530,6 +591,7 @@ void TextCastMember::setRawText(const Common::String &text) {
 	Graphics::MacText *target = getWidget();
 	if (target)
 		target->setText(_ftext);
+	redrawSpritesNow();
 }
 
 int TextCastMember::getLineCount() {

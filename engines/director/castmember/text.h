@@ -142,6 +142,8 @@ public:
 	Common::U32String getText();
 	Common::String getRawText();
 	void setRawText(const Common::String &text);
+	void setTextRunsColor(uint32 color);
+	void redrawSpritesNow();
 
 private:
 	// The width of a scrolling field's scroll bar in the D3 to D6 projectors
