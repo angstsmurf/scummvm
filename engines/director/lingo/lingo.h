@@ -237,6 +237,10 @@ struct ColorRef {
 
 struct PictureReference {
 	Picture *_picture = nullptr;
+	// Set when the picture comes from a bitmap member: its stored rect,
+	// in the member's canvas coordinates
+	bool _hasRect = false;
+	Common::Rect _rect;
 	~PictureReference();
 };
 

@@ -1035,6 +1035,8 @@ PictureReference *BitmapCastMember::getPicture() const {
 	// BitmapCastMember will live as long as any reference,
 	// so we'll make a copy of the Picture.
 	picture->_picture = new Picture(*_picture);
+	picture->_hasRect = true;
+	picture->_rect = _initialRect;
 
 	return picture;
 }
@@ -1284,10 +1286,22 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			// This is a random PICT from somewhere,
 			// set the external flag so we remap the palette.
 			_external = true;
-			// Recenter the registration point on the new image, rounded to nearest.
-			_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
-			_regX = (_picture->_surface.w + 1) / 2;
-			_regY = (_picture->_surface.h + 1) / 2;
+			if (g_director->getVersion() < 500 && d.u.picture->_hasRect) {
+				// D4 copies the source member's rect and centres the
+				// registration point in it, rounded down, ignoring the
+				// source's own registration point (T_PICT01). Vince Collins'
+				// Vieux sets the regPoint of its swapped FAQ button in the
+				// source's canvas coordinates.
+				_initialRect = d.u.picture->_rect;
+				_regX = _initialRect.left + _initialRect.width() / 2;
+				_regY = _initialRect.top + _initialRect.height() / 2;
+			} else {
+				// D5 puts the new image at 0,0 and recentres the
+				// registration point on it, rounded to nearest.
+				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
+				_regX = (_picture->_surface.w + 1) / 2;
+				_regY = (_picture->_surface.h + 1) / 2;
+			}
 			redrawSprites();
 		} else {
 			warning("BitmapCastMember::setField(): Wrong Datum type %d for kThePicture (or nullptr)", d.type);
