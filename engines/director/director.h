@@ -144,6 +144,7 @@ struct MacShape {
 
 	Picture *tile;
 	const Common::Rect *tileRect;
+	Common::Point tileOrigin;	// tiles start at the sprite; patterns at the stage
 
 	Graphics::MacPlotData *pd;
 

@@ -657,10 +657,10 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		}
 
 		if (p->ms->tile) {
-			int x1 = (p->ms->tileRect->left + p->ms->pd->fillOriginX + x) % p->ms->tileRect->width();
+			int x1 = (p->ms->tileRect->left + p->ms->tileOrigin.x + x) % p->ms->tileRect->width();
 			if (x1 < 0)
 				x1 += p->ms->tileRect->width();
-			int y1 = (p->ms->tileRect->top  + p->ms->pd->fillOriginY + y) % p->ms->tileRect->height();
+			int y1 = (p->ms->tileRect->top  + p->ms->tileOrigin.y + y) % p->ms->tileRect->height();
 			if (y1 < 0)
 				y1 += p->ms->tileRect->height();
 
@@ -747,7 +747,13 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		}
 		break;
 	case kInkTypeTransparent:
-		if (p->oneBitImage || p->applyColor) {
+		if (p->ms) {
+			// Shapes come colourized: the pattern's set bits draw in the
+			// foreground colour, the clear bits leave the stage alone.
+			// ORing the indices mixed the colour with whatever was below:
+			// Meet MediaBand's AFRICA "dance delay" shapes became noise
+			*dst = (src == p->ms->backColor && p->ms->foreColor != p->ms->backColor) ? *dst : src;
+		} else if (p->oneBitImage || p->applyColor) {
 			*dst = (src == p->colorBlack) ? p->foreColor : *dst;
 		} else {
 			if (sizeof(T) == 1) {
@@ -996,7 +1002,12 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 
 	Common::Rect fillAreaRect((int)srcRect.width(), (int)srcRect.height());
 	fillAreaRect.moveTo(srcRect.left, srcRect.top);
-	Graphics::MacPlotData plotFill(dst, nullptr, &d->getPatterns(), ms->pattern, srcRect.left + wpos.x, srcRect.top + wpos.y, {1, 1}, ms->backColor);
+	// QuickDraw aligns patterns to the port, not to the shape: overlapping
+	// shapes with the same pattern line up. Meet MediaBand's AFRICA "dance
+	// delay" checkerboard shapes became a dense noise when each kept its own
+	// phase
+	ms->tileOrigin = Common::Point(srcRect.left + wpos.x, srcRect.top + wpos.y);
+	Graphics::MacPlotData plotFill(dst, nullptr, &d->getPatterns(), ms->pattern, 0, 0, {1, 1}, ms->backColor);
 
 	uint strokePattern = 1;
 
@@ -1008,10 +1019,10 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 
 	Common::Rect strokeRect(MAX((int)srcRect.width() - ms->lineSize, 0), MAX((int)srcRect.height() - ms->lineSize, 0));
 	strokeRect.moveTo(srcRect.left, srcRect.top);
-	Graphics::MacPlotData plotStroke(dst, nullptr, &d->getPatterns(), strokePattern, strokeRect.left + wpos.x, strokeRect.top + wpos.y, {(int16)ms->lineSize, (int16)ms->lineSize}, ms->backColor);
+	Graphics::MacPlotData plotStroke(dst, nullptr, &d->getPatterns(), strokePattern, 0, 0, {(int16)ms->lineSize, (int16)ms->lineSize}, ms->backColor);
 
 	// Windows ovals draw their frame in single pixels inside the oval
-	Graphics::MacPlotData plotFrame(dst, nullptr, &d->getPatterns(), strokePattern, fillAreaRect.left + wpos.x, fillAreaRect.top + wpos.y, {1, 1}, ms->backColor);
+	Graphics::MacPlotData plotFrame(dst, nullptr, &d->getPatterns(), strokePattern, 0, 0, {1, 1}, ms->backColor);
 
 	Graphics::Primitives *primitives = g_director->getInkPrimitives();
 
