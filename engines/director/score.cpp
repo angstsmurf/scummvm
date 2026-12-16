@@ -1967,11 +1967,11 @@ uint16 Score::getSpriteIDOfActiveWidget() {
 	return 0;
 }
 
-uint16 Score::getSpriteIDFromPos(Common::Point pos) {
+uint16 Score::getSpriteIDFromPos(Common::Point pos, bool includeInvisible) {
 	Common::Array<uint> order = getLayerOrder();
 	for (int n = (int)order.size() - 1; n >= 0; n--) {
 		int i = order[n];
-		CollisionTest test = _channels[i]->isMouseIn(pos);
+		CollisionTest test = _channels[i]->isMouseIn(pos, includeInvisible);
 		if (test == kCollisionYes)
 			return i;
 		else if (test == kCollisionHole)

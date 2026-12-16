@@ -702,8 +702,8 @@ bool Channel::isActiveText() {
 	return false;
 }
 
-CollisionTest Channel::isMouseIn(const Common::Point &pos) {
-	if (!_visible)
+CollisionTest Channel::isMouseIn(const Common::Point &pos, bool includeInvisible) {
+	if (!_visible && !includeInvisible)
 		return kCollisionNo;
 
 	const Common::Rect bbox = getBbox();

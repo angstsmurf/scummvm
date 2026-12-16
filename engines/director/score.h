@@ -121,7 +121,7 @@ public:
 	int getNextLabelNumber(int referenceFrame);
 
 	uint16 getSpriteIDOfActiveWidget();
-	uint16 getSpriteIDFromPos(Common::Point pos);
+	uint16 getSpriteIDFromPos(Common::Point pos, bool includeInvisible = false);
 	uint16 getMouseSpriteIDFromPos(Common::Point pos);
 	uint16 getActiveSpriteIDFromPos(Common::Point pos);
 	uint16 getRolloverSpriteIDFromPos(Common::Point pos);

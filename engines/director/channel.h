@@ -68,7 +68,7 @@ public:
 	bool isEmpty();
 	bool isTextSprite();
 	bool isActiveText();
-	CollisionTest isMouseIn(const Common::Point &pos);
+	CollisionTest isMouseIn(const Common::Point &pos, bool includeInvisible = false);
 	bool isMatteIntersect(Channel *channel);
 	bool isMatteBoxIntersect(Channel *channel);
 	bool isMatteWithin(Channel *channel);
