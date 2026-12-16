@@ -19,6 +19,8 @@
  *
  */
 
+#include "common/archive.h"
+#include "common/compression/unzip.h"
 #include "common/substream.h"
 
 #include "graphics/fonts/macfont.h"
@@ -409,6 +411,54 @@ static const struct WinD3FontMap {
 	{ "Times",		Graphics::kMacFontTimes,	"Times New Roman",	"Times" },
 };
 
+// The Liberation fonts in fonts.dat have the widths of the Windows fonts,
+// letter for letter, so lines of text break and end where they do there
+static const struct WinD3StandInFiles {
+	const char *winFont;
+	const char *name;
+	const char *files[4];	// regular, bold, italic, bold italic
+} winD3StandInFiles[] = {
+	{ "Arial", "Liberation Sans", { "LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf" } },
+	{ "Courier New", "Liberation Mono", { "LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf", "LiberationMono-Italic.ttf", "LiberationMono-BoldItalic.ttf" } },
+	{ "Times New Roman", "Liberation Serif", { "LiberationSerif-Regular.ttf", "LiberationSerif-Bold.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-BoldItalic.ttf" } },
+};
+
+// The name of the font to draw a Windows font in: a Liberation font if
+// fonts.dat has it, the Mac font of the map's own choice if not
+static Common::String findWinD3StandIn(const WinD3FontMap &font) {
+	static Common::HashMap<Common::String, Common::String> standIns;
+	if (standIns.contains(font.winFont))
+		return standIns.getVal(font.winFont);
+
+	Common::String name = font.standIn;
+#ifdef USE_FREETYPE2
+	for (const WinD3StandInFiles &files : winD3StandInFiles) {
+		if (strcmp(files.winFont, font.winFont))
+			continue;
+
+		Common::SeekableReadStream *archiveStream = SearchMan.createReadStreamForMember("fonts.dat");
+		Common::Archive *archive = archiveStream ? Common::makeZipArchive(archiveStream) : nullptr;
+		if (!archive)
+			break;
+
+		Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
+		for (int style = 0; style < 4; style++) {
+			Common::SeekableReadStream *file = archive->createReadStreamForMember(Common::Path(files.files[style], Common::Path::kNoSeparator));
+			if (!file)
+				continue;
+			Common::SeekableReadStream *ttf = file->readStream(file->size());
+			delete file;
+			if (ttf && fontMan->registerTTFData(files.name, ttf, style))
+				name = files.name;
+		}
+		delete archive;
+		break;
+	}
+#endif
+	standIns.setVal(font.winFont, name);
+	return name;
+}
+
 static bool isWinD3() {
 	return g_director->getPlatform() == Common::kPlatformWindows && g_director->getVersion() < 400;
 }
@@ -425,8 +475,8 @@ static const WinD3FontMap *findWinD3Font(const Common::String &name) {
 	return nullptr;
 }
 
-// The Mac font that stands in for the Windows font of a Director 3 font,
-// drawn at the Windows sizes, with the Windows line heights
+// The font that stands in for the Windows font of a Director 3 font, drawn
+// at the Windows sizes, with the Windows line heights
 static int registerWinD3Font(const WinD3FontMap &font) {
 	static byte drawSizes[128];
 	static byte lineHeights[ARRAYSIZE(winD3FontLineHeights)][4][128];
@@ -447,7 +497,7 @@ static int registerWinD3Font(const WinD3FontMap &font) {
 	}
 
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
-	int id = fontMan->registerFontName(font.standIn);
+	int id = fontMan->registerFontName(findWinD3StandIn(font));
 	fontMan->setDrawSizes(id, drawSizes, ARRAYSIZE(drawSizes));
 	for (uint f = 0; f < ARRAYSIZE(winD3FontLineHeights); f++) {
 		if (strcmp(winD3FontLineHeights[f].name, font.winFont))
