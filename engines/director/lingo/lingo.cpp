@@ -1272,7 +1272,10 @@ Common::String Datum::asString(bool printonly) const {
 		s = Common::String::format("argcnoret: %d", u.i);
 		break;
 	case FLOAT:
-		s = Common::String::format(g_lingo->_floatPrecisionFormat.c_str(), u.f);
+		if (isinf(u.f))
+			s = u.f < 0 ? "-INF" : "INF";
+		else
+			s = Common::String::format(g_lingo->_floatPrecisionFormat.c_str(), u.f);
 		break;
 	case STRING:
 		if (!printonly) {
