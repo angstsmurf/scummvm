@@ -92,6 +92,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId)
 	_getFirstFrame = false;
 	_frameStale = false;
 	_startPending = false;
+	_keepSurroundings = false;
 
 	_vflags = 0;
 	_frameRate = 0;
@@ -130,6 +131,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId, Common
 	_getFirstFrame = false;
 	_frameStale = false;
 	_startPending = false;
+	_keepSurroundings = false;
 
 	_initialRect = Movie::readRect(stream);
 	_vflags = stream.readUint32();
@@ -208,6 +210,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId, Digita
 	_getFirstFrame = source._getFirstFrame;
 	_frameStale = source._frameStale;
 	_startPending = source._startPending;
+	_keepSurroundings = false;
 
 	_video = nullptr;
 	_lastFrame = nullptr;
@@ -712,7 +715,12 @@ void DigitalVideoCastMember::drawLastFrame(Graphics::ManagedSurface *target, con
 		pos = Common::Point((bbox.width() - videoRect.width()) / 2, (bbox.height() - videoRect.height()) / 2);
 
 	videoRect.moveTo(pos);
-	target->fillRect(spriteRect, g_director->getCurrentWindow()->getStageColor());
+	Window *window = g_director->getCurrentWindow();
+	target->fillRect(spriteRect, window->getStageColor());
+	// A video that was cropped while on the stage leaves its old image there.
+	// Checked in D4 for Windows.
+	if (_keepSurroundings)
+		target->simpleBlitFrom(*window->getSurface(), bbox, Common::Point(0, 0));
 
 	Common::Rect visible = videoRect.findIntersectingRect(spriteRect);
 	if (visible.isEmpty())
@@ -720,6 +728,12 @@ void DigitalVideoCastMember::drawLastFrame(Graphics::ManagedSurface *target, con
 	Common::Rect source = visible;
 	source.translate(-pos.x, -pos.y);
 	target->surfacePtr()->copyRectToSurface(*_lastFrame, visible.left, visible.top, source);
+}
+
+void DigitalVideoCastMember::setChannel(Channel *channel) {
+	if (_channel != channel)
+		_keepSurroundings = false;
+	_channel = channel;
 }
 
 Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {
@@ -738,7 +752,7 @@ Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Ch
 	// The same goes for a member with its video turned off.
 	if (bbox.width() <= 0 || bbox.height() <= 0 || !_enableVideo) {
 		if (!_enableVideo)
-			_channel = channel;
+			setChannel(channel);
 		if (_channel && _channel->_movieRate != 0.0 && _video->needsUpdate())
 			_video->decodeNextFrame();
 		return nullptr;
@@ -746,7 +760,7 @@ Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Ch
 
 	Graphics::MacWidget *widget = new Graphics::MacWidget(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, false);
 
-	_channel = channel;
+	setChannel(channel);
 
 	// Do not render stopped videos
 	if (_channel->_movieRate == 0.0 && !_getFirstFrame && _lastFrame) {
@@ -1245,6 +1259,9 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 	switch (field) {
 	case kTheCenter:
 		_center = (bool)d.asInt();
+		// Draws a paused video again too
+		_dirty = true;
+		_keepSurroundings = _channel && _lastFrame && isD4() && g_director->getPlatform() == Common::kPlatformWindows;
 		setModified(true);
 		return;
 	case kTheController:
@@ -1252,6 +1269,9 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		return;
 	case kTheCrop:
 		_crop = (bool)d.asInt();
+		// Draws a paused video again too
+		_dirty = true;
+		_keepSurroundings = _channel && _lastFrame && isD4() && g_director->getPlatform() == Common::kPlatformWindows;
 		setModified(true);
 		return;
 	case kTheDigitalVideoType:

@@ -62,7 +62,7 @@ public:
 
 	bool loadVideoFromCast();
 	bool loadVideo(Common::String path);
-	void setChannel(Channel *channel) { _channel = channel; }
+	void setChannel(Channel *channel);
 	void startVideo();
 	void startPendingVideo();
 	void stopVideo();
@@ -130,6 +130,7 @@ public:
 	bool _getFirstFrame;
 	bool _frameStale;	// the last rendered frame doesn't match the current movie position
 	bool _startPending;
+	bool _keepSurroundings;	// the stage stays as it is around a cropped video
 
 	Video::VideoDecoder *_video;
 	Graphics::Surface *_lastFrame;
