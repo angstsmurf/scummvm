@@ -74,6 +74,16 @@ Common::Error Window::loadInitialMovie() {
 		return Common::kNoGameDataFoundError;
 	}
 	g_director->setMainArchive(mainArchive);
+
+	// A start movie stands in for the projector, but the projector's
+	// resource fork still supplies its fonts and XLibs
+	if (g_director->getPlatform() == Common::kPlatformMacintosh && !g_director->getStartMovie().startMovie.empty()) {
+		Common::String rawEXE = _vm->getRawEXEName();
+		Common::Path projectorPath = rawEXE.empty() ? Common::Path() : findPath(rawEXE);
+		if (!projectorPath.empty() && projectorPath != path)
+			loadMacResForkLibs(projectorPath);
+	}
+
 	probeResources(mainArchive.get());
 
 	// Load multiple-resources based executable file (Projector)
@@ -207,45 +217,48 @@ void Window::probeResources(Archive *archive) {
 		}
 	}
 
-	if (g_director->getPlatform() == Common::kPlatformMacintosh) {
-		// Load any fonts from the projector resource fork
-		_vm->_wm->_fontMan->loadFonts(archive->getPathName());
+	if (g_director->getPlatform() == Common::kPlatformMacintosh)
+		loadMacResForkLibs(archive->getPathName());
+}
 
-		// On Macintosh, you can add additional chunks to the resource
-		// fork of the file to state which XObject or HyperCard XCMD/XFCNs
-		// need to be loaded in.
-		MacArchive *resFork = new MacArchive();
-		Common::Path resForkPathName = findPath(archive->getPathName());
-		if (resForkPathName.empty())
-			resForkPathName = archive->getPathName();
-		if (resFork->openFile(resForkPathName)) {
-			if (resFork->hasResource(MKTAG('X', 'C', 'O', 'D'), -1)) {
-				Common::Array<uint16> xcod = resFork->getResourceIDList(MKTAG('X', 'C', 'O', 'D'));
-				for (auto &iterator : xcod) {
-					Resource res = resFork->getResourceDetail(MKTAG('X', 'C', 'O', 'D'), iterator);
-					debug(0, "Window::probeResources: Detected XObject '%s'", res.name.c_str());
-					g_lingo->openXLib(res.name, kXObj, resForkPathName);
-				}
-			}
-			if (resFork->hasResource(MKTAG('X', 'C', 'M', 'D'), -1)) {
-				Common::Array<uint16> xcmd = resFork->getResourceIDList(MKTAG('X', 'C', 'M', 'D'));
-				for (auto &iterator : xcmd) {
-					Resource res = resFork->getResourceDetail(MKTAG('X', 'C', 'M', 'D'), iterator);
-					debug(0, "Window::probeResources: Detected XCMD '%s'", res.name.c_str());
-					g_lingo->openXLib(res.name, kXObj, resForkPathName);
-				}
-			}
-			if (resFork->hasResource(MKTAG('X', 'F', 'C', 'N'), -1)) {
-				Common::Array<uint16> xfcn = resFork->getResourceIDList(MKTAG('X', 'F', 'C', 'N'));
-				for (auto &iterator : xfcn) {
-					Resource res = resFork->getResourceDetail(MKTAG('X', 'F', 'C', 'N'), iterator);
-					debug(0, "Window::probeResources: Detected XFCN '%s'", res.name.c_str());
-					g_lingo->openXLib(res.name, kXObj, resForkPathName);
-				}
+void Window::loadMacResForkLibs(const Common::Path &pathName) {
+	// Load any fonts from the projector resource fork
+	_vm->_wm->_fontMan->loadFonts(pathName);
+
+	// On Macintosh, you can add additional chunks to the resource
+	// fork of the file to state which XObject or HyperCard XCMD/XFCNs
+	// need to be loaded in.
+	MacArchive *resFork = new MacArchive();
+	Common::Path resForkPathName = findPath(pathName);
+	if (resForkPathName.empty())
+		resForkPathName = pathName;
+	if (resFork->openFile(resForkPathName)) {
+		if (resFork->hasResource(MKTAG('X', 'C', 'O', 'D'), -1)) {
+			Common::Array<uint16> xcod = resFork->getResourceIDList(MKTAG('X', 'C', 'O', 'D'));
+			for (auto &iterator : xcod) {
+				Resource res = resFork->getResourceDetail(MKTAG('X', 'C', 'O', 'D'), iterator);
+				debug(0, "Window::probeResources: Detected XObject '%s'", res.name.c_str());
+				g_lingo->openXLib(res.name, kXObj, resForkPathName);
 			}
 		}
-		delete resFork;
+		if (resFork->hasResource(MKTAG('X', 'C', 'M', 'D'), -1)) {
+			Common::Array<uint16> xcmd = resFork->getResourceIDList(MKTAG('X', 'C', 'M', 'D'));
+			for (auto &iterator : xcmd) {
+				Resource res = resFork->getResourceDetail(MKTAG('X', 'C', 'M', 'D'), iterator);
+				debug(0, "Window::probeResources: Detected XCMD '%s'", res.name.c_str());
+				g_lingo->openXLib(res.name, kXObj, resForkPathName);
+			}
+		}
+		if (resFork->hasResource(MKTAG('X', 'F', 'C', 'N'), -1)) {
+			Common::Array<uint16> xfcn = resFork->getResourceIDList(MKTAG('X', 'F', 'C', 'N'));
+			for (auto &iterator : xfcn) {
+				Resource res = resFork->getResourceDetail(MKTAG('X', 'F', 'C', 'N'), iterator);
+				debug(0, "Window::probeResources: Detected XFCN '%s'", res.name.c_str());
+				g_lingo->openXLib(res.name, kXObj, resForkPathName);
+			}
+		}
 	}
+	delete resFork;
 }
 
 void DirectorEngine::addArchiveToOpenList(const Common::Path &path) {
