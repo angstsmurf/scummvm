@@ -1255,6 +1255,19 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		warning("DigitalVideoCastMember::setField(): Attempt to set read-only field %s of cast %d", g_lingo->entity2str(field), _castId);
 		return;
 	case kTheFileName:
+		// When the new file is missing, the member keeps the old video and
+		// fileName, as in the Windows versions of D4 and D5. Die Hexenakademie
+		// names an intro video that isn't on its disc and plays the one the
+		// member was made with. An empty name does clear the member in D4.
+		{
+			Common::String newPath = d.asString();
+			if ((!newPath.empty() || g_director->getVersion() >= 500) && findPath(newPath).empty()) {
+				warning("DigitalVideoCastMember::setField(): '%s' not found, cast %d keeps its video", newPath.c_str(), _castId);
+				g_lingo->_theResult = -43;
+				return;
+			}
+		}
+
 		// Update the filename, then force the video to be replaced.
 		// An unstretched sprite is drawn at the size of the new video.
 		CastMember::setField(field, d);
