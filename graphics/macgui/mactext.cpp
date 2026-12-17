@@ -1470,6 +1470,27 @@ void MacText::setCursorIndex(uint pos) {
 	_contentIsDirty = true;
 }
 
+MacText::EditPosition MacText::getEditPosition() {
+	EditPosition res;
+	res.hasSelection = hasSelection();
+	res.cursor = getCursorIndex();
+	res.selStart = getSelectionIndex(true);
+	res.selEnd = getSelectionIndex(false);
+
+	return res;
+}
+
+void MacText::setEditPosition(const EditPosition &position) {
+	// Positions past the end of the text go to its end
+	setCursorIndex(position.cursor);
+	if (position.hasSelection) {
+		setSelection(position.selStart, true);
+		setSelection(position.selEnd, false);
+	} else {
+		clearSelection();
+	}
+}
+
 bool MacText::isCutAllowed() {
 	if (_selectedText.startRow >= _editableRow &&
 			_selectedText.endRow  >= _editableRow)

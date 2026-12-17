@@ -1264,17 +1264,13 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 	// selection, when only its looks change. Barbie and her Magical House sets
 	// the textFont and textSize of its name box on every key.
 	bool keepActive = false;
-	bool hasSelection = false;
-	uint cursorPos = 0, selStart = 0, selEnd = 0;
+	Graphics::MacText::EditPosition position;
 	Common::U32String oldText;
 	if (_widget && _widget->isEditable() && g_director->_wm->getActiveWidget() == _widget &&
 			_sprite && _sprite->_cast && _sprite->_cast->_type == kCastText && _widgetCastId == _sprite->_castId) {
 		Graphics::MacText *text = (Graphics::MacText *)_widget;
 		keepActive = true;
-		hasSelection = text->hasSelection();
-		cursorPos = text->getCursorIndex();
-		selStart = text->getSelectionIndex(true);
-		selEnd = text->getSelectionIndex(false);
+		position = text->getEditPosition();
 		oldText = text->getPlainText();
 	}
 
@@ -1313,13 +1309,7 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 				Graphics::MacText *text = (Graphics::MacText *)_widget;
 				text->setEditable(true);
 				g_director->_wm->setActiveWidget(text);
-				text->setCursorIndex(cursorPos);
-				if (hasSelection) {
-					text->setSelection(selStart, true);
-					text->setSelection(selEnd, false);
-				} else {
-					text->clearSelection();
-				}
+				text->setEditPosition(position);
 			}
 			_widget->draw();
 

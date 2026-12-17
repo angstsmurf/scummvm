@@ -614,8 +614,19 @@ void TextCastMember::setRawText(const Common::String &text) {
 	setModified(true);
 
 	Graphics::MacText *target = getWidget();
-	if (target)
+	if (target) {
+		// T_TEXT08: in Windows D4 the field that is being typed in keeps its
+		// insertion point and selection when a script changes the text
+		bool keepPosition = target->_active && target->isEditable() &&
+			g_director->getVersion() >= 400 && g_director->getVersion() < 500 &&
+			g_director->getPlatform() == Common::kPlatformWindows;
+		Graphics::MacText::EditPosition position;
+		if (keepPosition)
+			position = target->getEditPosition();
 		target->setText(widgetText(_ftext));
+		if (keepPosition)
+			target->setEditPosition(position);
+	}
 	redrawSpritesNow();
 }
 

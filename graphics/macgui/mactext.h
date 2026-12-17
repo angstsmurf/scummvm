@@ -214,6 +214,17 @@ public:
 	uint getCursorIndex();
 	void setCursorIndex(uint pos);
 
+	// The insertion point and the selection, to carry them over to a new
+	// text or a new widget
+	struct EditPosition {
+		bool hasSelection = false;
+		uint cursor = 0;
+		uint selStart = 0;
+		uint selEnd = 0;
+	};
+	EditPosition getEditPosition();
+	void setEditPosition(const EditPosition &position);
+
 	Common::U32String getEditedString();
 	Common::U32String getText() { return _str; }
 	Common::U32String getPlainText();
