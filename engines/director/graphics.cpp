@@ -463,6 +463,86 @@ static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n
 	table[0x7fff] = 0;
 }
 
+/**
+ * QuickDraw's inverse colour table with the usual 4 bits per channel: every
+ * palette entry claims its own cell, the first entry in palette order wins,
+ * and the free cells fill outwards from there. This gives the same 4096
+ * entries as the table the Mac builds for a palette of The Seven Colors.
+ */
+static void buildMacInverseTable(Common::Array<byte> &table, const byte *pal, int n) {
+	table.resize(4096);
+	Common::Array<bool> claimed(4096, false);
+	Common::Array<uint16> queue;
+	queue.reserve(4096);
+
+	auto claim = [&](int cell, byte index) {
+		if (claimed[cell])
+			return;
+		claimed[cell] = true;
+		table[cell] = index;
+		queue.push_back(cell);
+	};
+
+	for (int i = 0; i < n; i++)
+		claim(((pal[i * 3] >> 4) << 8) | ((pal[i * 3 + 1] >> 4) << 4) | (pal[i * 3 + 2] >> 4), i);
+
+	for (uint i = 0; i < queue.size(); i++) {
+		int cell = queue[i];
+		byte index = table[cell];
+		for (int shift = 8; shift >= 0; shift -= 4) {
+			int level = (cell >> shift) & 0xf;
+			if (level < 0xf)
+				claim(cell + (1 << shift), index);
+			if (level > 0)
+				claim(cell - (1 << shift), index);
+		}
+	}
+}
+
+// One channel of a QuickDraw arithmetic mode. QuickDraw works on 16-bit
+// channels (0xabab for 0xab), so a sum or difference that wraps carries
+// into the byte we keep.
+static inline byte macArithmeticInk(InkType ink, byte src, byte dst) {
+	switch (ink) {
+	case kInkTypeAddPin:
+		return MIN(dst + src, 0xff);
+	case kInkTypeAdd:
+		return ((uint16)(dst * 0x101 + src * 0x101)) >> 8;
+	case kInkTypeSubPin:
+		return MAX(dst - src, 0);
+	case kInkTypeLight:
+		return MAX(src, dst);
+	case kInkTypeSub:
+		return ((uint16)(dst * 0x101 - src * 0x101)) >> 8;
+	case kInkTypeDark:
+		return MIN(src, dst);
+	default:
+		return dst;
+	}
+}
+
+/**
+ * In 8-bit, Mac Director up to version 4 leaves the arithmetic inks to
+ * QuickDraw, which looks the result up in its inverse colour table. That is
+ * often not the nearest colour. Checked against the D3 projector; D5 and
+ * later are untested.
+ */
+bool DirectorEngine::hasMacArithmeticInks() const {
+	return _pixelformat.bytesPerPixel == 1 && getPlatform() == Common::kPlatformMacintosh && getVersion() < 500 && _currentPaletteLength >= 2;
+}
+
+// Takes palette indices, as the window manager's copy of the palette may be
+// gamma corrected, and QuickDraw calculates with the original colours.
+byte DirectorEngine::applyMacArithmeticInk(InkType ink, byte src, byte dst) {
+	if (_macInverseTable.empty())
+		buildMacInverseTable(_macInverseTable, _currentPalette, _currentPaletteLength);
+
+	int cell = 0;
+	for (int i = 0; i < 3; i++)
+		cell = (cell << 4) | (macArithmeticInk(ink, _currentPalette[src * 3 + i], _currentPalette[dst * 3 + i]) >> 4);
+	return _macInverseTable[cell];
+}
+
 uint32 DirectorEngine::findBlendColor(byte r, byte g, byte b) {
 	if (_pixelformat.bytesPerPixel != 1 || getPlatform() != Common::kPlatformWindows || _currentPaletteLength < 2)
 		return _wm->findBestColor(r, g, b);
@@ -557,6 +637,7 @@ void DirectorEngine::shiftPalette(int startIndex, int endIndex, bool reverse) {
 
 void DirectorEngine::syncPalette() {
 	_inverseTable.clear();
+	_macInverseTable.clear();
 
 	byte paletteBuf[768];
 	// In true color mode, gamma correction is applied to the screen output
@@ -839,8 +920,18 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 			}
 		}
 		break;
-	default: {
+	case kInkTypeAddPin:
+	case kInkTypeAdd:
+	case kInkTypeSubPin:
+	case kInkTypeLight:
+	case kInkTypeSub:
+	case kInkTypeDark: {
 		// Arithmetic ink types, based on real color values
+		if (sizeof(T) == 1 && p->d->hasMacArithmeticInks()) {
+			*dst = p->d->applyMacArithmeticInk(p->ink, src, *dst);
+			break;
+		}
+
 		byte rSrc, gSrc, bSrc;
 		byte rDst, gDst, bDst;
 
@@ -875,7 +966,10 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		default:
 			break;
 		}
+		break;
 	}
+	default:
+		break;
 	}
 }
 
