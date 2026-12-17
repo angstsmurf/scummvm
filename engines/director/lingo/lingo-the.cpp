@@ -3232,13 +3232,17 @@ Datum Lingo::getTheTime(int field) {
 	Datum d;
 	d.type = STRING;
 
+	// A 12-hour clock: the hour after midnight and noon is 12, not 0
+	// (real D4 under Windows says "12:07 AM" and "12:07 PM")
+	int hour = (t.tm_hour + 11) % 12 + 1;
+
 	switch (field) {
 	case kTheLong:
-		s = Common::String::format("%d:%02d:%02d %s", t.tm_hour % 12, t.tm_min, t.tm_sec, t.tm_hour < 12 ? "AM" : "PM");
+		s = Common::String::format("%d:%02d:%02d %s", hour, t.tm_min, t.tm_sec, t.tm_hour < 12 ? "AM" : "PM");
 		break;
 
 	default:
-		s = Common::String::format("%d:%02d %s", t.tm_hour % 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
+		s = Common::String::format("%d:%02d %s", hour, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
 		break;
 	}
 
