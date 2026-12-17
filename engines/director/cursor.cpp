@@ -137,14 +137,19 @@ void Cursor::readFromCast(Datum cursorCasts) {
 
 		for (int x = 0; x < 16; x++) {
 			if (x >= cursorSurface->w ||
-					(!maskSurface || x >= maskSurface->w)) {
+					(maskSurface && x >= maskSurface->w)) {
 				cursor = mask = nullptr;
 			}
 
 			if (!cursor) {
 				*dst = 3;
 			} else {
-				*dst = (!mask || *mask) ? (*cursor ? 0 : 1) : 3;
+				// Without a mask the bitmap masks itself: black pixels
+				// are drawn, white ones are transparent (Win D4, cursor [n])
+				if (maskSurface)
+					*dst = *mask ? (*cursor ? 0 : 1) : 3;
+				else
+					*dst = *cursor ? 0 : 3;
 				cursor++;
 				if (mask)
 					mask++;
