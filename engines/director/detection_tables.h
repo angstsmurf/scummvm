@@ -3888,8 +3888,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Original filename is 'オウム報道全記録Demo'
 	MACDEMO1_l("aumhodozenkiroku", "Demo", "xn--Demo-4k4cxa39ay43tw0mbx1jiloc9h", "7fd44b6dffa0ea0402eaed4c3769b39b", 304674, Common::JA_JPN, 404),
 
-	// BackPacker (Windows, Swedish)
-	// Reported via TRAC #14819
+	// BackPacker (Swedish, hybrid disc)
+	// Win version reported via TRAC #14819
+	MACGAME1_l("backpacker", "", "BackPacker", "0c7bbb4b24823e5ab871cb4c1d6f3710", 505527, Common::SV_SWE, 404),
 	WINGAME1_l("backpacker", "", "BACKPACK.EXE", "t:8e6fb18a41a9baff740aecd4ce68e100", 698999, Common::SV_SWE, 404),
 
 	// Both Mac and Win english versions require installation to extract executable
