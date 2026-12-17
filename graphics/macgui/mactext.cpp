@@ -1446,6 +1446,29 @@ void MacText::setSelection(int pos, bool start) {
 	_selectionIsDirty = true;
 }
 
+uint MacText::getCursorIndex() {
+	uint pos = _cursorCol;
+	for (int row = 0; row < _cursorRow && row < (int)_canvas._text.size(); row++)
+		pos += _canvas.getLineSpan(row);
+
+	return pos;
+}
+
+void MacText::setCursorIndex(uint pos) {
+	if (_canvas._text.empty())
+		return;
+
+	// This finds the line
+	SelectedText selection = _selectedText;
+	setSelection(pos, false);
+	_cursorRow = _selectedText.endRow;
+	_cursorCol = _selectedText.endCol;
+	_selectedText = selection;
+
+	updateCursorPos();
+	_contentIsDirty = true;
+}
+
 bool MacText::isCutAllowed() {
 	if (_selectedText.startRow >= _editableRow &&
 			_selectedText.endRow  >= _editableRow)

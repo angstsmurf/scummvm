@@ -1260,6 +1260,24 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 		return;
 	}
 
+	// A field that is being typed in stays active, with its insertion point and
+	// selection, when only its looks change. Barbie and her Magical House sets
+	// the textFont and textSize of its name box on every key.
+	bool keepActive = false;
+	bool hasSelection = false;
+	uint cursorPos = 0, selStart = 0, selEnd = 0;
+	Common::U32String oldText;
+	if (_widget && _widget->isEditable() && g_director->_wm->getActiveWidget() == _widget &&
+			_sprite && _sprite->_cast && _sprite->_cast->_type == kCastText && _widgetCastId == _sprite->_castId) {
+		Graphics::MacText *text = (Graphics::MacText *)_widget;
+		keepActive = true;
+		hasSelection = text->hasSelection();
+		cursorPos = text->getCursorIndex();
+		selStart = text->getSelectionIndex(true);
+		selEnd = text->getSelectionIndex(false);
+		oldText = text->getPlainText();
+	}
+
 	if (_widget) {
 		delete _widget;
 		_widget = nullptr;
@@ -1291,6 +1309,18 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 		_widget = _sprite->_cast->createWidget(bbox, this, _sprite->getMemberType());
 		if (_widget) {
 			_widget->_priority = _priority;
+			if (keepActive && _sprite->getEditable() && ((Graphics::MacText *)_widget)->getPlainText() == oldText) {
+				Graphics::MacText *text = (Graphics::MacText *)_widget;
+				text->setEditable(true);
+				g_director->_wm->setActiveWidget(text);
+				text->setCursorIndex(cursorPos);
+				if (hasSelection) {
+					text->setSelection(selStart, true);
+					text->setSelection(selEnd, false);
+				} else {
+					text->clearSelection();
+				}
+			}
 			_widget->draw();
 
 			// Only auto-expanding text (and buttons) size the sprite from the widget:

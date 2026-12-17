@@ -210,6 +210,10 @@ public:
 	 */
 	void setSelection(int pos, bool start);
 
+	// The position of the insertion point in the text
+	uint getCursorIndex();
+	void setCursorIndex(uint pos);
+
 	Common::U32String getEditedString();
 	Common::U32String getText() { return _str; }
 	Common::U32String getPlainText();
