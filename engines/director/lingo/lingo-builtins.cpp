@@ -51,6 +51,7 @@
 #include "director/castmember/transition.h"
 #include "director/lingo/xtras-cast/mmbigimg.h"
 #include "director/lingo/lingo-builtins.h"
+#include "director/lingo/lingo-the.h"
 #include "director/lingo/lingo-code.h"
 #include "director/lingo/lingo-codegen.h"
 #include "director/lingo/lingo-utils.h"
@@ -3741,12 +3742,32 @@ void LB::b_puppetTransition(int nargs) {
 }
 
 void LB::b_ramNeeded(int nargs) {
-	Datum d = g_lingo->pop();
-	Datum d2 = g_lingo->pop();
+	int lastFrame = g_lingo->pop().asInt();
+	int firstFrame = g_lingo->pop().asInt();
+	if (firstFrame > lastFrame)
+		SWAP(firstFrame, lastFrame);
 
-	// We do not need RAM, we have it all
+	// We have all the RAM, but D4 returns the sizes of the cast members on
+	// those frames, each counted once
+	Score *score = g_director->getCurrentMovie()->getScore();
+	Common::HashMap<CastMemberID, bool> seen;
+	int total = 0;
 
-	g_lingo->push(Datum(0));
+	for (int i = MAX(firstFrame, 1); i <= MIN<int>(lastFrame, score->getFramesNum()); i++) {
+		Frame *frame = score->getFrameData(i);
+		if (!frame)
+			break;
+		for (auto &sprite : frame->_sprites) {
+			CastMember *cast = sprite ? sprite->_cast : nullptr;
+			if (!cast || seen.contains(sprite->_castId))
+				continue;
+			seen[sprite->_castId] = true;
+			total += cast->getField(kTheSize).asInt();
+		}
+		delete frame;
+	}
+
+	g_lingo->push(Datum(total));
 }
 
 void LB::b_rollOver(int nargs) {
