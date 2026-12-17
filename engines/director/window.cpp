@@ -124,33 +124,19 @@ void Window::invertChannel(Channel *channel, const Common::Rect &destRect) {
 
 	Graphics::ManagedSurface *composeSurface = _window->getSurface();
 
-	if (_wm->_pixelformat.bytesPerPixel == 1) {
-		for (int i = 0; i < srcRect.height(); i++) {
-			byte *src = (byte *)composeSurface->getBasePtr(srcRect.left, srcRect.top + i);
-			const byte *msk = mask ? (const byte *)mask->getBasePtr(xoff, yoff + i) : nullptr;
+	// Director flips the bits of the raw pixels, like QuickDraw's InvertRgn.
+	// On an 8-bit screen that's the palette index, not the colour.
+	const Graphics::PixelFormat &format = _wm->_pixelformat;
+	const uint32 flip = format.bytesPerPixel == 1 ? 0xff : format.ARGBToColor(0, 0xff, 0xff, 0xff);
 
-			for (int j = 0; j < srcRect.width(); j++, src++)
-				if (!mask || (msk && (*msk++)))
-					*src = _wm->inverter(*src);
-		}
-	} else if (_wm->_pixelformat.bytesPerPixel == 2) {
-		for (int i = 0; i < srcRect.height(); i++) {
-			uint16 *src = (uint16 *)composeSurface->getBasePtr(srcRect.left, srcRect.top + i);
-			const byte *msk = mask ? (const byte *)mask->getBasePtr(xoff, yoff + i) : nullptr;
+	for (int i = 0; i < srcRect.height(); i++) {
+		const byte *msk = mask ? (const byte *)mask->getBasePtr(xoff, yoff + i) : nullptr;
 
-			for (int j = 0; j < srcRect.width(); j++, src++)
-				if (!mask || (msk && (*msk++)))
-					*src = _wm->inverter(*src);
-		}
-	} else {
-
-		for (int i = 0; i < srcRect.height(); i++) {
-			uint32 *src = (uint32 *)composeSurface->getBasePtr(srcRect.left, srcRect.top + i);
-			const byte *msk = mask ? (const byte *)mask->getBasePtr(xoff, yoff + i) : nullptr;
-
-			for (int j = 0; j < srcRect.width(); j++, src++)
-				if (!mask || (msk && (*msk++)))
-					*src = _wm->inverter(*src);
+		for (int j = 0; j < srcRect.width(); j++) {
+			if (msk && !msk[j])
+				continue;
+			const int x = srcRect.left + j, y = srcRect.top + i;
+			composeSurface->setPixel(x, y, composeSurface->getPixel(x, y) ^ flip);
 		}
 	}
 }
