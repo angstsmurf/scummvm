@@ -195,11 +195,26 @@ static void addMergedArea(Common::Array<Common::Rect> &areas, Common::Rect rect)
 	areas.push_back(rect);
 }
 
+// Up to D5, a digital video stays on the stage when its sprite moves or
+// goes away, if it plays direct to stage or the player is the Windows one.
+// Measured in Win D5 (T_DTSV01-03), Win D4 and Mac D4 (T_DVID11, and
+// T_DVID12 with directToStage off, which only Mac D4 erases), and the Mac
+// D3 projector: in Gadget's museum (13_museum-holo) each mirror keeps the
+// last frame of its turning clip after the clip's span ends, over a
+// background still that shows it unturned.
+static bool keepsVideo(Channel *chan) {
+	if (g_director->getVersion() >= 600)
+		return false;
+	if (!chan->_sprite->_cast || chan->_sprite->_cast->_type != kCastDigitalVideo)
+		return false;
+	return chan->isVideoDirectToStage() || g_director->getPlatform() == Common::kPlatformWindows;
+}
+
 // A sprite that was drawn with trails is not erased where it was. Neither
-// is a digital video: never on Windows, and elsewhere not when it has
-// trails now.
+// is a digital video: never on Windows, nor when keepsVideo() says so, and
+// otherwise not when it has trails now.
 static bool keepsOldArea(Channel *chan) {
-	if (chan->_lastTrail)
+	if (chan->_lastTrail || keepsVideo(chan))
 		return true;
 	if (!chan->_sprite->_cast || chan->_sprite->_cast->_type != kCastDigitalVideo)
 		return false;
@@ -312,10 +327,6 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 	debugC(7, kDebugImages, "Window::render(): starting draw cycle for frame %d", score->getCurrentFrameNum());
 	uint32 renderStartTime = g_system->getMillis();
 
-	// D5 for Windows leaves a direct-to-stage video on the stage when the
-	// sprite moves or goes away.
-	bool keepVideo = g_director->getVersion() >= 500 && g_director->getVersion() < 600;
-
 	if (!forceRedraw) {
 		// D5 first collects the changed areas, replacing any two that
 		// overlap with their union, then redraws each
@@ -344,7 +355,7 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 				addMergedArea(areas, bbox);
 			chan->_needsDraw = false;
 			chan->_lastRenderedBbox = bbox;
-			chan->_lastTrail = chan->isTrail() || (keepVideo && chan->isVideoDirectToStage());
+			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
 		}
 
 		for (auto &area : areas)
@@ -366,7 +377,7 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 			renderChannel(chan, bbox, blitTo, chan == hiliteChannel);
 			chan->_needsDraw = false;
 			chan->_lastRenderedBbox = bbox;
-			chan->_lastTrail = chan->isTrail() || (keepVideo && chan->isVideoDirectToStage());
+			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
 		}
 	}
 
