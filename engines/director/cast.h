@@ -143,6 +143,7 @@ public:
 	Common::String getLinkedPath(int castId);
 	Common::String getVideoPath(int castId);
 	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint16 id);
+	void loadResourceNames();
 	void rebuildCastNameCache();
 
 	// release all castmember's widget, should be called when we are changing movie.

@@ -939,6 +939,9 @@ void Cast::loadCast() {
 		}
 	}
 
+	if (_version < kFileVer300)
+		loadResourceNames();
+
 	// The CastMemberInfo data should be loaded by now,
 	// set up the cache used for cast member name lookups.
 	rebuildCastNameCache();
@@ -2555,6 +2558,41 @@ Common::String Cast::formatCastSummary(int castId = -1) {
 		result += "\n";
 	}
 	return result;
+}
+
+// The D2 projector names sounds and palettes after their resource (Warlock
+// 0x1d354, 0x1d3ea). Those movies have no cast info for them.
+void Cast::loadResourceNames() {
+	for (auto &it : *_loadedCast) {
+		Common::Array<uint32> tags;
+		if (it._value->_type == kCastSound) {
+			tags.push_back(MKTAG('s', 'n', 'd', ' '));
+			tags.push_back(MKTAG('S', 'N', 'D', ' '));
+		} else if (it._value->_type == kCastPalette) {
+			tags.push_back(MKTAG('C', 'L', 'U', 'T'));
+		}
+
+		CastMemberInfo *info = getCastMemberInfo(it._key);
+		if (info && !info->name.empty())
+			continue;
+
+		uint16 resId = (uint16)(it._key + _castIDoffset);
+		for (auto &tag : tags) {
+			if (!_castArchive->hasResource(tag, resId))
+				continue;
+			Common::String name = _castArchive->getName(tag, resId);
+			if (name.empty())
+				continue;
+
+			debugC(3, kDebugLoading, "Cast::loadResourceNames(): cast %d is named '%s'", it._key, name.c_str());
+			if (!info) {
+				info = new CastMemberInfo();
+				_castsInfo[it._key] = info;
+			}
+			info->name = name;
+			break;
+		}
+	}
 }
 
 void Cast::rebuildCastNameCache() {
