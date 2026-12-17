@@ -545,6 +545,15 @@ bool Window::processWMEvent(Graphics::WindowClick click, Common::Event &event) {
 		break;
 	}
 
+	// Mouse positions come relative to the outer window rect, but the stage
+	// of a window with a border starts inside it
+	if (Common::isMouseEvent(event)) {
+		const Common::Rect &outer = _window->getDimensions();
+		const Common::Rect &inner = _window->getInnerDimensions();
+		event.mouse.x += outer.left - inner.left;
+		event.mouse.y += outer.top - inner.top;
+	}
+
 	flag |= processSysEvent(event);
 	return flag;
 }

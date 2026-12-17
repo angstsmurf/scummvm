@@ -646,7 +646,7 @@ bool MacWindow::processEvent(Common::Event &event) {
 
 	switch (event.type) {
 	case Common::EVENT_MOUSEMOVE:
-		if (_wm->_mouseDown && _wm->_hoveredWidget && !_wm->_hoveredWidget->_dims.contains(event.mouse.x - _dims.left, event.mouse.y - _dims.top)) {
+		if (_wm->_mouseDown && _wm->_hoveredWidget && !_wm->_hoveredWidget->_dims.contains(event.mouse.x - _innerDims.left, event.mouse.y - _innerDims.top)) {
 			_wm->_hoveredWidget->setActive(false);
 			// since we de-active the hoveredWidget, so we need to check whether it's the activeWidget of wm
 			if (_wm->getActiveWidget() == _wm->_hoveredWidget)
@@ -742,6 +742,9 @@ bool MacWindow::processEvent(Common::Event &event) {
 
 	case Common::EVENT_WHEELUP:
 	case Common::EVENT_WHEELDOWN:
+		event.mouse.x -= _dims.left;
+		event.mouse.y -= _dims.top;
+
 		if (_callback)
 			result = _callback(kBorderNone, event, _dataPtr);
 
@@ -750,22 +753,33 @@ bool MacWindow::processEvent(Common::Event &event) {
 		return result;
 
 	default:
+		// The callback gets mouse positions relative to the outer rect
+		if (Common::isMouseEvent(event)) {
+			event.mouse.x -= _dims.left;
+			event.mouse.y -= _dims.top;
+		}
+
 		if (_callback)
 			return _callback(kBorderNone, event, _dataPtr);
 
 		return false;
 	}
 
-	event.mouse.x -= _dims.left;
-	event.mouse.y -= _dims.top;
-
 	MacWidget *w = findEventHandler(event, -_dims.left + _innerDims.left, -_dims.top + _innerDims.top);
 	if (w && w != this) {
 		_wm->_hoveredWidget = w;
 
-		if (w->processEvent(event))
+		// Widgets are placed inside the border
+		Common::Event widgetEvent(event);
+		widgetEvent.mouse.x -= _innerDims.left;
+		widgetEvent.mouse.y -= _innerDims.top;
+
+		if (w->processEvent(widgetEvent))
 			result = true;
 	}
+
+	event.mouse.x -= _dims.left;
+	event.mouse.y -= _dims.top;
 
 	if (_callback)
 		result = (*_callback)(click, event, _dataPtr) || result;
