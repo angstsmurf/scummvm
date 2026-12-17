@@ -1022,11 +1022,10 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 	_loopStart = stream.readUint32();
 	_loopEnd = stream.readUint32();
 	byte encoding = stream.readByte();
-	byte baseFrequency = stream.readByte();
-	if (baseFrequency != 0x3c) {
-		warning("SNDDecoder: Unsupported base frequency: %d", baseFrequency);
-		return false;
-	}
+	// The MIDI note the sample was recorded at, usually 60 (middle C). It only
+	// matters for playing other notes; a bufferCmd plays the samples at the
+	// header's rate. 11 of the 26 sounds in Simpsons Trivia 3.1 have 0 here.
+	/*byte baseFrequency =*/stream.readByte();
 	uint32 frameCount = 0;
 	_bits = 8;
 	if (encoding == 0x00) {
