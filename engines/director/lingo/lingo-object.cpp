@@ -1040,9 +1040,11 @@ Datum Window::getField(int field) {
 			return d;
 		}
 	case kTheSourceRect:
-	// case kThePicture::
-		ensureMovieIsLoaded();  // Remove fallthrough once implemented
-		// fallthrough
+		// The stage rect saved in the movie, wherever the window is now
+		ensureMovieIsLoaded();
+		if (_currentMovie)
+			return _currentMovie->_movieRect;
+		return getStageRect();
 	default:
 		warning("Window::getField: unhandled field '%s'", g_lingo->field2str(field));
 		return Datum();
