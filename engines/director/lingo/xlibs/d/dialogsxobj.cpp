@@ -100,19 +100,29 @@ void DialogsXObj::m_new(int nargs) {
 
 void DialogsXObj::m_putFile(int nargs) {
 	Common::String extn = g_lingo->pop().asString();
-	Common::String name = g_lingo->pop().asString();
+	g_lingo->pop(); // default name
 	Common::String title = g_lingo->pop().asString();
 
 	Common::String prefix = savePrefix();
 	Common::String mask = prefix + "*." + extn + ".txt";
-	Common::String filename = name;
+	// Cancelling returns EMPTY. Returning the default name would make the game
+	// write a file that the user has just declined to save.
+	Common::String filename;
 
 	GUI::FileBrowserDialog browser(title.c_str(), "txt", GUI::kFBModeSave, mask.c_str());
 	if (runModalDialog(browser) > 0) {
 		filename = browser.getResult();
-		if (!filename.matchString(mask)) // If user choose to create new file (rather than overwriting existing one)
-			filename = Common::String::format("C:\\%s%s", prefix.c_str(), filename.c_str());
-		else {
+		if (!filename.matchString(mask)) { // If user choose to create new file (rather than overwriting existing one)
+			// The game replaces .txt with its own extension, so look for the file that it will write
+			Common::String saveName = prefix + filename;
+			if (saveName.hasSuffixIgnoreCase(".txt"))
+				saveName = saveName.substr(0, saveName.size() - 4);
+			saveName += "." + extn + ".txt";
+			if (confirmOverwrite(saveName))
+				filename = Common::String::format("C:\\%s%s", prefix.c_str(), filename.c_str());
+			else
+				filename.clear();
+		} else {
 			// Here user chose existing save file to be overwritten, so format it before sending! (To prevent duplicate extensions)
 			const Common::String suffx = "." + extn;
 			Common::replace(filename, suffx, "");
@@ -124,12 +134,12 @@ void DialogsXObj::m_putFile(int nargs) {
 
 void DialogsXObj::m_getFile(int nargs) {
 	Common::String extn = g_lingo->pop().asString();
-	Common::String name = g_lingo->pop().asString();
+	g_lingo->pop(); // default name
 	Common::String title = g_lingo->pop().asString();
 
 	Common::String prefix = savePrefix();
 	Common::String mask = prefix + "*." + extn + ".txt";
-	Common::String fileName = name;
+	Common::String fileName; // EMPTY when the user cancels
 
 	GUI::FileBrowserDialog browser(title.c_str(), "txt", GUI::kFBModeLoad, mask.c_str());
 	if (runModalDialog(browser) > 0) {

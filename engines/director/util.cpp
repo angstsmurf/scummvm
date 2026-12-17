@@ -25,9 +25,11 @@
 #include "common/macresman.h"
 #include "common/memstream.h"
 #include "common/punycode.h"
+#include "common/savefile.h"
 #include "common/str-array.h"
 #include "common/system.h"
 #include "common/tokenizer.h"
+#include "common/translation.h"
 #include "common/util.h"
 #include "common/xpfloat.h"
 #include "common/compression/deflate.h"
@@ -36,6 +38,7 @@
 #include "graphics/macgui/macwindowmanager.h"
 #include "gui/EventRecorder.h"
 #include "gui/filebrowser-dialog.h"
+#include "gui/message.h"
 
 #include "director/director.h"
 #include "director/movie.h"
@@ -1047,9 +1050,22 @@ Common::String getFileNameFromModal(bool save, const Common::String &suggested, 
 		return Common::String();
 	}
 	Common::String result = browser.getResult();
-	if (!result.empty() && !result.hasPrefixIgnoreCase(prefix))
+	if (!result.empty() && !result.hasPrefixIgnoreCase(prefix)) {
 		result = prefix + result;
+		if (save && !confirmOverwrite(result))
+			return Common::String();
+	}
 	return result;
+}
+
+// The file browser only asks before overwriting when the typed name equals a
+// listed one, which includes the prefix. Ask here about names we complete.
+bool confirmOverwrite(const Common::String &saveName) {
+	if (!g_system->getSavefileManager()->exists(saveName))
+		return true;
+
+	GUI::MessageDialog alert(_("Do you really want to overwrite the file?"), _("Yes"), _("No"));
+	return runModalDialog(alert) == GUI::kMessageOK;
 }
 
 Common::String savePrefix() {
