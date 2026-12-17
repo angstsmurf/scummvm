@@ -185,7 +185,7 @@ Datum CastMember::getField(int field) {
 	Datum d;
 
 	CastMemberInfo *castInfo = _cast->getCastMemberInfo(_castId);
-	if (!castInfo)
+	if (!castInfo && field != kTheSize)
 		warning("CastMember::getField(): CastMember info for %d not found", _castId);
 
 	switch (field) {

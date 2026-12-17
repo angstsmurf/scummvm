@@ -1067,7 +1067,8 @@ void BitmapCastMember::setPicture(Image::ImageDecoder &image, bool adjustSize) {
 	freeAlpha();
 	if (adjustSize) {
 		auto surf = image.getSurface();
-		_size = surf->pitch * surf->h + _picture->getPaletteSize();
+		// Without the palette, and with rows of whole words, as in D4
+		_size = ((surf->w * _bitsPerPixel + 15) / 16) * 2 * surf->h;
 	}
 	// Make sure we get redrawn
 	setModified(true);
