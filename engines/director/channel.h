@@ -60,7 +60,7 @@ public:
 	inline int getHeight() { return _sprite->_reportedHeight >= 0 ? _sprite->_reportedHeight : _sprite->_height; };
 	inline Common::Point getPosition() { return _sprite->getPosition(); };
 	// Return the area of screen to be used for drawing content.
-	inline Common::Rect getBbox(bool unstretched = false) { return _sprite->getBbox(unstretched); };
+	inline Common::Rect getBbox(bool unstretched = false) { return _hasMemberlessBbox ? _memberlessBbox : _sprite->getBbox(unstretched); };
 	Common::Rect getRollOverBbox();
 
 	bool isStretched();
@@ -152,6 +152,10 @@ public:
 	Common::Rect _lastRenderedBbox;
 	bool _hasLingoBbox;
 	Common::Rect _lingoBbox;
+	// D4: a sprite given a member with no image (a script, sound...) keeps
+	// the rect it was drawn with, see setCast()
+	bool _hasMemberlessBbox;
+	Common::Rect _memberlessBbox;
 	bool _lastTrail;
 
 	// D2-D5: position a moveable sprite was dragged to, kept across frames

@@ -67,6 +67,7 @@ Channel::Channel(Score *sc, Sprite *sp, int priority) {
 	_lastTrail = false;
 	_hasDragPosition = false;
 	_hasLingoBbox = false;
+	_hasMemberlessBbox = false;
 
 	_scriptInstanceList.type = ARRAY;
 	_scriptInstanceList.u.farr = new FArray;
@@ -113,6 +114,8 @@ Channel& Channel::operator=(const Channel &channel) {
 	_dragPosition = channel._dragPosition;
 	_hasLingoBbox = channel._hasLingoBbox;
 	_lingoBbox = channel._lingoBbox;
+	_hasMemberlessBbox = channel._hasMemberlessBbox;
+	_memberlessBbox = channel._memberlessBbox;
 
 	_startFrame = channel._startFrame;
 	_endFrame = channel._endFrame;
@@ -897,6 +900,19 @@ void Channel::setAutoType() {
 	}
 }
 
+// Members that draw nothing on the stage and have no rect of their own
+static bool hasImage(CastType type) {
+	switch (type) {
+	case kCastLingoScript:
+	case kCastSound:
+	case kCastPalette:
+	case kCastTransition:
+		return false;
+	default:
+		return true;
+	}
+}
+
 void Channel::setCast(CastMemberID memberID) {
 	// release previous widget
 	if (_sprite->_cast)
@@ -911,10 +927,24 @@ void Channel::setCast(CastMemberID memberID) {
 			old->setChannel(nullptr);
 	}
 
+	// Real D4 (T_MCST01): a sprite given a member that has no image, such
+	// as a script, keeps the rect it was last drawn with, even when its loc
+	// changes, until it gets a member with an image again. The mouseCast
+	// and rollOver still find it there. Casino!'s ACM Lobby button relies
+	// on this: it sets its sprite to a script member, then checks the
+	// mouseCast.
+	Common::Rect oldBbox = getLingoBbox();
+
 	// Replace the cast member in the sprite. The stored size stays:
 	// a stretched sprite keeps it, an unstretched one is drawn at the
 	// size of its new member.
 	_sprite->setCast(memberID);
+
+	_hasMemberlessBbox = false;
+	if (g_director->getVersion() < 500 && _sprite->_cast && !hasImage(_sprite->_cast->_type)) {
+		_memberlessBbox = oldBbox;
+		_hasMemberlessBbox = true;
+	}
 
 	// Duplicate of the special cases in setClean.
 	// Maybe it makes sense to force setClean to use setCast instead?
@@ -1105,6 +1135,9 @@ void Channel::updateGlobalAttr() {
 void Channel::replaceSprite(Sprite *nextSprite) {
 	if (!nextSprite)
 		return;
+
+	if (nextSprite->_castId != _sprite->_castId)
+		_hasMemberlessBbox = false;
 
 	bool hasWidget = _sprite->_cast && _widget;
 	// release the widget, because we may having the new one
