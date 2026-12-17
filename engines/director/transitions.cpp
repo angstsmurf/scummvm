@@ -1176,13 +1176,18 @@ void Window::transMultiPass(TransParams &t, Common::Rect &clipRect, Graphics::Ma
 
 void Window::transZoom(TransParams &t, Common::Rect &clipRect, Graphics::ManagedSurface *currentFrame, Graphics::ManagedSurface *nextFrame) {
 	Graphics::ManagedSurface *composeSurface = _window->getSurface();
-	Common::Rect r = clipRect;
-	uint w = clipRect.width();
-	uint h = clipRect.height();
-	t.steps >>= 1;
+	const int w = clipRect.width();
+	const int h = clipRect.height();
+
+	// A wave of three inverted frames: each step draws the next one and takes
+	// the third-last away. The last three steps only take frames away, and
+	// there are never fewer than six steps (as in Director 5 for Mac).
+	const int numFrames = t.steps >> 1;
 	t.xStepSize <<= 1;
 	t.yStepSize <<= 1;
-	t.steps += 1;
+	t.steps = numFrames ? MAX(numFrames + 3, 6) : 0;
+	if (t.steps)
+		t.stepDuration = t.duration / t.steps;
 
 	DirectorPlotData pd(g_director, kLineTopBottomSprite, kInkTypeReverse, 0, _wm->_colorWhite, _wm->_colorBlack);
 	pd.destRect = clipRect;
@@ -1190,35 +1195,39 @@ void Window::transZoom(TransParams &t, Common::Rect &clipRect, Graphics::Managed
 
 	Graphics::Primitives *primitives = g_director->getInkPrimitives();
 
-	for (uint16 i = 1; i < t.steps; i++) {
+	for (int i = 1; i <= (int)t.steps; i++) {
 		uint32 startTime = g_system->getMillis();
 
 		// FIXME: figure out the bounding box of the drawn bits
 		composeSurface->copyRectToSurface(*currentFrame, clipRect.left, clipRect.top, clipRect);
 
-		for (int s = 2; s >= 0; s--) {
-			if (i - s < 0 || i - s > t.steps - 2)
-				continue;
+		for (int k = MAX(i - 2, 1); k <= MIN(i, numFrames); k++) {
+			const int dx = t.xStepSize * k / TSTEP_FRAC;
+			const int dy = t.yStepSize * k / TSTEP_FRAC;
+			Common::Rect r;
 
 			if (t.type == kTransZoomOpen) {
-				r.setHeight(t.yStepSize * (i - s) * 2 / TSTEP_FRAC);
-				r.setWidth(t.xStepSize * (i - s) * 2 / TSTEP_FRAC);
-				r.moveTo(clipRect.left + w / 2 - t.xStepSize * (i - s) / TSTEP_FRAC, clipRect.top + h / 2 - t.yStepSize * (i - s) / TSTEP_FRAC);
+				r = Common::Rect(MIN(dx * 2, w), MIN(dy * 2, h));
+				r.moveTo(clipRect.left + MAX(w / 2 - dx, 0), clipRect.top + MAX(h / 2 - dy, 0));
 			} else {
-				r.setHeight(h - t.yStepSize * (i - s) * 2 / TSTEP_FRAC);
-				r.setWidth(w - t.xStepSize * (i - s) * 2 / TSTEP_FRAC);
-				r.moveTo(clipRect.left + t.xStepSize * (i - s) / TSTEP_FRAC, clipRect.top + t.yStepSize * (i - s) / TSTEP_FRAC);
+				r = Common::Rect(MAX(w - dx * 2, 0), MAX(h - dy * 2, 0));
+				r.moveTo(clipRect.left + dx, clipRect.top + dy);
 			}
+			if (r.isEmpty())
+				continue;
 
-			primitives->drawLine(r.left,  r.top,    r.right, r.top,    _wm->_colorBlack, &pd);
-			primitives->drawLine(r.right, r.top,    r.right, r.bottom, _wm->_colorBlack, &pd);
-			primitives->drawLine(r.left,  r.bottom, r.right, r.bottom, _wm->_colorBlack, &pd);
-			primitives->drawLine(r.left,  r.top,    r.left,  r.bottom, _wm->_colorBlack, &pd);
+			// Like FrameRect, inside the rectangle and each pixel only once:
+			// a corner that's inverted twice is gone
+			const int right = r.right - 1, bottom = r.bottom - 1;
+			primitives->drawLine(r.left, r.top, right, r.top, _wm->_colorBlack, &pd);
+			if (bottom > r.top)
+				primitives->drawLine(r.left, bottom, right, bottom, _wm->_colorBlack, &pd);
+			if (bottom - 1 > r.top) {
+				primitives->drawLine(r.left, r.top + 1, r.left, bottom - 1, _wm->_colorBlack, &pd);
+				if (right > r.left)
+					primitives->drawLine(right, r.top + 1, right, bottom - 1, _wm->_colorBlack, &pd);
+			}
 		}
-
-		r.setHeight(t.yStepSize * i * 2 / TSTEP_FRAC);
-		r.setWidth(t.xStepSize * i * 2 / TSTEP_FRAC);
-		r.moveTo(clipRect.left + w / 2 - t.xStepSize * i / TSTEP_FRAC, clipRect.top + h / 2 - t.yStepSize * i / TSTEP_FRAC);
 
 		if (checkTransitionAbort(t)) {
 			exitTransition(t, nextFrame, clipRect);
