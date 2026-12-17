@@ -46,6 +46,7 @@ VideoDecoder::VideoDecoder() {
 	_nextVideoTrack = 0;
 	_mainAudioTrack = 0;
 	_canSetDither = true;
+	_dithering = false;
 	_canSetDefaultFormat = true;
 	_videoCodecAccuracy = Image::CodecAccuracy::Default;
 }
@@ -73,6 +74,7 @@ void VideoDecoder::close() {
 	_nextVideoTrack = 0;
 	_mainAudioTrack = 0;
 	_canSetDither = true;
+	_dithering = false;
 	_canSetDefaultFormat = true;
 }
 
@@ -541,8 +543,9 @@ bool VideoDecoder::seekIntern(const Audio::Timestamp &time) {
 }
 
 bool VideoDecoder::setDitheringPalette(const byte *palette) {
-	// If a frame was already decoded, we can't set it now.
-	if (!_canSetDither)
+	// If a frame was already decoded, we can't start dithering now,
+	// only switch to another palette.
+	if (!_canSetDither && !_dithering)
 		return false;
 
 	bool result = false;
@@ -553,6 +556,9 @@ bool VideoDecoder::setDitheringPalette(const byte *palette) {
 			result = true;
 		}
 	}
+
+	if (result)
+		_dithering = true;
 
 	return result;
 }

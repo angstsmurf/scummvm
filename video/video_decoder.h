@@ -394,6 +394,10 @@ public:
 	 * This should be called after loadStream(), but before a decodeNextFrame()
 	 * call. This is enforced.
 	 *
+	 * A video that is already dithering can be given another palette at any
+	 * time. Frames that only update part of the picture keep the old colors
+	 * in the rest, so seek to the current position afterwards.
+	 *
 	 * The palette will be copied, so you do not need to worry about the pointer
 	 * going out-of-scope.
 	 *
@@ -1053,6 +1057,7 @@ private:
 
 	// Enforcement of not being able to set dither or set the default format
 	bool _canSetDither;
+	bool _dithering;
 	bool _canSetDefaultFormat;
 
 protected:

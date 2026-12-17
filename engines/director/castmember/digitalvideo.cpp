@@ -115,6 +115,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId)
 	_useLinkedPath = false;
 
 	memset(_ditheringPalette, 0, 256*3);
+	memset(_ditheringSource, 0, 256*3);
 }
 
 
@@ -156,6 +157,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId, Common
 	_useLinkedPath = false;
 
 	memset(_ditheringPalette, 0, 256*3);
+	memset(_ditheringSource, 0, 256*3);
 
 	if (debugChannelSet(2, kDebugLoading))
 		_initialRect.debugPrint(2, "DigitalVideoCastMember(): rect:");
@@ -506,26 +508,7 @@ bool DigitalVideoCastMember::loadVideo(Common::String path) {
 	}
 
 	if (result && g_director->_pixelformat.bytesPerPixel == 1) {
-		// Director supports playing back RGB and paletted video in 256 colour mode.
-		// In both cases they are dithered to match the Director palette.
-		memcpy(_ditheringPalette, g_director->getPalette(), 256*3);
-		// In Windows, the first 8 and last 8 colors are reserved for the system palette.
-		// Generally you don't want these as part of the video, and Video for Windows
-		// seems to deliberately exclude them.
-		// Keep colour 0 and 255 as they are pure white and pure black, respectively.
-		if (g_director->_vfwPaletteHack && g_director->getPlatform() == Common::kPlatformWindows) {
-			for (int i = 1; i < 8; i++) {
-				_ditheringPalette[i*3+0] = _ditheringPalette[0];
-				_ditheringPalette[i*3+1] = _ditheringPalette[1];
-				_ditheringPalette[i*3+2] = _ditheringPalette[2];
-			}
-			for (int i = 248; i < 255; i++) {
-				_ditheringPalette[i*3+0] = _ditheringPalette[0];
-				_ditheringPalette[i*3+1] = _ditheringPalette[1];
-				_ditheringPalette[i*3+2] = _ditheringPalette[2];
-			}
-		}
-		_video->setDitheringPalette(_ditheringPalette);
+		setDitheringPalette(g_director->getPalette());
 	}
 
 	if (_video) {
@@ -537,9 +520,59 @@ bool DigitalVideoCastMember::loadVideo(Common::String path) {
 	return result;
 }
 
+bool DigitalVideoCastMember::setDitheringPalette(const byte *palette) {
+	// Director supports playing back RGB and paletted video in 256 colour mode.
+	// In both cases they are dithered to match the Director palette.
+	memcpy(_ditheringSource, palette, 256*3);
+	memcpy(_ditheringPalette, palette, 256*3);
+	// In Windows, the first 8 and last 8 colors are reserved for the system palette.
+	// Generally you don't want these as part of the video, and Video for Windows
+	// seems to deliberately exclude them.
+	// Keep colour 0 and 255 as they are pure white and pure black, respectively.
+	if (g_director->_vfwPaletteHack && g_director->getPlatform() == Common::kPlatformWindows) {
+		for (int i = 1; i < 8; i++) {
+			_ditheringPalette[i*3+0] = _ditheringPalette[0];
+			_ditheringPalette[i*3+1] = _ditheringPalette[1];
+			_ditheringPalette[i*3+2] = _ditheringPalette[2];
+		}
+		for (int i = 248; i < 255; i++) {
+			_ditheringPalette[i*3+0] = _ditheringPalette[0];
+			_ditheringPalette[i*3+1] = _ditheringPalette[1];
+			_ditheringPalette[i*3+2] = _ditheringPalette[2];
+		}
+	}
+	return _video->setDitheringPalette(_ditheringPalette);
+}
+
+// QuickTime draws with the colors of the screen, so when the score switches to
+// another palette, the video has to be dithered again. Color cycling and fades
+// only change the screen colors, so compare with the palette member.
+void DigitalVideoCastMember::updateDitheringPalette() {
+	if (g_director->_pixelformat.bytesPerPixel != 1 || !_channel)
+		return;
+
+	CastMemberID id = g_director->getCurrentMovie()->getScore()->getCurrentPalette();
+	if (id.isNull() || !g_director->hasPalette(id))
+		return;
+
+	const PaletteV4 *pal = g_director->getPalette(id);
+	if (pal->length != 256 || memcmp(pal->palette, _ditheringSource, 256*3) == 0)
+		return;
+
+	debugC(5, kDebugImages, "DigitalVideoCastMember::updateDitheringPalette(): cast %d now uses palette %s", _castId, id.asString().c_str());
+	if (!setDitheringPalette(pal->palette))
+		return;
+
+	// Decode the whole current frame again
+	_video->seek(timestampFor(getMovieCurrentTime()));
+	afterSeek();
+}
+
 bool DigitalVideoCastMember::isModified() {
 	if (!_video || !_video->isVideoLoaded())
 		return true;
+
+	updateDitheringPalette();
 
 	if (_dirty) {
 		_dirty = false;

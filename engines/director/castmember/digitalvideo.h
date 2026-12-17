@@ -122,6 +122,7 @@ public:
 	DigitalVideoType _videoType;
 
 	byte _ditheringPalette[256*3];
+	byte _ditheringSource[256*3];	// before the reserved colors were taken out
 
 	uint16 _frameRate;
 	bool _getFirstFrame;
@@ -139,6 +140,8 @@ private:
 	void afterSeek();
 	bool shouldRewindOnPlay();
 	void redrawChannel();
+	bool setDitheringPalette(const byte *palette);
+	void updateDitheringPalette();
 	void freeLastFrame();
 };
 

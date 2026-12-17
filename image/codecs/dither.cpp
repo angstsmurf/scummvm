@@ -187,13 +187,13 @@ void DitherCodec::setDither(DitherType type, const byte *palette) {
 		_codec->setDither(type, palette);
 	} else {
 		assert(type == kDitherTypeQT);
-		assert(_forcedDitherPalette.empty());
 
 		// Forced dither
 		_forcedDitherPalette.resize(256, false);
 		_forcedDitherPalette.set(palette, 0, 256);
 		_dirtyPalette = true;
 
+		delete[] _ditherTable;
 		_ditherTable = createQuickTimeDitherTable(_forcedDitherPalette.data(), 256);
 
 		// Prefer RGB554 or RGB555 to avoid extra conversion when dithering
