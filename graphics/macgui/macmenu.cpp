@@ -689,6 +689,7 @@ void MacMenu::setEnabled(MacMenuItem *menuItem, bool enabled) {
 void MacMenu::setName(MacMenuItem *menuItem, const Common::String &name) {
 	if (menuItem) {
 		menuItem->text = name;
+		menuItem->delimiterText.clear();
 		_contentIsDirty = true;
 	}
 }
@@ -708,7 +709,10 @@ bool MacMenu::getEnabled(MacMenuItem *menuItem) {
 }
 
 Common::String MacMenu::getName(MacMenuItem *menuItem) {
-	return menuItem ? menuItem->text : Common::String();
+	if (!menuItem)
+		return Common::String();
+
+	return menuItem->text.empty() ? menuItem->delimiterText : menuItem->text;
 }
 
 int MacMenu::getAction(MacMenuItem *menuItem) {
@@ -767,7 +771,8 @@ void MacMenu::appendMenu(MacMenuSubMenu *submenu, const Common::String &string, 
 		}
 
 		if ((item == "(-") || (item.hasPrefix("-"))) {
-			addMenuItem(submenu, NULL, 0);
+			int pos = addMenuItem(submenu, NULL, 0);
+			submenu->items[pos]->delimiterText = item.hasPrefix("(") ? item.substr(1) : item;
 		} else {
 			bool enabled = true;
 			bool checked = false;

@@ -59,6 +59,7 @@ struct MacMenuSubMenu {
 
 struct MacMenuItem {
 	Common::String text;
+	Common::String delimiterText; // The source text of a delimiter, which has no text
 	Common::U32String unicodeText;
 	bool unicode;
 	int action;

@@ -3334,9 +3334,13 @@ void LB::b_installMenu(int nargs) {
 		text.trim();
 		command.trim();
 
+		// The item of a blank line is called " " (T_MENU01)
+		if (text.empty() && keepBlankLines)
+			text = " ";
+
 		submenuText += text;
 
-		if (!submenuText.empty() || keepBlankLines) {
+		if (!submenuText.empty()) {
 			if (!command.empty()) {
 				while (mainArchive->getScriptContext(kEventScript, commandId)) {
 					commandId++;
