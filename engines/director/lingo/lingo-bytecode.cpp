@@ -912,9 +912,28 @@ static void v4TheEntityPush(bool noCastLib) {
 			break;
 		case kTEAMenuIdItemId:
 			{
-				/*Datum menuId = */g_lingo->pop();
-				/*Datum itemId = */g_lingo->pop();
-				warning("cb_v4theentitypush: STUB: kTEAMenuIdItemId");
+				Datum menuId = g_lingo->pop();
+				Datum itemId = g_lingo->pop();
+				Datum menuDatum;
+				menuDatum.type = MENUREF;
+				menuDatum.u.menu = new MenuReference();
+				if (menuId.type == INT) {
+					menuDatum.u.menu->menuIdNum = menuId.u.i;
+				} else if (menuId.type == STRING) {
+					menuDatum.u.menu->menuIdStr = menuId.u.s;
+				} else {
+					warning("cb_v4theentitypush: Unknown type of menu Reference %d of entity type %d", menuId.type, g_lingo->_lingoV4TheEntity[key]->type);
+					break;
+				}
+				if (itemId.type == INT) {
+					menuDatum.u.menu->menuItemIdNum = itemId.u.i;
+				} else if (itemId.type == STRING) {
+					menuDatum.u.menu->menuItemIdStr = itemId.u.s;
+				} else {
+					warning("cb_v4theentitypush: Unknown type of menuItem Reference %d of entity type %d", itemId.type, g_lingo->_lingoV4TheEntity[key]->type);
+					break;
+				}
+				result = g_lingo->getTheEntity(entity, menuDatum, field);
 			}
 			break;
 		case kTEAChunk:
