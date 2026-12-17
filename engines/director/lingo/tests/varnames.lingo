@@ -5,3 +5,22 @@ set a1. = 4
 scummvmAssert(a.1=2)
 scummvmAssert(a1=3)
 scummvmAssert(a1.=4)
+
+-- Real D4 (Win 4.0.4) takes "." as an identifier character: c2.2A,
+-- ab.5 and ab.c.d are plain variables, apart from c2 and ab
+-- (ClarisWorks Tour declares globals c2.2A ... c3.4C)
+set c2 to 1
+set c2.2A to 7
+set ab.5 to 2
+set ab.c.d to 3
+scummvmAssertEqual(c2.2A, 7)
+scummvmAssertEqual(ab.5, 2)
+scummvmAssertEqual(ab.c.d, 3)
+scummvmAssertEqual(c2, 1)
+
+global c3A, c3.1B, Â
+  c3.4C
+set c3.1B to 9
+set c3.4C to 8
+scummvmAssertEqual(c3.1B, 9)
+scummvmAssertEqual(c3.4C, 8)
