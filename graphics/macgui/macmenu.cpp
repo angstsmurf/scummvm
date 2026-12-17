@@ -741,10 +741,12 @@ void MacMenu::createSubMenuFromString(int id, const char *str, int commandId) {
 	appendMenu(submenu, string, commandId);
 }
 
-void MacMenu::appendMenu(MacMenuSubMenu *submenu, const Common::String &string, int commandId) {
+void MacMenu::appendMenu(MacMenuSubMenu *submenu, const Common::String &string, int defaultCommandId) {
 	Common::String item;
 
 	for (uint i = 0; i < string.size(); i++) {
+		int commandId = defaultCommandId;
+
 		while (i < string.size() && (string[i] != ';' && string[i] != '\r')) // Read token, consume \r for popup menu (MacPopUp)
 			item += string[i++];
 
