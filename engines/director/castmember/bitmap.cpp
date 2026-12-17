@@ -486,8 +486,11 @@ Graphics::Surface *BitmapCastMember::getDitherImg() {
 	}
 	CastMemberID castPaletteId = _clut;
 	// It is possible for Director to have saved an invalid ID in _clut;
-	// if this is the case, do no dithering.
-	if (castPaletteId.isNull())
+	// if this is the case, do no dithering. This includes an ID with no
+	// palette behind it: Introduction to ClarisWorks 5.0 has bitmaps whose
+	// palette is a bitmap member or has no cast library, and real D5 draws
+	// those images in the current palette.
+	if (castPaletteId.isNull() || !g_director->getLoadedPalettes().contains(castPaletteId))
 		castPaletteId = currentPaletteId;
 
 	// Check if the palette is in the middle of a color fade event
