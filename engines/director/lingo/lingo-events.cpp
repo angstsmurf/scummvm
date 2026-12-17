@@ -624,6 +624,21 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		uint16 spriteId = _score->getMouseSpriteIDFromPos(pos);
 		Sprite *sprite = _score->getSpriteById(spriteId);
 
+		// D4 sends the release of a press made in another movie (one
+		// whose mouseDown went to another movie) only to the frame and
+		// movie scripts, never to the sprite under the mouse (T_MUPT02 in
+		// D4-unit). In MediaBand, the bus in the playroom starts the
+		// Macaroni Man trailer at mouseDown, and the trailer's full-screen
+		// sprite skips it on mouseUp.
+		if (event == kEventMouseDown)
+			_mouseDownInMovie = true;
+		if (event == kEventMouseUp && _vm->getVersion() >= 400 && _vm->getVersion() < 500 &&
+				!_mouseDownInMovie) {
+			queue.push(LingoEvent(event, eventId, kFrameHandler, false, pos));
+			queue.push(LingoEvent(event, eventId, kMovieHandler, false, pos));
+			return;
+		}
+
 		switch (event) {
 		case kEventKeyUp:
 		case kEventKeyDown:

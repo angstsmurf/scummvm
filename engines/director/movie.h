@@ -173,6 +173,7 @@ public:
 	uint16 _currentMouseDownChannelId;
 	CastMemberID _currentMouseDownSpriteScriptID;
 	bool _currentMouseDownSpriteImmediate;
+	bool _mouseDownInMovie;
 	CastMemberID _currentKeyDownCastID;
 	CastMemberID _currentKeyDownSpriteScriptID;
 	bool _currentKeyDownSpriteImmediate;

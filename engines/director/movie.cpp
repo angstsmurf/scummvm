@@ -68,6 +68,7 @@ Movie::Movie(Window *window) {
 	_currentHiliteChannelId = 0;
 	_currentMouseDownChannelId = 0;
 	_mouseDownWasInButton = false;
+	_mouseDownInMovie = false;
 	_lastEnteredChannelId = 0;
 	_currentHoveredSpriteId = 0;
 
