@@ -2729,23 +2729,26 @@ Frame *Score::getFrameData(int frameNum){
 	// In case of any problem, it returns nullptr
 	// Be sure to delete this frame after use
 
-	// Backup variables
-	int tempFrameNumber = _curFrameNumber;
-
-	bool isFrameRead = loadFrame(frameNum, false);
-	Frame *tempFrame = _currentFrame;
+	// The score stream holds deltas, so the live frame, its number and the
+	// stream position all have to survive the detour
+	Frame *liveFrame = _currentFrame;
+	uint32 liveFrameNumber = _curFrameNumber;
+	int64 livePos = _framesStream->pos();
 
 	_currentFrame = new Frame(this, _numChannelsDisplayed);
-	loadFrame(frameNum, true);
+	_curFrameNumber = frameNum; // makes loadFrame() start from the first frame
+	bool isFrameRead = loadFrame(frameNum, true);
 	Frame *frame = _currentFrame;
 
-	_currentFrame = tempFrame;
-	_curFrameNumber = tempFrameNumber;
+	_currentFrame = liveFrame;
+	_curFrameNumber = liveFrameNumber;
+	_framesStream->seek(livePos);
 
-	if (isFrameRead) {
-		return frame;
+	if (!isFrameRead) {
+		delete frame;
+		return nullptr;
 	}
-	return nullptr;
+	return frame;
 }
 
 void Score::setSpriteCasts() {

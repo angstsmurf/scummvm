@@ -3990,18 +3990,22 @@ void LB::b_zoomBox(int nargs) {
 	if (endRect.isEmpty()) {
 		if ((uint)curFrame + 1 < score->getFramesNum()) {
 			Frame *nextFrame = score->getFrameData(curFrame + 1);
-			Channel endChannel(nullptr, nextFrame->_sprites[endSpriteId]);
-			endRect = endChannel.getBbox();
-			delete nextFrame;
+			if (nextFrame) {
+				Channel endChannel(nullptr, nextFrame->_sprites[endSpriteId]);
+				endRect = endChannel.getBbox();
+				delete nextFrame;
+			}
 		}
 	}
 
 	if (endRect.isEmpty()) {
 		if ((uint)curFrame - 1 > 0) {
 			Frame *prevFrame = score->getFrameData(curFrame - 1);
-			Channel endChannel(nullptr, prevFrame->_sprites[endSpriteId]);
-			endRect = endChannel.getBbox();
-			delete prevFrame;
+			if (prevFrame) {
+				Channel endChannel(nullptr, prevFrame->_sprites[endSpriteId]);
+				endRect = endChannel.getBbox();
+				delete prevFrame;
+			}
 		}
 	}
 
