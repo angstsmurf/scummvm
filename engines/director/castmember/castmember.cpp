@@ -214,6 +214,8 @@ Datum CastMember::getField(int field) {
 		// A member stored in the movie has no file: "" (T_FILE01)
 		if (castInfo && castInfo->fileName.empty() && castInfo->directory.empty())
 			d = Datum("");
+		else if (castInfo && castInfo->directory.empty())
+			d = Datum(castInfo->fileName);
 		else if (castInfo)
 			d = Datum(castInfo->directory + g_director->_dirSeparator + castInfo->fileName);
 		break;
@@ -312,7 +314,8 @@ void CastMember::setField(int field, const Datum &d) {
 			Common::String rawPath = d.asString();
 			Common::String filename = getFileName(rawPath);
 			castInfo->fileName = filename;
-			castInfo->directory = rawPath.substr(0, MAX((uint)0, rawPath.size() - filename.size() - 1));
+			// A bare file name has no directory
+			castInfo->directory = rawPath.size() > filename.size() ? rawPath.substr(0, rawPath.size() - filename.size() - 1) : Common::String();
 			_needsReload = true;
 			setModified(true);
 		}
