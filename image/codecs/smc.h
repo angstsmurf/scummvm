@@ -47,7 +47,10 @@ public:
 	Graphics::PixelFormat getPixelFormat() const override { return Graphics::PixelFormat::createFormatCLUT8(); }
 
 private:
+	// Decoded in whole 4x4 blocks: the width and height rounded up to 4
 	Graphics::Surface *_surface;
+	// The visible width x height part of _surface
+	Graphics::Surface _view;
 
 	// SMC color tables
 	byte _colorPairs[COLORS_PER_TABLE * CPAIR];

@@ -40,13 +40,19 @@ namespace Image {
 	totalBlocks--; \
 	if (totalBlocks < 0) { \
 		warning("block counter just went negative (this should not happen)"); \
-		return _surface; \
+		return &_view; \
 	} \
 }
 
 SMCDecoder::SMCDecoder(uint16 width, uint16 height) {
 	_surface = new Graphics::Surface();
-	_surface->create(width, height, Graphics::PixelFormat::createFormatCLUT8());
+	// SMC codes whole 4x4 blocks, so the last block of a row can reach past
+	// the width. Decode into a buffer padded to whole blocks, so that it does
+	// not spill into the left edge of the next row (Gadget's 181-pixel wide
+	// museum clips), and hand out only the visible part.
+	_surface->create((width + 3) & ~3, (height + 3) & ~3, Graphics::PixelFormat::createFormatCLUT8());
+	_surface->fillRect(Common::Rect(_surface->w, _surface->h), 0);
+	_view = _surface->getSubArea(Common::Rect(width, height));
 }
 
 SMCDecoder::~SMCDecoder() {
@@ -91,13 +97,13 @@ const Graphics::Surface *SMCDecoder::decodeFrame(Common::SeekableReadStream &str
 		// make sure stream ptr hasn't gone out of bounds
 		if (stream.pos() > stream.size()) {
 			warning("SMC decoder just went out of bounds (stream ptr = %d, chunk size = %d)", (int)stream.pos(), (int)stream.size());
-			return _surface;
+			return &_view;
 		}
 
 		// make sure the row pointer hasn't gone wild
 		if (rowPtr >= _surface->w * _surface->h) {
 			warning("SMC decoder just went out of bounds (row ptr = %d, size = %d)", rowPtr, _surface->w * _surface->h);
-			return _surface;
+			return &_view;
 		}
 
 		byte opcode = stream.readByte();
@@ -411,7 +417,7 @@ const Graphics::Surface *SMCDecoder::decodeFrame(Common::SeekableReadStream &str
 		}
 	}
 
-	return _surface;
+	return &_view;
 }
 
 } // End of namespace Image
