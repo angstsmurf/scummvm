@@ -375,6 +375,17 @@ bool TextCastMember::growsWithText() const {
 	return _textType == kTextTypeAdjustToFit && g_director->getVersion() >= 300;
 }
 
+// The text for a MacText. It leaves out the empty last line after a final
+// carriage return, but not after a newline. Director counts that line
+// in the height of the field (D4 for Windows: one line for "a", two for
+// "a" & RETURN).
+static Common::U32String widgetText(Common::U32String text) {
+	// All of them: \r\n would be one line break
+	for (uint i = text.size(); i > 0 && text[i - 1] == '\r'; i--)
+		text.setChar('\n', i - 1);
+	return text;
+}
+
 bool textWindowCallback(Graphics::WindowClick click, Common::Event &event, void *ptr) {
 	return g_director->getCurrentMovie()->processSysEvent(event);
 }
@@ -387,7 +398,7 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 	// subtracts the border, gutter and shadow from it.
 	int maxWidth = _initialRect.width() + _borderSize * 2 + _gutterSize * 2 + _boxShadow;
 
-	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), getInterLinear(), _borderSize, _gutterSize, _boxShadow, _textShadow, !growsWithText(), _textType == kTextTypeScrolling);
+	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, widgetText(_ftext), macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), getInterLinear(), _borderSize, _gutterSize, _boxShadow, _textShadow, !growsWithText(), _textType == kTextTypeScrolling);
 	widget->setFixedLineHeight(getFixedLineHeight());
 	widget->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
 	// The default border colour is a palette index
@@ -602,7 +613,7 @@ void TextCastMember::setRawText(const Common::String &text) {
 
 	Graphics::MacText *target = getWidget();
 	if (target)
-		target->setText(_ftext);
+		target->setText(widgetText(_ftext));
 	redrawSpritesNow();
 }
 
@@ -879,7 +890,7 @@ bool TextCastMember::hasField(int field) {
 // The text laid out as the field shows it, without a window
 Graphics::MacText *TextCastMember::layOutText() {
 	Graphics::MacFont macFont(_fontId, _fontSize, _textSlant);
-	Graphics::MacText *text = new Graphics::MacText(_ftext, g_director->_wm, &macFont, getForeColor(), getBackColor(),
+	Graphics::MacText *text = new Graphics::MacText(widgetText(_ftext), g_director->_wm, &macFont, getForeColor(), getBackColor(),
 		_initialRect.width(), getAlignment(), getInterLinear());
 	text->setFixedLineHeight(getFixedLineHeight());
 	return text;
@@ -905,8 +916,6 @@ int TextCastMember::getLaidOutHeight() {
 	int height = text->getTextHeight();
 	if (_ftext.empty() || height <= 0)
 		height = text->getLineHeight(0);
-	else if (_ptext.lastChar() == '\r')
-		height += text->getLineHeight(text->getLineCount() - 1); // MacText drops the empty last line
 	delete text;
 	if (height <= 0) {
 		Graphics::MacFont macFont(_fontId, _fontSize, _textSlant);
