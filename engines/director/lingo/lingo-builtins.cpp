@@ -4118,6 +4118,11 @@ void LB::b_updateStage(int nargs) {
 
 	if (score->_framePaletteHold == Score::kHeldUntilUpdate)
 		score->_framePaletteHold = Score::kNotHeld;
+	for (auto &it : score->_channels) {
+		CastMember *cast = it->_sprite->_cast;
+		if (cast && cast->_type == kCastDigitalVideo)
+			((DigitalVideoCastMember *)cast)->startPendingVideo();
+	}
 	score->updateWidgets(movie->_videoPlayback);
 	// The sprites are drawn now: Lingo reads their new rects from here on
 	for (auto &it : score->_channels)

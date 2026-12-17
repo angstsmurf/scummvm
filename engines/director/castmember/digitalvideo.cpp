@@ -295,6 +295,11 @@ CastMember *DigitalVideoCastMember::createFromXtra(Cast *cast, uint16 castId, Xt
 	return dv;
 }
 
+// For what was only checked in D4 for Windows
+static bool isD4() {
+	return g_director->getVersion() >= 400 && g_director->getVersion() < 500;
+}
+
 bool DigitalVideoCastMember::loadVideoFromCast() {
 	// Once Lingo has set the fileName, it takes precedence over any
 	// alias stored in the embedded MooV resource
@@ -1315,9 +1320,23 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		if (_enableVideo != (bool)d.asInt()) {
 			_enableVideo = (bool)d.asInt();
 			setModified(true);
-			// This restarts the movie. Checked in D4 for Windows.
-			if (_channel && g_director->getVersion() >= 400 && g_director->getVersion() < 500)
+			if (!_channel || !isD4() || !_video || !_video->isVideoLoaded())
+				return;
+			if (!_enableVideo) {
+				// This plays the movie from the beginning, also a paused
+				// one. Like a new file, it starts with the next update of
+				// the stage, and the rate reads 0 until then.
+				_video->stop();
+				_channel->_movieRate = 0.0;
 				rewindVideo();
+				_channel->updateVideoTime();
+				_startPending = true;
+			} else if (_channel->_movieRate == 0.0) {
+				// A paused movie stays paused. The last frame may be from
+				// before the video was turned off, so get the current one.
+				_video->seek(timestampFor(getMovieCurrentTime()));
+				afterSeek();
+			}
 		}
 		return;
 	default:
