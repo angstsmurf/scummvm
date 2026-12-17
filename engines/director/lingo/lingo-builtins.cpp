@@ -2455,6 +2455,15 @@ static void markAllCastsUnloaded(bool unloaded) {
 		markCastUnloaded(CastMemberID(0, it._key), CastMemberID(0x7fffffff, it._key), unloaded);
 }
 
+// The members that the sprites of the frames from..to use
+static void markFrameCastsUnloaded(int from, int to, bool unloaded) {
+	Movie *movie = g_director->getCurrentMovie();
+	if (!movie)
+		return;
+	for (auto &it : movie->getScore()->getUsedCasts(from, to))
+		it->setUnloaded(unloaded);
+}
+
 static void markCastArgsUnloaded(int nargs, bool unloaded) {
 	if (nargs <= 0) {
 		markAllCastsUnloaded(unloaded);
@@ -2466,18 +2475,27 @@ static void markCastArgsUnloaded(int nargs, bool unloaded) {
 }
 
 void LB::b_preLoad(int nargs) {
-	// We always pretend we preloaded all frames
-	// Returning the number of the last frame successfully "loaded"
-	markAllCastsUnloaded(false);
+	// We always pretend we preloaded the members of all the frames,
+	// returning the number of the last frame successfully "loaded".
+	// The frames start at the current one unless there are two arguments,
+	// and the wrong way around, nothing is loaded and the result is 0
+	// (D4 for Windows)
+	Score *score = g_director->getCurrentMovie()->getScore();
+	int first = score->getCurrentFrameNum();
 	if (nargs == 0) {
-		g_lingo->_theResult = Datum((int)g_director->getCurrentMovie()->getScore()->getFramesNum() - 1);
+		markFrameCastsUnloaded(first, score->getFramesNum(), false);
+		g_lingo->_theResult = Datum((int)score->getFramesNum() - 1);
 		return;
 	}
 
-	g_lingo->_theResult = g_lingo->pop();
-
+	Datum last = g_lingo->pop();
 	if (nargs > 1)
-		g_lingo->dropStack(nargs - 1);
+		first = g_lingo->pop().asInt();
+	if (nargs > 2)
+		g_lingo->dropStack(nargs - 2);
+
+	markFrameCastsUnloaded(first, last.asInt(), false);
+	g_lingo->_theResult = first > last.asInt() ? Datum(0) : last;
 }
 
 void LB::b_preLoadCast(int nargs) {
@@ -2485,14 +2503,14 @@ void LB::b_preLoadCast(int nargs) {
 	// Returning the number of the last cast successfully "loaded"
 	markCastArgsUnloaded(nargs, false);
 
-	if (nargs > 1) {
+	if (nargs > 0) {
 		g_lingo->_theResult = g_lingo->pop();
+		g_lingo->dropStack(nargs - 1);
 	} else {
-		g_lingo->_theResult = 1;
+		// D4 for Windows goes on to the last number there is room for
+		Cast *cast = g_director->getCurrentMovie()->getCast();
+		g_lingo->_theResult = cast ? (int)cast->_castArrayEnd : 0;
 	}
-
-	if (nargs == 2)
-		g_lingo->pop();
 }
 
 void LB::b_preLoadMovie(int nargs) {
@@ -3783,28 +3801,12 @@ void LB::b_puppetTransition(int nargs) {
 void LB::b_ramNeeded(int nargs) {
 	int lastFrame = g_lingo->pop().asInt();
 	int firstFrame = g_lingo->pop().asInt();
-	if (firstFrame > lastFrame)
-		SWAP(firstFrame, lastFrame);
 
 	// We have all the RAM, but D4 returns the sizes of the cast members on
-	// those frames, each counted once
-	Score *score = g_director->getCurrentMovie()->getScore();
-	Common::HashMap<CastMemberID, bool> seen;
+	// those frames, each counted once, and 0 for the wrong way around
 	int total = 0;
-
-	for (int i = MAX(firstFrame, 1); i <= MIN<int>(lastFrame, score->getFramesNum()); i++) {
-		Frame *frame = score->getFrameData(i);
-		if (!frame)
-			break;
-		for (auto &sprite : frame->_sprites) {
-			CastMember *cast = sprite ? sprite->_cast : nullptr;
-			if (!cast || seen.contains(sprite->_castId))
-				continue;
-			seen[sprite->_castId] = true;
-			total += cast->getField(kTheSize).asInt();
-		}
-		delete frame;
-	}
+	for (auto &it : g_director->getCurrentMovie()->getScore()->getUsedCasts(firstFrame, lastFrame))
+		total += it->getField(kTheSize).asInt();
 
 	g_lingo->push(Datum(total));
 }
@@ -3999,9 +4001,10 @@ void LB::b_spriteBox(int nargs) {
 }
 
 void LB::b_unLoad(int nargs) {
-	// With frame arguments only their casts are unloaded; ignore that
+	// Only the members the score uses are unloaded (D4 for Windows). With
+	// frame arguments only those of the frames are; ignore that
 	if (nargs == 0)
-		markAllCastsUnloaded(true);
+		markFrameCastsUnloaded(1, g_director->getCurrentMovie()->getScore()->getFramesNum(), true);
 
 	g_lingo->dropStack(nargs);
 }

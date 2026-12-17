@@ -76,6 +76,7 @@ public:
 	bool readOneFrame();
 	void updateFrame(Frame *frame);
 	Frame *getFrameData(int frameNum);
+	Common::Array<CastMember *> getUsedCasts(int firstFrame, int lastFrame);
 
 	void writeVWSCResource(Common::SeekableWriteStream *writeStream, uint32 offset);
 	uint32 getVWSCResourceSize();

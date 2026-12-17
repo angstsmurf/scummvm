@@ -2751,6 +2751,39 @@ Frame *Score::getFrameData(int frameNum){
 	return frame;
 }
 
+// The cast members of the sprites of the frames from..to, each one once
+Common::Array<CastMember *> Score::getUsedCasts(int firstFrame, int lastFrame) {
+	Common::Array<CastMember *> result;
+	Common::HashMap<CastMemberID, bool> seen;
+
+	firstFrame = MAX(firstFrame, 1);
+	lastFrame = MIN<int>(lastFrame, getFramesNum());
+	if (firstFrame > lastFrame || !_framesStream)
+		return result;
+
+	// As in getFrameData(), but going on from one frame to the next
+	Frame *liveFrame = _currentFrame;
+	uint32 liveFrameNumber = _curFrameNumber;
+	int64 livePos = _framesStream->pos();
+
+	_currentFrame = new Frame(this, _numChannelsDisplayed);
+	_curFrameNumber = firstFrame; // makes loadFrame() start from the first frame
+	for (int i = firstFrame; i <= lastFrame && loadFrame(i, true); i++) {
+		for (auto &sprite : _currentFrame->_sprites) {
+			if (!sprite->_cast || seen.contains(sprite->_castId))
+				continue;
+			seen[sprite->_castId] = true;
+			result.push_back(sprite->_cast);
+		}
+	}
+	delete _currentFrame;
+
+	_currentFrame = liveFrame;
+	_curFrameNumber = liveFrameNumber;
+	_framesStream->seek(livePos);
+	return result;
+}
+
 void Score::setSpriteCasts() {
 	// Update sprite cache of cast pointers/info
 	for (uint16 j = 0; j < _currentFrame->_sprites.size(); j++) {
