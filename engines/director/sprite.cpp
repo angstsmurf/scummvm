@@ -494,9 +494,6 @@ bool Sprite::shouldHilite() {
 	if (_moveable)
 		return false;
 
-	if (_puppet)
-		return false;
-
 	if (_cast) {
 		// Restrict to bitmap cast members.
 		// Buttons also hilite on click, but they have their own check.
