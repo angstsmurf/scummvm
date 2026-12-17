@@ -782,6 +782,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "truthsfictions",		"Truths & Fictions: A Journey from Documentary to Digital Photography" },
 	{ "typhoidmary",		"Typhoid Mary" },
 	{ "ugtmk",				"The Ultimate Guide to Mortal Kombat" },
+	{ "undercover2",		"Undercover: Rock On Multimedia - Issue #2" },
 	{ "universe",			"Invisible Universe" },
 	{ "unwrap",				"Unwrap the Magic: Holiday 2000 Interactive CD-ROM" }, // J.C.Penney
 	{ "ushistory",			"The History of the United States for Young People" },
@@ -6451,6 +6452,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Standalone app in a subdirectory
 	MACGAME1("undergroundaz", "Left Hand Drawings", "DRAWING/DRAWING",	   "r:8ea9e9a699c61edddffd79ddd0c994d7", 290398, 402),
 	WINGAME1("undergroundaz", "Left Hand Drawings", "DRAWING/DRAWING.EXE", "t:e1afecdd3458db84a7a4a0c26b8ebad3", 716183, 404),
+
+	// Hybrid disc
+	MACGAME1("undercover2", "", "Undercover", "ea646eccc9a53f44ce082459d4809a06", 501110, 404),
+	WINGAME1("undercover2", "", "UNDERCOV.EXE", "c439091bed92726b94a574773e6a2282", 1105003, 404),
 
 	MACGAME1("universe", "", "xn--Invisible Universe -ere/Invisible Universe", "78138a77207907642744d0960c14d9e5", 596510, 404),
 	WINGAME2t("universe", "", "UNIVERSE/UNIVERSE.EXE", "2ae0654d19de7b366e9d6e9ac4588c50", 700157,
