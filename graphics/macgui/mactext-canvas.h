@@ -165,6 +165,8 @@ public:
 	 */
 	void reshuffleParagraph(int *row, int *col, MacFontRun &defaultFormatting);
 	void setMaxWidth(int maxWidth, MacFontRun &defaultFormatting);
+	// Wrap the text again, after its fonts have changed
+	void reflow();
 
 	void debugPrint(const char *prefix = nullptr);
 

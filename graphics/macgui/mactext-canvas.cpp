@@ -1422,13 +1422,20 @@ void MacTextCanvas::setMaxWidth(int maxWidth, MacFontRun &defaultFormatting) {
 
 	_maxWidth = maxWidth;
 
+	reflow();
+}
+
+void MacTextCanvas::reflow() {
+	if (_maxWidth < 0)
+		return;
+
 	int row, col = 0;
 
 	for (uint i = 0; i < _text.size(); i++) {
 		row = i;
 
 		if (_text[i].table) {
-			processTable(i, maxWidth);
+			processTable(i, _maxWidth);
 			continue;
 		}
 
