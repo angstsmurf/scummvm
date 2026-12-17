@@ -691,6 +691,32 @@ bool DigitalVideoCastMember::endOfVideo() {
 			 getMovieCurrentTimeMillis() >= (uint)(_channel->_stopTime*1000/getTimeScale())));
 }
 
+// Stretch the frame to the sprite, or with the crop on, show it in its own size:
+// in the middle of the sprite with the center on, else at its top left
+void DigitalVideoCastMember::drawLastFrame(Graphics::ManagedSurface *target, const Common::Rect &bbox) {
+	Common::Rect videoRect((int16)_video->getWidth(), (int16)_video->getHeight());
+
+	if (!_crop || (videoRect.width() == bbox.width() && videoRect.height() == bbox.height())) {
+		copyStretchImg(_lastFrame, target->surfacePtr(), videoRect, bbox);
+		return;
+	}
+
+	Common::Rect spriteRect(bbox.width(), bbox.height());
+	Common::Point pos;
+	if (_center)
+		pos = Common::Point((bbox.width() - videoRect.width()) / 2, (bbox.height() - videoRect.height()) / 2);
+
+	videoRect.moveTo(pos);
+	target->fillRect(spriteRect, g_director->getCurrentWindow()->getStageColor());
+
+	Common::Rect visible = videoRect.findIntersectingRect(spriteRect);
+	if (visible.isEmpty())
+		return;
+	Common::Rect source = visible;
+	source.translate(-pos.x, -pos.y);
+	target->surfacePtr()->copyRectToSurface(*_lastFrame, visible.left, visible.top, source);
+}
+
 Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {
 	if (_emptyFile)
 		return nullptr;
@@ -718,12 +744,7 @@ Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Ch
 	if (_channel->_movieRate == 0.0 && !_getFirstFrame && _lastFrame) {
 		// Stretch like a playing frame does, so a paused video keeps
 		// the sprite's size.
-		copyStretchImg(
-			_lastFrame,
-			widget->getSurface()->surfacePtr(),
-			Common::Rect((int16)_video->getWidth(), (int16)_video->getHeight()),
-			bbox
-		);
+		drawLastFrame(widget->getSurface(), bbox);
 
 		return widget;
 	}
@@ -757,12 +778,7 @@ Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Ch
 		}
 	}
 	if (_lastFrame)
-		copyStretchImg(
-			_lastFrame,
-			widget->getSurface()->surfacePtr(),
-			Common::Rect((int16)_video->getWidth(), (int16)_video->getHeight()),
-			bbox
-		);
+		drawLastFrame(widget->getSurface(), bbox);
 
 	if (_getFirstFrame) {
 		_video->stop();
@@ -1192,12 +1208,14 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 	switch (field) {
 	case kTheCenter:
 		_center = (bool)d.asInt();
+		setModified(true);
 		return;
 	case kTheController:
 		_showControls = (bool)d.asInt();
 		return;
 	case kTheCrop:
 		_crop = (bool)d.asInt();
+		setModified(true);
 		return;
 	case kTheDigitalVideoType:
 		warning("DigitalVideoCastMember::setField(): Attempt to set read-only field %s of cast %d", g_lingo->entity2str(field), _castId);
