@@ -621,15 +621,26 @@ bool Sprite::isUnsizedQDShape() {
 	return g_director->getVersion() >= 700 && !_cast && !_stretch && isQDShape();
 }
 
+// A field that does not grow with its text is drawn at the size of its
+// member's box, whatever size the score gives the sprite
+bool Sprite::isFixedField() {
+	return _cast && _cast->_type == kCastText && !isButtonSprite(_spriteType) &&
+		!((TextCastMember *)_cast)->growsWithText();
+}
+
 int Sprite::getDrawnWidth() {
 	if (isUnsizedQDShape())
 		return 0;
+	if (isFixedField())
+		return ((TextCastMember *)_cast)->getFixedFieldSize().x;
 	return usesMemberSize() ? _cast->getInitialRect().width() : _width;
 }
 
 int Sprite::getDrawnHeight() {
 	if (isUnsizedQDShape())
 		return 0;
+	if (isFixedField())
+		return ((TextCastMember *)_cast)->getFixedFieldSize().y;
 	return usesMemberSize() ? _cast->getInitialRect().height() : _height;
 }
 

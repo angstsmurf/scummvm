@@ -160,6 +160,7 @@ public:
 	int getDrawnWidth();
 	int getDrawnHeight();
 	Common::Rect getBbox(bool unstretched);
+	bool isFixedField();
 	void setBbox(int l, int t, int r, int b);
 
 	Common::Point getPosition();

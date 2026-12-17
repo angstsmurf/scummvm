@@ -76,6 +76,7 @@ public:
 
 	int getTextHeight();
 	bool growsWithText() const;
+	Common::Point getFixedFieldSize();
 	int getFixedLineHeight() const;
 	int getInterLinear() const;
 	Graphics::MacText *layOutText();

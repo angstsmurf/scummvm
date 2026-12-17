@@ -441,6 +441,18 @@ Common::Rect TextCastMember::computeFieldDims(const Common::Rect &bbox) {
 	return dims;
 }
 
+// The outer size of a field that does not grow with its text: the box
+// from computeFieldDims() with the border, gutter and shadow around it,
+// as MacWidget adds them. The projectors take it from the member and
+// never from the sprite in the score. Total Distortion's control panel
+// has a 10 pixel high score sprite for its 12 pixel high Male field,
+// which cut off the bottom of the word.
+Common::Point TextCastMember::getFixedFieldSize() {
+	Common::Rect dims = computeFieldDims(Common::Rect());
+	return Common::Point(dims.width() + 2 * _borderSize + 2 * _gutterSize + _boxShadow,
+		dims.height() + 2 * _borderSize + _gutterSize + _boxShadow);
+}
+
 Graphics::MacWidget *TextCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {
 	Graphics::MacFont *macFont = new Graphics::MacFont(_fontId, _fontSize, _textSlant);
 	Graphics::MacWidget *widget = nullptr;
