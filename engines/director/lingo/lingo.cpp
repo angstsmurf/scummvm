@@ -1276,6 +1276,9 @@ Common::String Datum::asString(bool printonly) const {
 	case FLOAT:
 		if (isinf(u.f))
 			s = u.f < 0 ? "-INF" : "INF";
+		else if (fabs(u.f) >= 1e20 && g_director->getVersion() >= 400 && g_director->getVersion() < 500 && g_director->getPlatform() == Common::kPlatformWindows)
+			// D4 for Windows writes out 3.5e19, but not 5.2e21
+			s = Common::String::format("%.17e", u.f);
 		else
 			s = Common::String::format(g_lingo->_floatPrecisionFormat.c_str(), u.f);
 		break;
