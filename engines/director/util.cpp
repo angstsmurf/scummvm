@@ -551,6 +551,12 @@ Common::String convertPath(const Common::String &path) {
 	Common::String res;
 	uint32 idx = 0;
 
+	// '/' separates folders from D5 on. Before that, Windows still takes it
+	// (real Win D4 loads "SUB/X", T_PATH01), and so does the Mac after a
+	// leading "@/": the Pippin Catalog (D4) does go(1, "@/DATA/START")
+	bool slashIsSeparator = g_director->getVersion() >= 500 || path.hasPrefix("@/") ||
+		g_director->getPlatform() == Common::kPlatformWindows;
+
 	if (path.hasPrefix("::")) { // Parent directory
 		idx = 2;
 	} else if (path.hasPrefix(Common::String("@:")) ||
@@ -567,7 +573,7 @@ Common::String convertPath(const Common::String &path) {
 	}
 
 	while (idx < path.size()) {
-		if (path[idx] == ':' || path[idx] == '\\' || (g_director->getVersion() >= 500 && path[idx] == '/'))
+		if (path[idx] == ':' || path[idx] == '\\' || (slashIsSeparator && path[idx] == '/'))
 			res += g_director->_dirSeparator;
 		else
 			res += path[idx];
