@@ -4721,7 +4721,13 @@ void LB::b_sound(int nargs) {
 		}
 
 		TYPECHECK(firstArg, INT);
-		soundManager->stopSound(firstArg.u.i);
+		if (g_director->getVersion() >= 400 && g_director->getVersion() < 500) {
+			// Real Win D4 doesn't start the score's sound again until the
+			// score has a different one (T_PSND01)
+			soundManager->playChannelSound(CastMemberID(), firstArg.u.i);
+		} else {
+			soundManager->stopSound(firstArg.u.i);
+		}
 	} else if (verb.u.s->equalsIgnoreCase("fadeIn")) {
 		if (nargs > 2) {
 			TYPECHECK2(secondArg, INT, FLOAT);
