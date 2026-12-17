@@ -1125,7 +1125,9 @@ void RIFXArchive::readKeyTable(Common::SeekableReadStreamEndian &keyStream) {
 		// The movie has the hardcoded ID 1024, which may collide with a cast member's ID
 		// when there are many chunks. This is not a problem since cast members and
 		// movies use different resource types, so we can tell them apart.
-		if (parentIndex == 1024) {
+		// A movie can also list empty leftovers of the same resources further down, as
+		// FQVH00N4.DXR in Total Distortion does. The first entry is the real one.
+		if (parentIndex == 1024 && !_movieChunks.contains(childTag)) {
 			_movieChunks.setVal(childTag, childIndex);
 		}
 	}
