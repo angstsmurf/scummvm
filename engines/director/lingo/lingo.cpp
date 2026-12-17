@@ -860,13 +860,10 @@ void Lingo::resetLingoGo() {
 	g_lingo->setTheEntity(kTheMouseDownScript, nullId, kTheNOField, emptyDatum);
 	g_lingo->setTheEntity(kTheMouseUpScript, nullId, kTheNOField, emptyDatum);
 
-	// TODO
-	// Should also be reset based on: Director 4 Lingo Dictionary p.102
-	// the constraint properties
-	// cursor of sprite
-	// immediate of sprite
-	// cursor
-	// puppetSprite
+	// The other items on that page (constraint, cursor of sprite,
+	// immediate, the cursor and puppetSprite) live in the Score, which a
+	// new movie gets afresh. Real D4 resets them on go movie only; go to
+	// frame keeps them all (T_LING09).
 }
 
 void Lingo::cleanupLingo() {
