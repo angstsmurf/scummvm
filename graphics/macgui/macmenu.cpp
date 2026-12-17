@@ -999,7 +999,7 @@ int MacMenu::calcSubMenuWidth(MacMenuSubMenu *submenu) {
 	return MIN(maxWidth, _bbox.width() - _menuLeftDropdownPadding - _menuRightDropdownPadding);
 }
 
-void MacMenu::calcSubMenuBounds(MacMenuSubMenu *submenu, int x, int y) {
+void MacMenu::calcSubMenuBounds(MacMenuSubMenu *submenu, int x, int y, int parentLeft) {
 	if (submenu == nullptr)
 		return;
 
@@ -1010,10 +1010,26 @@ void MacMenu::calcSubMenuBounds(MacMenuSubMenu *submenu, int x, int y) {
 	int x2 = x1 + maxWidth + _menuLeftDropdownPadding + _menuRightDropdownPadding - 4;
 	int itemHeight = getItemHeight(submenu);
 	int y2 = y1 + submenu->items.size() * itemHeight + 2;
+
+	if (parentLeft != -1) {
+		// Move a nested submenu up when it doesn't fit below its item. One
+		// that is still too high gets cropped and scrolls.
+		int dy = MIN(y2 + 2 - _composeSurface->h, y1 - (_bbox.bottom + 1));
+		if (dy > 0) {
+			y1 -= dy;
+			y2 -= dy;
+		}
+	}
+
 	y2 = MIN(y2, y1 + ((_composeSurface->h - y1) / itemHeight) * itemHeight + 2);
 
 	if (x2 > (_bbox.width()-_menuRightDropdownPadding)) {
 		int dx = x2 - (_bbox.width()-_menuRightDropdownPadding);
+
+		// Open a nested submenu on the other side of its parent if it fits there
+		if (parentLeft != -1 && parentLeft + 4 - (x2 - x1) >= 0)
+			dx = x2 - (parentLeft + 4);
+
 		x1 -= dx;
 		x2 -= dx;
 	}
@@ -1028,11 +1044,25 @@ void MacMenu::calcSubMenuBounds(MacMenuSubMenu *submenu, int x, int y) {
 		submenu->bbox.right = submenu->bbox.left + x2 - x1;
 	}
 
-	for (uint i = 0; i < submenu->items.size(); i++) {
+	calcNestedMenuBounds(submenu);
+}
+
+void MacMenu::calcNestedMenuBounds(MacMenuSubMenu *submenu) {
+	int itemHeight = getItemHeight(submenu);
+	int x1 = submenu->bbox.left;
+	int x2 = submenu->bbox.right;
+
+	// calcSubMenuBounds() takes left-to-right positions and mirrors them
+	if (_align == kTextAlignRight) {
+		x1 = _bbox.right + _bbox.left - submenu->bbox.right;
+		x2 = _bbox.right + _bbox.left - submenu->bbox.left;
+	}
+
+	for (int i = 0; i < (int)submenu->items.size(); i++) {
 		MacMenuSubMenu *menu = submenu->items[i]->submenu;
 
 		if (menu != nullptr)
-			calcSubMenuBounds(menu, x2 - 4, y1 + i * itemHeight + 1);
+			calcSubMenuBounds(menu, x2 - 4, submenu->bbox.top + (i - submenu->visStart - submenu->scroll) * itemHeight + 1, x1);
 	}
 }
 
@@ -1365,7 +1395,6 @@ void MacMenu::renderSubmenu(MacMenuSubMenu *menu, bool recursive) {
 		renderSubmenu(menu->items[menu->highlight]->submenu, false);
 
 	if (_wm->_mode & kWMModalMenuMode) {
-		// TODO: Instead of cropping, reposition the submenu
 		int w = r->width() + 2;
 		if (r->left + w >= _composeSurface->w)
 			w = _composeSurface->w - 1 - r->left;
@@ -1440,7 +1469,7 @@ static void scrollCallback(void *data) {
 	MacMenu *menu = (MacMenu *)data;
 	MacMenuSubMenu *subMenu = menu->_menustack.back();
 
-	int maxVis = subMenu->bbox.height() / menu->getDropdownItemHeight();
+	int maxVis = subMenu->bbox.height() / menu->getItemHeight(subMenu);
 	int numVis = subMenu->items.size() - subMenu->visStart - subMenu->visEnd + ABS(subMenu->scroll);
 	numVis = MIN(numVis, maxVis);
 
@@ -1450,11 +1479,13 @@ static void scrollCallback(void *data) {
 	if (menu->getScrollDirection() == -1) {
 		if (ovTop) {
 			subMenu->scroll--;
+			menu->calcNestedMenuBounds(subMenu);
 			menu->renderSubmenu(subMenu);
 		}
 	} else {
 		if (ovBot) {
 			subMenu->scroll++;
+			menu->calcNestedMenuBounds(subMenu);
 			menu->renderSubmenu(subMenu);
 		}
 	}
@@ -1600,7 +1631,8 @@ bool MacMenu::mouseClick(int x, int y) {
 
 			MacMenuSubMenu *menu = _menustack.back();
 
-			_activeSubItem = menu->highlight = menu->ytoItem(y, getItemHeight(menu));
+			_activeSubItem = MIN<int>(menu->ytoItem(y, getItemHeight(menu)) + menu->visStart + menu->scroll, menu->items.size() - 1);
+			menu->highlight = _activeSubItem;
 
 			_contentIsDirty = true;
 			_wm->setFullRefresh(true);

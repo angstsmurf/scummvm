@@ -179,6 +179,9 @@ public:
 
 	void renderSubmenu(MacMenuSubMenu *menu, bool recursive = true);
 
+	// Place the submenus next to the items of their (maybe scrolled) parent
+	void calcNestedMenuBounds(MacMenuSubMenu *submenu);
+
 	int getScrollDirection() { return _scrollDirection; }
 
 	int getDropdownItemHeight() { return _menuDropdownItemHeight; }
@@ -206,7 +209,8 @@ protected:
 
 	bool _isModal;
 
-	void calcSubMenuBounds(MacMenuSubMenu *menu, int x, int y);
+	// parentLeft is the left edge of the parent menu, or -1 for a top-level menu
+	void calcSubMenuBounds(MacMenuSubMenu *menu, int x, int y, int parentLeft = -1);
 
 private:
 	ManagedSurface _tempSurface;
