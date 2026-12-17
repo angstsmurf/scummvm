@@ -1019,10 +1019,13 @@ Datum Window::getField(int field) {
 	case kTheFileName:
 		return getFileName();
 	case kTheDrawRect:
-		warning("Window::getField: poorly handled getting field 'drawRect'");
+		// Where the movie is drawn in the window, at first in its own size.
+		// Moving the window leaves it alone (D4 for Windows).
 		ensureMovieIsLoaded();
-
-		// TODO: This should allow stretching or panning
+		if (!_drawRect.isEmpty())
+			return _drawRect;
+		if (_currentMovie)
+			return Common::Rect(_currentMovie->_movieRect.width(), _currentMovie->_movieRect.height());
 		return getStageRect();
 	case kTheImage:
 		// A copy of what the window shows; image objects are kept as
@@ -1066,8 +1069,12 @@ void Window::setField(int field, const Datum &value) {
 		setWindowType(value.asInt());
 		break;
 	case kTheDrawRect:
-		warning("Window::setField: poorly handled setting field 'drawRect'");
-		// fallthrough
+		if (value.type == RECT || (value.type == ARRAY && value.u.farr->arr.size() == 4)) {
+			// TODO: Pan and stretch the movie
+			warning("STUB: Window::setField: drawRect is stored, but doesn't pan or stretch the movie");
+			_drawRect = Common::Rect(value.u.farr->arr[0].asInt(), value.u.farr->arr[1].asInt(), value.u.farr->arr[2].asInt(), value.u.farr->arr[3].asInt());
+		}
+		break;
 	case kTheRect:
 		setStageRect(value);
 		break;

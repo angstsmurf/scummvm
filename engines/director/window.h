@@ -184,6 +184,7 @@ public:
 	int getWindowType() const { return _windowType; }
 	void setTitleVisible(bool titleVisible);
 	Graphics::ManagedSurface *getSurface();
+	Common::Rect _drawRect; // "the drawRect" set by Lingo, empty if unset
 	void addDirtyRect(const Common::Rect &r);
 	void resizeInner(int w, int h);
 	void setInnerRect(const Common::Rect &r) { _window->setInnerDimensions(r); }
