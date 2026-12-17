@@ -739,7 +739,7 @@ void MacText::recalcDims() {
 
 	if (!_fixedDims) {
 		int newBottom = _dims.top + _canvas._textMaxHeight + (2 * _border) + _gutter + _shadow;
-		if (newBottom > _dims.bottom) {
+		if (newBottom != _dims.bottom) {
 			_dims.bottom = newBottom;
 			delete _composeSurface;
 			_composeSurface = new ManagedSurface(_dims.width(), _dims.height(), _wm->_pixelformat);
