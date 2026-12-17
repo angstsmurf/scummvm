@@ -217,6 +217,7 @@ public:
 	void setPuppetSound(SoundID soundId, int soundChannel);
 	void disablePuppetSound(int soundChannel);
 	void playPuppetSound(int soundChannel);
+	void playChannelSound(CastMemberID memberID, int soundChannel);
 
 	bool getSoundEnabled() { return _enable; }
 	int getSoundLevel() const { return _soundLevel; }

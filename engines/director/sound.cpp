@@ -667,6 +667,31 @@ void DirectorSound::playPuppetSound(int soundChannel) {
 	playSound(_channels[soundChannel]->puppet, soundChannel, true);
 }
 
+// The D4 two-argument puppetSound(channel, member): real Win D4 4.0.4 plays
+// the sound at once, or stops the channel for member 0, but does not make the
+// channel a puppet. The score keeps its own record of the last sound it
+// played, so its next different sound replaces this one, and the same sound
+// does not restart (T_PSND01). Total Distortion's guitar fights play their
+// chords this way; a puppet left on channel 2 silenced the tunnel music.
+void DirectorSound::playChannelSound(CastMemberID memberID, int soundChannel) {
+	if (!assertChannel(soundChannel))
+		return;
+
+	SoundChannel *channel = _channels[soundChannel];
+	SoundID lastPlayed = channel->lastPlayedSound;
+	bool stopOnZero = channel->stopOnZero;
+	bool movieChanged = channel->movieChanged;
+
+	if (memberID.member == 0)
+		stopSound(soundChannel);
+	else
+		playCastMember(memberID, soundChannel, true);
+
+	channel->lastPlayedSound = lastPlayed;
+	channel->stopOnZero = stopOnZero;
+	channel->movieChanged = movieChanged;
+}
+
 void DirectorSound::playFPlaySound() {
 	if (_fplayQueue.empty())
 		return;

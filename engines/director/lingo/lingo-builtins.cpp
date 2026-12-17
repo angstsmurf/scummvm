@@ -3600,10 +3600,15 @@ void LB::b_puppetSound(int nargs) {
 			// FIXME: Figure out how to deal with multilib in D5+
 			CastMemberID castMember = arg2.asMemberID(kCastSound);
 			int channel = arg1.asInt();
+			if (g_director->getVersion() < 500) {
+				// Real Win D4 plays the sound at once without making the
+				// channel a puppet (T_PSND01)
+				sound->playChannelSound(castMember, channel);
+				return;
+			}
 			sound->setPuppetSound(castMember, channel);
 
-			// The D4 two-arg variant of puppetSound plays
-			// immediately for some inexplicable reason.
+			// The two-argument form plays immediately
 			sound->playPuppetSound(channel);
 		}
 	}
