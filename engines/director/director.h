@@ -293,6 +293,8 @@ public:
 public:
 	RandomState _rnd;
 	Graphics::MacWindowManager *_wm;
+	// Which stand-ins for Windows fonts the font manager has, see fonts.cpp
+	Common::HashMap<Common::String, bool> _winFontStandIns;
 	Graphics::PixelFormat _pixelformat;
 
 	uint32 _debugDraw = 0;

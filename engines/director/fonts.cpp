@@ -98,12 +98,6 @@ static const WinFontLineHeights *findWinFontLineHeights(const Common::String &na
 	return nullptr;
 }
 
-static void setWinFontLineHeights(const Common::String &name, int fontId) {
-	const WinFontLineHeights *font = findWinFontLineHeights(name);
-	if (font)
-		g_director->_wm->_fontMan->setLineHeights(fontId, font->heights, ARRAYSIZE(font->heights));
-}
-
 // Line heights and ascents of the TrueType fonts of Windows 3.1, by pixels
 // per em, for regular, bold, italic and bold italic: the fonts' hinted
 // heights at that size, their VDMX records, with no line gap. Below 8 pixels
@@ -413,27 +407,27 @@ static const struct WinD3FontMap {
 
 // The Liberation fonts in fonts.dat have the widths of the Windows fonts,
 // letter for letter, so lines of text break and end where they do there
-static const struct WinD3StandInFiles {
+static const struct WinStandInFiles {
 	const char *winFont;
 	const char *name;
 	const char *files[4];	// regular, bold, italic, bold italic
-} winD3StandInFiles[] = {
+} winStandInFiles[] = {
 	{ "Arial", "Liberation Sans", { "LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf" } },
 	{ "Courier New", "Liberation Mono", { "LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf", "LiberationMono-Italic.ttf", "LiberationMono-BoldItalic.ttf" } },
 	{ "Times New Roman", "Liberation Serif", { "LiberationSerif-Regular.ttf", "LiberationSerif-Bold.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-BoldItalic.ttf" } },
 };
 
-// The name of the font to draw a Windows font in: a Liberation font if
-// fonts.dat has it, the Mac font of the map's own choice if not
-static Common::String findWinD3StandIn(const WinD3FontMap &font) {
-	static Common::HashMap<Common::String, Common::String> standIns;
-	if (standIns.contains(font.winFont))
-		return standIns.getVal(font.winFont);
+// Give a font name the Liberation font that stands in for a Windows font.
+// False if there is none, or fonts.dat or FreeType is missing
+static bool loadWinStandIn(const Common::String &winFont, const Common::String &name) {
+	Common::HashMap<Common::String, bool> &loaded = g_director->_winFontStandIns;
+	if (loaded.contains(name))
+		return loaded.getVal(name);
 
-	Common::String name = font.standIn;
+	bool found = false;
 #ifdef USE_FREETYPE2
-	for (const WinD3StandInFiles &files : winD3StandInFiles) {
-		if (strcmp(files.winFont, font.winFont))
+	for (const WinStandInFiles &files : winStandInFiles) {
+		if (!winFont.equalsIgnoreCase(files.winFont))
 			continue;
 
 		Common::SeekableReadStream *archiveStream = SearchMan.createReadStreamForMember("fonts.dat");
@@ -448,15 +442,40 @@ static Common::String findWinD3StandIn(const WinD3FontMap &font) {
 				continue;
 			Common::SeekableReadStream *ttf = file->readStream(file->size());
 			delete file;
-			if (ttf && fontMan->registerTTFData(files.name, ttf, style))
-				name = files.name;
+			if (ttf && fontMan->registerTTFData(name, ttf, style))
+				found = true;
 		}
 		delete archive;
 		break;
 	}
 #endif
-	standIns.setVal(font.winFont, name);
-	return name;
+	loaded.setVal(name, found);
+	return found;
+}
+
+static void setWinFontLineHeights(const Common::String &name, int fontId) {
+	const WinFontLineHeights *font = findWinFontLineHeights(name);
+	if (font)
+		g_director->_wm->_fontMan->setLineHeights(fontId, font->heights, ARRAYSIZE(font->heights));
+}
+
+// From Director 4 on, a Windows movie names the Windows fonts themselves.
+// Draw one in its stand-in, on the Windows font's baseline, and under its own
+// name, which the textFont answers. Returns -1 to leave it to the font map
+static int registerWinFont(const Common::String &name) {
+	const WinFontLineHeights *font = findWinFontLineHeights(name);
+	if (!font || !loadWinStandIn(font->name, font->name))
+		return -1;
+
+	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
+	int id = fontMan->registerFontName(font->name);
+	for (const WinD3FontLineHeights &table : winD3FontLineHeights) {
+		if (strcmp(table.name, font->name))
+			continue;
+		for (int style = 0; style < 4; style++)
+			fontMan->setLineHeights(id, font->heights, ARRAYSIZE(font->heights), style, table.ascents[style]);
+	}
+	return id;
 }
 
 static bool isWinD3() {
@@ -497,7 +516,12 @@ static int registerWinD3Font(const WinD3FontMap &font) {
 	}
 
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
-	int id = fontMan->registerFontName(findWinD3StandIn(font));
+	const char *standIn = font.standIn;
+	for (const WinStandInFiles &files : winStandInFiles) {
+		if (!strcmp(files.winFont, font.winFont) && loadWinStandIn(font.winFont, files.name))
+			standIn = files.name;
+	}
+	int id = fontMan->registerFontName(standIn);
 	fontMan->setDrawSizes(id, drawSizes, ARRAYSIZE(drawSizes));
 	for (uint f = 0; f < ARRAYSIZE(winD3FontLineHeights); f++) {
 		if (strcmp(winD3FontLineHeights[f].name, font.winFont))
@@ -673,7 +697,10 @@ void Cast::loadFontMapV4(Common::SeekableReadStreamEndian &stream) {
 		// A Windows movie also lists the fonts of its text members under
 		// Mac IDs (VinceWorld's retina.dir has Arial as Mac font 2001), and
 		// draws them in that same Windows font: map those too
-		if ((platform == Common::kPlatformWindows || _vm->getPlatform() == Common::kPlatformWindows) &&
+		int winFont = registerWinFont(name);
+		if (winFont != -1) {
+			entry->toFont = winFont;
+		} else if ((platform == Common::kPlatformWindows || _vm->getPlatform() == Common::kPlatformWindows) &&
 				_fontXPlatformMap.contains(name)) {
 			FontXPlatformInfo *xinfo = _fontXPlatformMap[name];
 			entry->toFont = _vm->_wm->_fontMan->registerFontName(xinfo->toFont, id);
@@ -700,6 +727,10 @@ int Cast::getFontIdByName(const Common::String &name) {
 		if (font)
 			return registerWinD3Font(*font);
 	}
+
+	int winFont = registerWinFont(name);
+	if (winFont != -1)
+		return winFont;
 
 	if (_vm->getPlatform() == Common::kPlatformWindows && _fontXPlatformMap.contains(name)) {
 		int id = fontMan->registerFontName(_fontXPlatformMap[name]->toFont);
