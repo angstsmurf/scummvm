@@ -3225,36 +3225,35 @@ void LB::b_installMenu(int nargs) {
 	// For Mac, this is √. For Windows, this is Ã.
 	// This is used by MacMenu::createSubMenuFromString.
 
+	const bool keepBlankLines = g_director->getPlatform() == Common::kPlatformWindows &&
+		g_director->getVersion() >= 400 && g_director->getVersion() < 500;
+
 	Common::String line;
 
-	for (auto it = menuStxt.begin(); it != menuStxt.end(); ++it) {
+	auto it = menuStxt.begin();
+	while (it != menuStxt.end()) {
+		// Unlike in scripts, "--" doesn't start a comment here: in real D4 such a
+		// line is a menu item like any other. Simpsons Trivia uses one as a
+		// separator, and counts on it when it sets the checkMark of the items.
 		line.clear();
 		while (it != menuStxt.end() && *it != LINE_BREAK_CHAR) {
-			if (*it == '-') {
+			if (*it == CONTINUATION_CHAR) { // fast forward to the next line
 				it++;
-				if (it != menuStxt.end() && *it == '-') { // rest of the line is a comment
-					while (it != menuStxt.end() && *it != LINE_BREAK_CHAR) {
-						it++;
-					}
-					break;
-				}
-				line += '-';
-			} else if (*it == CONTINUATION_CHAR) { // fast forward to the next line
-				it++;
-				if (*it == LINE_BREAK_CHAR) {
+				if (it != menuStxt.end() && *it == LINE_BREAK_CHAR) {
 					line += ' ';
 					it++;
 				}
-			} else if (*it == LINE_BREAK_CHAR) {
-				break;
 			} else {
 				line += *it++;
 			}
 		}
+		if (it != menuStxt.end()) // skip the line break
+			++it;
 		// clang reports linenum variable is unused
 		// linenum++;
 
-		if (line.empty())
+		// D4 for Windows makes an empty menu item of a blank line
+		if (line.empty() && !keepBlankLines)
 			continue;
 
 		if (line.hasPrefixIgnoreCase("menu:")) {
@@ -3276,6 +3275,10 @@ void LB::b_installMenu(int nargs) {
 
 			continue;
 		}
+
+		// Real D4 ignores everything before the first "menu:" line
+		if (submenu == -1)
+			continue;
 
 		// Split the line at the code separator
 		size_t sepOffset = line.find(CODE_SEPARATOR_CHAR);
@@ -3299,7 +3302,7 @@ void LB::b_installMenu(int nargs) {
 
 		submenuText += text;
 
-		if (!submenuText.empty()) {
+		if (!submenuText.empty() || keepBlankLines) {
 			if (!command.empty()) {
 				while (mainArchive->getScriptContext(kEventScript, commandId)) {
 					commandId++;
@@ -3311,9 +3314,6 @@ void LB::b_installMenu(int nargs) {
 				submenuText += ';';
 			}
 		}
-
-		if (it == menuStxt.end()) // if we reached end of string, do not increment it but break
-			break;
 	}
 
 	if (!submenuText.empty()) {
