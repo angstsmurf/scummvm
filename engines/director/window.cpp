@@ -255,6 +255,8 @@ void Window::renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blit
 		Channel *ch = dirtyChannels[i];
 
 		if (ch->_visible && !ch->_hideFromStage) {
+			if (ch->_sprite && ch->_sprite->_cast)
+				ch->_sprite->_cast->setUnloaded(false);
 			if (ch->hasSubChannels()) {
 				renderSubChannels(ch, r, blitTo, nullptr);
 			} else {

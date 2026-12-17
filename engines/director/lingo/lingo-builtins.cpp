@@ -2434,9 +2434,41 @@ void LB::b_playAccel(int nargs) {
 	g_director->getCurrentWindow()->playAccel(path, opts);
 }
 
+// We do not unload casts, but "the loaded" of the ones from..to reads 0 until
+// they are drawn or preloaded again (D4 for Windows)
+static void markCastUnloaded(const CastMemberID &from, const CastMemberID &to, bool unloaded) {
+	Movie *movie = g_director->getCurrentMovie();
+	Cast *cast = movie ? movie->getCasts()->getValOrDefault(from.castLib) : nullptr;
+	if (!cast || !cast->_loadedCast)
+		return;
+	for (auto &it : *cast->_loadedCast) {
+		if (it._value && it._key >= MIN(from.member, to.member) && it._key <= MAX(from.member, to.member))
+			it._value->setUnloaded(unloaded);
+	}
+}
+
+static void markAllCastsUnloaded(bool unloaded) {
+	Movie *movie = g_director->getCurrentMovie();
+	if (!movie)
+		return;
+	for (auto &it : *movie->getCasts())
+		markCastUnloaded(CastMemberID(0, it._key), CastMemberID(0x7fffffff, it._key), unloaded);
+}
+
+static void markCastArgsUnloaded(int nargs, bool unloaded) {
+	if (nargs <= 0) {
+		markAllCastsUnloaded(unloaded);
+		return;
+	}
+	CastMemberID last = g_lingo->peek(0).asMemberID();
+	CastMemberID first = nargs > 1 ? g_lingo->peek(1).asMemberID() : last;
+	markCastUnloaded(first, last, unloaded);
+}
+
 void LB::b_preLoad(int nargs) {
 	// We always pretend we preloaded all frames
 	// Returning the number of the last frame successfully "loaded"
+	markAllCastsUnloaded(false);
 	if (nargs == 0) {
 		g_lingo->_theResult = Datum((int)g_director->getCurrentMovie()->getScore()->getFramesNum() - 1);
 		return;
@@ -2451,6 +2483,7 @@ void LB::b_preLoad(int nargs) {
 void LB::b_preLoadCast(int nargs) {
 	// We always pretend we preloaded all cast
 	// Returning the number of the last cast successfully "loaded"
+	markCastArgsUnloaded(nargs, false);
 
 	if (nargs > 1) {
 		g_lingo->_theResult = g_lingo->pop();
@@ -3960,13 +3993,15 @@ void LB::b_spriteBox(int nargs) {
 }
 
 void LB::b_unLoad(int nargs) {
-	// No op for us, we do not unload casts
+	// With frame arguments only their casts are unloaded; ignore that
+	if (nargs == 0)
+		markAllCastsUnloaded(true);
 
 	g_lingo->dropStack(nargs);
 }
 
 void LB::b_unLoadCast(int nargs) {
-	// No op for us, we do not unload casts
+	markCastArgsUnloaded(nargs, true);
 
 	g_lingo->dropStack(nargs);
 }

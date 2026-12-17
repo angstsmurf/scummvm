@@ -66,6 +66,7 @@ public:
 	virtual bool isModified() { return _modified; }
 	virtual bool needsReload() { return _needsReload; }
 	bool isChanged() const { return _isChanged; }
+	void setUnloaded(bool unloaded) { _unloaded = unloaded; }
 	// Changed at runtime, or created at runtime with no original data
 	bool needsSaving() const { return _isChanged || _index == -1; }
 	void setModified(bool modified);
@@ -175,6 +176,7 @@ protected:
 	bool _modified;
 	bool _isChanged;
 	bool _needsReload;
+	bool _unloaded = false; // by Lingo; only "the loaded" shows it
 };
 
 struct EditInfo {

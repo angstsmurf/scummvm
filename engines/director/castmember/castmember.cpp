@@ -231,7 +231,7 @@ Datum CastMember::getField(int field) {
 		d = (int)_hilite;
 		break;
 	case kTheLoaded:
-		d = 1; // Not loaded handled in Lingo::getTheCast
+		d = _unloaded ? 0 : 1; // Missing members are handled in Lingo::getTheCast
 		break;
 	case kTheMediaReady:
 		d = 1;	// Media is always downloaded from internet in ScummVM
