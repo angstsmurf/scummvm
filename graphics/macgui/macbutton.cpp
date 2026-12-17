@@ -121,8 +121,8 @@ void MacButton::invertPressed(ManagedSurface *dst, const Common::Rect &area, con
 void MacButton::setCheckBoxType(int type) {
 	if (_checkBoxType == type)
 		return;
+	// A button that is already checked keeps its mark until it is drawn again
 	_checkBoxType = type;
-	_contentIsDirty = true;
 }
 
 void MacButton::invertInner() {
