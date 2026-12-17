@@ -819,6 +819,14 @@ static const uint16 kSoundLevelVolumes[8] = {
 uint8 DirectorSound::mixerVolume(int volume) const {
 	if (!_enable)
 		return 0;
+
+	// MacroMix, the Windows sound mixer, multiplies each channel's volume by
+	// itself, so a sound at volume 128 plays at a quarter of its amplitude
+	// (VWORLD.EXE 0x50b957; MACROMIX.DLL of Director 4 to 7 does the same)
+	int version = g_director->getVersion();
+	if (g_director->getPlatform() == Common::kPlatformWindows && version >= 400 && version < 800)
+		volume = volume * volume / Audio::Mixer::kMaxChannelVolume;
+
 	return volume * kSoundLevelVolumes[_soundLevel] / 0xffff;
 }
 
