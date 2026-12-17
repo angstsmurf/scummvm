@@ -232,6 +232,8 @@ private:
 	void updateCursorPos();
 
 	void startMarking(int x, int y);
+	// Select the word at this position; false if there is none
+	bool selectWord(int x, int y);
 	void updateTextSelection(int x, int y);
 
 	/**
@@ -283,6 +285,8 @@ private:
 	bool _addInputPadding;
 
 	bool _inTextSelection;
+	uint32 _lastClickTime = 0;
+	Common::Point _lastClickPos;
 	SelectedText _selectedText;
 	bool _selectionIsDirty;
 

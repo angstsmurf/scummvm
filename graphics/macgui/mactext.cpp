@@ -33,7 +33,9 @@ namespace Graphics {
 enum {
 	kConScrollStep = 12,
 
-	kCursorMaxHeight = 100
+	kCursorMaxHeight = 100,
+
+	kDoubleClickTime = 500 // ms
 };
 
 static void cursorTimerHandler(void *refCon);
@@ -1656,7 +1658,26 @@ bool MacText::processEvent(Common::Event &event) {
 		_wm->setActiveWidget(this);
 		if (active == true) {
 			// inactive -> active switching, we don't start marking the selection, because we have initial selection
-			startMarking(event.mouse.x, event.mouse.y);
+			uint32 now = g_system->getMillis();
+			bool doubleClick = _lastClickTime && now - _lastClickTime < kDoubleClickTime && event.mouse.sqrDist(_lastClickPos) <= 9;
+
+			_lastClickTime = doubleClick ? 0 : now;
+			_lastClickPos = event.mouse;
+			if (doubleClick && selectWord(event.mouse.x, event.mouse.y)) {
+				_inTextSelection = false;
+				if (_menu) {
+					bool cutAllowed = isCutAllowed();
+
+					_menu->enableCommand("Edit", "Copy", true);
+					_menu->enableCommand("Edit", "Cut", cutAllowed);
+					_menu->enableCommand("Edit", "Clear", cutAllowed);
+				}
+			} else {
+				startMarking(event.mouse.x, event.mouse.y);
+			}
+		} else {
+			_lastClickTime = g_system->getMillis();
+			_lastClickPos = event.mouse;
 		}
 
 		return true;
@@ -1738,6 +1759,43 @@ void MacText::startMarking(int x, int y) {
 
 	_inTextSelection = true;
 	_selectionIsDirty = true;
+}
+
+bool MacText::selectWord(int x, int y) {
+	if (_canvas._text.empty())
+		return false;
+
+	Common::Point offset = calculateOffset();
+	x -= getDimensions().left + offset.x;
+	y -= getDimensions().top + offset.y;
+	y += _scrollPos;
+
+	int row, col;
+	getRowCol(x, y, nullptr, nullptr, &row, &col);
+
+	Common::U32String line;
+	for (auto &chunk : _canvas._text[row].chunks)
+		line += chunk.text;
+
+	// The click may land after the last character of the word
+	int start = MIN<int>(col, line.size());
+	int end = start;
+	while (start > 0 && !Common::isSpace(line[start - 1]) && !Common::isPunct(line[start - 1]))
+		start--;
+	while (end < (int)line.size() && !Common::isSpace(line[end]) && !Common::isPunct(line[end]))
+		end++;
+	if (start == end)
+		return false;
+
+	int pos = 0;
+	for (int r = 0; r < row; r++)
+		pos += _canvas.getLineSpan(r);
+	setSelection(pos + start, true);
+	setSelection(pos + end, false);
+
+	_contentIsDirty = true;
+	_selectionIsDirty = true;
+	return true;
 }
 
 void MacText::updateTextSelection(int x, int y) {
