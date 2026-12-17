@@ -533,12 +533,15 @@ Graphics::Surface *BitmapCastMember::getDitherImg() {
 		// the current 8-bit palette. The below is only about -redithering colours-;
 		// i.e. redrawing the picture to use the current palette.
 		// Only redither 8-bit images in 8-bit mode if we have the remap palette flag set, or it is external.
-		// A movie made for more colours shows each image in its own palette.
-		if (targetBpp == 1 && !movie->_remapPalettesWhenNeeded && !_external && movie->getCast()->_movieDepth <= 8)
+		// A D5+ movie made for more colours shows each image in its own palette;
+		// D4 shows the raw indices even then (Majestic, made at 16 bits).
+		if (targetBpp == 1 && !movie->_remapPalettesWhenNeeded && !_external && (movie->getCast()->_movieDepth <= 8 || g_director->getVersion() < 500))
 			break;
-		if (targetBpp != 1 && score->hasPuppetPalette() && !_external) {
-			// we're in true colour mode, rendering a paletted image, and the puppet palette has been set
-			// use the score palette
+		// In true colour mode, a paletted image takes the score palette when the
+		// puppet palette has been set. A D4 game made for 256 colours shows its
+		// images through the screen palette, never remapped, so do the same.
+		if (targetBpp != 1 && !_external && (score->hasPuppetPalette() ||
+				(g_director->getVersion() < 500 && !(g_director->getGameFlags() & GF_TRUECOLOR)))) {
 			const byte *palPtr = currentPalette->palette;
 			int palCount = currentPalette->length;
 			dither = _picture->_surface.convertTo(g_director->_wm->_pixelformat, palPtr, palCount, dstPalette, dstPaletteCount, Graphics::kDitherNaive);
