@@ -469,11 +469,23 @@ static int registerWinFont(const Common::String &name) {
 
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
 	int id = fontMan->registerFontName(font->name);
-	for (const WinD3FontLineHeights &table : winD3FontLineHeights) {
+
+	// Bold and italic are fonts of their own, with other heights: a line of
+	// Courier New 18 is 21 pixels high, and 22 in bold (T_TEXT07 in D4).
+	// Director adds the same to each of them
+	static byte lineHeights[ARRAYSIZE(winD3FontLineHeights)][4][128];
+	for (uint f = 0; f < ARRAYSIZE(winD3FontLineHeights); f++) {
+		const WinD3FontLineHeights &table = winD3FontLineHeights[f];
 		if (strcmp(table.name, font->name))
 			continue;
-		for (int style = 0; style < 4; style++)
-			fontMan->setLineHeights(id, font->heights, ARRAYSIZE(font->heights), style, table.ascents[style]);
+		for (int style = 0; style < 4; style++) {
+			for (int size = 0; size < 128; size++) {
+				lineHeights[f][style][size] = font->heights[size];
+				if (table.heights[style][size])
+					lineHeights[f][style][size] += table.heights[style][size] - table.heights[0][size];
+			}
+			fontMan->setLineHeights(id, lineHeights[f][style], 128, style, table.ascents[style]);
+		}
 	}
 	return id;
 }
