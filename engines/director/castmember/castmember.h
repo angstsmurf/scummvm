@@ -66,6 +66,7 @@ public:
 	virtual bool isModified() { return _modified; }
 	virtual bool needsReload() { return _needsReload; }
 	bool isChanged() const { return _isChanged; }
+	void markChanged() { _isChanged = true; }
 	void setUnloaded(bool unloaded) { _unloaded = unloaded; }
 	// Changed at runtime, or created at runtime with no original data
 	bool needsSaving() const { return _isChanged || _index == -1; }

@@ -299,6 +299,8 @@ bool Cast::duplicateCastMember(CastMember *source, CastMemberInfo *info, int tar
 	// references; they only make sense within the same archive
 	if (target->_children.empty() && source->getCast() == this)
 		target->_children = source->_children;
+	// The target member has changed since the movie was saved (D4)
+	target->markChanged();
 
 	if (info) {
 		CastMemberInfo *newInfo = new CastMemberInfo(*info);
