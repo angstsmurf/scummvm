@@ -41,6 +41,7 @@ MacButton::MacButton(MacButtonType buttonType, TextAlign textAlignment, MacWidge
 
 void MacButton::init() {
 	_invertInner = false;
+	_invertOnDestination = false;
 	_checkBoxType = 0;
 	_checkBoxAccess = 0;
 
@@ -83,12 +84,38 @@ void MacButton::invertOuter() {
 		break;
 	}
 	case kRound:
-		primitives.drawRoundRect1(r, 4, _wm->_colorWhite, true, &_pd);
+		if (!_invertOnDestination)
+			primitives.drawRoundRect1(r, 4, _wm->_colorWhite, true, &_pd);
 		break;
 	case kRadio:
 		primitives.drawEllipse(r.left + 1, r.top + 3, r.left + 10, r.top + 12, _wm->_colorWhite, false, &_pd);
 		break;
 	}
+}
+
+void MacButton::invertPressed(ManagedSurface *dst, const Common::Rect &area, const Common::Point &pos) {
+	if (!_active || _buttonType != kRound || !_invertOnDestination)
+		return;
+
+	Common::Rect clip(_dims.width(), _dims.height());
+	clip.translate(pos.x, pos.y);
+	clip.clip(area);
+	clip.clip(dst->getBounds());
+	if (clip.isEmpty())
+		return;
+
+	const uint32 mark = _wm->_pixelformat.bytesPerPixel == 1 ? 0xff : _wm->_pixelformat.RGBToColor(0xff, 0xff, 0xff);
+	ManagedSurface shape(_dims.width(), _dims.height(), _wm->_pixelformat);
+	shape.clear(0);
+	MacPlotData pd(&shape, nullptr, &_wm->getPatterns(), 1, 0, 0, {1, 1}, 0);
+	_wm->getDrawPrimitives().drawRoundRect1(Common::Rect(_dims.width() - 1, _dims.height() - 1), 4, mark, true, &pd);
+
+	// Keep the alpha of the destination
+	const uint32 flip = dst->format.bytesPerPixel == 1 ? 0xff : dst->format.ARGBToColor(0, 0xff, 0xff, 0xff);
+	for (int y = clip.top; y < clip.bottom; y++)
+		for (int x = clip.left; x < clip.right; x++)
+			if (shape.getPixel(x - pos.x, y - pos.y))
+				dst->setPixel(x, y, dst->getPixel(x, y) ^ flip);
 }
 
 void MacButton::setCheckBoxType(int type) {

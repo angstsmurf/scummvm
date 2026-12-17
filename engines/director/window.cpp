@@ -24,6 +24,7 @@
 #include "common/system.h"
 #include "common/macresman.h"
 
+#include "graphics/macgui/macbutton.h"
 #include "graphics/macgui/macwindowmanager.h"
 
 #include "director/director.h"
@@ -38,6 +39,7 @@
 #include "director/channel.h"
 #include "director/sound.h"
 #include "director/sprite.h"
+#include "director/util.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/filmloop.h"
 #include "director/debugger/debugtools.h"
@@ -584,6 +586,11 @@ void Window::inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::Mana
 		const Graphics::Surface *mask = channel->getMask();
 		pd.maskColor = channel->getMaskColor();
 		pd.inkBlitSurface(srcRect, mask);
+
+		// Director inverts the stage under a pressed button, so a sprite that
+		// shows through a transparent button is inverted with it.
+		if (channel->_widget && (castType == kCastButton || (castType == kCastText && isButtonSprite(channel->_sprite->_spriteType))))
+			((Graphics::MacButton *)channel->_widget)->invertPressed(blitTo, destRect, Common::Point(srcRect.left, srcRect.top));
 	} else {
 		if (debugChannelSet(4, kDebugImages)) {
 			warning("Window::inkBlitFrom(): No source surface: spriteType: %d (%s), castType: %d (%s), castId: %s",

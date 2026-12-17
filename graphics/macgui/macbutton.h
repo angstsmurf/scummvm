@@ -53,6 +53,14 @@ public:
 	void invertOuter();
 	void invertInner();
 
+	// A pressed push button inverts whatever is on the screen inside its frame.
+	// An owner that composes the button with other things itself can turn the
+	// inversion of the button's own surface off, and call invertPressed() on the
+	// destination after drawing the button there. area is the part of dst that
+	// may be changed, pos the position of the button on dst.
+	void setInvertOnDestination(bool invert) { _invertOnDestination = invert; }
+	void invertPressed(ManagedSurface *dst, const Common::Rect &area, const Common::Point &pos);
+
 	void setHilite(bool hilite);
 	void setCheckBoxType(int type);
 	void setCheckBoxAccess(int type) { _checkBoxAccess = type; }
@@ -69,6 +77,7 @@ private:
 	MacButtonType _buttonType;
 	MacPlotData _pd;
 	bool _invertInner;
+	bool _invertOnDestination;
 	int _checkBoxType;
 	int _checkBoxAccess;
 };
