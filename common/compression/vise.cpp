@@ -34,6 +34,7 @@
 // Macintosh:
 //     Installer VISE 3.5 Lite
 //     Installer VISE 3.6 Lite
+//     Installer VISE 4.6
 //
 // Windows:
 //     VISE 3.x (vise32ex.dll)
@@ -52,6 +53,13 @@ private:
 		uint32 compressedResSize;
 		uint32 uncompressedResSize;
 		uint32 positionInArchive;
+
+		// Small files can share one compressed stream, which holds the data
+		// and resource forks of all of them. compressedDataSize is then the
+		// size of that stream, and compressedResSize its uncompressed size.
+		bool isSharedStream;
+		uint32 dataOffsetInStream;
+		uint32 resOffsetInStream;
 
 		uint16 containingDirectory;
 
@@ -165,11 +173,22 @@ Common::SeekableReadStream *MacVISEArchive::ArchiveMember::createReadStreamForDa
 		return new Common::MemoryReadStream(nullptr, 0, DisposeAfterUse::NO);
 	}
 
-	if (isResFork)
-		filePosition += _fileDesc->compressedDataSize;
-
 	if (uncompressedSize == 0)
 		return nullptr;
+
+	uint32 streamSize = uncompressedSize;
+	uint32 offsetInStream = 0;
+
+	if (_fileDesc->isSharedStream) {
+		compressedSize = _fileDesc->compressedDataSize;
+		streamSize = _fileDesc->compressedResSize;
+		offsetInStream = isResFork ? _fileDesc->resOffsetInStream : _fileDesc->dataOffsetInStream;
+
+		if (offsetInStream > streamSize || uncompressedSize > streamSize - offsetInStream)
+			return nullptr;
+	} else if (isResFork) {
+		filePosition += _fileDesc->compressedDataSize;
+	}
 
 	Common::Array<byte> compressedData;
 	compressedData.resize(compressedSize);
@@ -189,10 +208,9 @@ Common::SeekableReadStream *MacVISEArchive::ArchiveMember::createReadStreamForDa
 	for (byte &b : compressedData)
 		b = vl3DeobfuscationTable[b];
 
-	byte *decompressedData = static_cast<byte *>(malloc(uncompressedSize));
+	byte *decompressedData = static_cast<byte *>(malloc(streamSize));
 	if (!decompressedData)
 		return nullptr;
-
 
 	// WARNING/TODO: Based on reverse engineering of the "Dcmp" resource from the installer, which contains the decompression code,
 	// the bitstream format is usually just deflate, however there is one difference: Stored blocks are flushed to a 2-byte boundary
@@ -202,10 +220,13 @@ Common::SeekableReadStream *MacVISEArchive::ArchiveMember::createReadStreamForDa
 	//
 	// If this turns out to be significant, then this will need to be updated to pass information to the deflate decompressor to
 	// handle the non-standard behavior.
-	if (!Common::inflateZlibHeaderless(decompressedData, uncompressedSize, &compressedData[0], compressedSize)) {
+	if (!Common::inflateZlibHeaderless(decompressedData, streamSize, &compressedData[0], compressedSize)) {
 		free(decompressedData);
 		return nullptr;
 	}
+
+	if (offsetInStream != 0)
+		memmove(decompressedData, decompressedData + offsetInStream, uncompressedSize);
 
 	return new Common::MemoryReadStream(decompressedData, uncompressedSize, DisposeAfterUse::YES);
 }
@@ -226,7 +247,8 @@ bool MacVISEArchive::ArchiveMember::isInMacArchive() const {
 	return true;
 }
 
-MacVISEArchive::FileDesc::FileDesc() : type(0), creator(0), compressedDataSize(0), uncompressedDataSize(0), compressedResSize(0), uncompressedResSize(0), positionInArchive(0) {
+MacVISEArchive::FileDesc::FileDesc() : type(0), creator(0), compressedDataSize(0), uncompressedDataSize(0), compressedResSize(0), uncompressedResSize(0), positionInArchive(0),
+	isSharedStream(false), dataOffsetInStream(0), resOffsetInStream(0), containingDirectory(0) {
 }
 
 MacVISEArchive::MacVISEArchive(Common::SeekableReadStream *archiveStream) : _archiveStream(archiveStream) {
@@ -247,6 +269,8 @@ bool MacVISEArchive::loadCatalog() {
 		debug(3, "Detected VISE archive as 3.5 Lite");
 	else if (archiveVersion == 0x80010300)
 		debug(3, "Detected VISE archive as 3.6 Lite");
+	else if (archiveVersion == 0x80010304)
+		debug(3, "Detected VISE archive as 4.6");
 	else {
 		debug(1, "Unrecognized VISE archive version");
 		return false;
@@ -282,9 +306,12 @@ bool MacVISEArchive::loadCatalog() {
 				return false;
 			}
 
-			// 3.6 Lite archives have an additional 6 bytes before the name in directory entries
+			// 3.6 Lite archives have an additional 6 bytes before the name in directory entries,
+			// and 4.6 archives have 22
 			if (archiveVersion == 0x80010300)
 				_archiveStream->seek(6, SEEK_CUR);
+			else if (archiveVersion == 0x80010304)
+				_archiveStream->seek(22, SEEK_CUR);
 
 			DirectoryDesc desc;
 			uint16 depth = READ_BE_UINT16(directoryData + 68);
@@ -330,6 +357,21 @@ bool MacVISEArchive::loadCatalog() {
 			desc.containingDirectory = (depth == 0) ? 0 : openDirectories[depth - 1];
 			desc.positionInArchive = READ_BE_UINT32(fileData + 96);
 
+			bool isAction = false;
+
+			if (archiveVersion == 0x80010304) {
+				// 4.6 archives have an additional 16 bytes before the name in file entries
+				_archiveStream->seek(16, SEEK_CUR);
+
+				// Entries can also be actions on installed files, such as
+				// deleting or renaming them. These have no file data.
+				isAction = READ_BE_UINT16(fileData + 36) == 0x8000;
+
+				desc.isSharedStream = (fileData[8] & 0x10) != 0;
+				desc.dataOffsetInStream = READ_BE_UINT32(fileData + 100);
+				desc.resOffsetInStream = READ_BE_UINT32(fileData + 104);
+			}
+
 			uint8 nameLength = fileData[118];
 
 			if (nameLength > 0) {
@@ -339,6 +381,14 @@ bool MacVISEArchive::loadCatalog() {
 					return false;
 				}
 				desc.name = Common::String(fileNameChars, nameLength);
+			}
+
+			if (isAction) {
+				// Rename actions have the new name after the old one
+				if (fileData[113] == 3)
+					_archiveStream->skip(_archiveStream->readByte());
+
+				continue;
 			}
 
 			_fileDescs.push_back(desc);
