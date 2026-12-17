@@ -28,6 +28,10 @@ namespace Director {
 class FEIMasksXObject : public Object<FEIMasksXObject> {
 public:
 	FEIMasksXObject(ObjectType objType);
+
+	Common::Array<byte> _mask;
+	int _rowBytes = 0;
+	int _top = 0, _left = 0, _bottom = 0, _right = 0;
 };
 
 namespace FEIMasksXObj {

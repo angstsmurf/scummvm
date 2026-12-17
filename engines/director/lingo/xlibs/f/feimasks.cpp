@@ -33,9 +33,18 @@
  * X      mDispose            --Disposes of XObject instance
  * S      mName               --Returns the XObject name (FEIMask)
  * III    mMaskID             -- h,v
+ *
+ * Reversed from FEIMASKS.DLL: mNew(picture, top, left, bottom, right)
+ * unpacks the 8-bit picture (a mask whose colour indices name the hot
+ * spots) and keeps the stage rect it covers. mMaskID(h, v) returns the
+ * mask's colour index under that stage point, or 0 outside the rect. The
+ * DLL indexes the mask by its row bytes and checks the column against
+ * left + rowBytes - 1. It refuses a picture whose size differs from the
+ * rect ("Pict cast member has been scaled!"), and then every lookup gives 0.
  */
 
 #include "director/director.h"
+#include "director/picture.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/xlibs/f/feimasks.h"
@@ -46,11 +55,13 @@ namespace Director {
 const char *const FEIMasksXObj::xlibName = "FEIMasks";
 const XlibFileDesc FEIMasksXObj::fileNames[] = {
 	{ "FEIMasks",	nullptr },
+	{ "IntroMask",	nullptr },
+	{ "CastleMask",	nullptr },
 	{ nullptr,		nullptr },
 };
 
 static const MethodProto xlibMethods[] = {
-	{ "new",   FEIMasksXObj::m_new,					0,	0,	400 },	// D4
+	{ "new",   FEIMasksXObj::m_new,					5,	5,	400 },	// D4
 	{ "MaskID",   FEIMasksXObj::m_MaskID,			2,	2,	400 },	// D4
 	{ nullptr, nullptr, 0, 0, 0 }
 };
@@ -75,14 +86,54 @@ FEIMasksXObject::FEIMasksXObject(ObjectType ObjectType) : Object<FEIMasksXObject
 }
 
 void FEIMasksXObj::m_new(int nargs) {
-	g_lingo->printSTUBWithArglist("FEIMasksXObj::new", nargs);
+	Datum right = g_lingo->pop();
+	Datum bottom = g_lingo->pop();
+	Datum left = g_lingo->pop();
+	Datum top = g_lingo->pop();
+	Datum pic = g_lingo->pop();
+
+	FEIMasksXObject *me = static_cast<FEIMasksXObject *>(g_lingo->_state->me.u.obj);
+	me->_mask.clear();
+	me->_top = top.asInt();
+	me->_left = left.asInt();
+	me->_bottom = bottom.asInt();
+	me->_right = right.asInt();
+	me->_rowBytes = 0;
+
+	if (pic.type != PICTUREREF || !pic.u.picture || !pic.u.picture->_picture) {
+		warning("FEIMasksXObj::m_new(): expected a picture, got %s", pic.type2str());
+	} else {
+		const Graphics::Surface &surf = pic.u.picture->_picture->_surface;
+		if (surf.format.bytesPerPixel != 1) {
+			warning("FEIMasksXObj::m_new(): mask is not 8-bit");
+		} else if (surf.w != me->_right - me->_left || surf.h != me->_bottom - me->_top) {
+			// The DLL shows a message box and makes no mask
+			warning("FEIMasksXObj::m_new(): Pict cast member has been scaled! (%dx%d, rect %d,%d,%d,%d)",
+				surf.w, surf.h, me->_left, me->_top, me->_right, me->_bottom);
+		} else {
+			me->_rowBytes = (surf.w + 1) & ~1;
+			me->_mask.resize(me->_rowBytes * surf.h, 0);
+			for (int y = 0; y < surf.h; y++)
+				memcpy(&me->_mask[y * me->_rowBytes], surf.getBasePtr(0, y), surf.w);
+		}
+	}
+
 	g_lingo->push(g_lingo->_state->me);
 }
 
 void FEIMasksXObj::m_MaskID(int nargs) {
-	g_lingo->printSTUBWithArglist("FEIMasksXObj::MaskID", nargs);
-	g_lingo->dropStack(nargs);
-	g_lingo->push(Datum());
+	int v = g_lingo->pop().asInt();
+	int h = g_lingo->pop().asInt();
+	FEIMasksXObject *me = static_cast<FEIMasksXObject *>(g_lingo->_state->me.u.obj);
+
+	int result = 0;
+	if (!me->_mask.empty() && v >= me->_top && v < me->_bottom &&
+			h >= me->_left && h < me->_left + me->_rowBytes - 1) {
+		uint idx = (v - me->_top) * me->_rowBytes + (h - me->_left);
+		if (idx < me->_mask.size())
+			result = me->_mask[idx];
+	}
+	g_lingo->push(Datum(result));
 }
 
 } // End of namespace Director
