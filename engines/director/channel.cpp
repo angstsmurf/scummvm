@@ -846,7 +846,9 @@ bool Channel::isVideoDirectToStage() {
 	if (!_sprite->_cast || _sprite->_cast->_type != kCastDigitalVideo)
 		return false;
 
-	return ((DigitalVideoCastMember *)_sprite->_cast)->_directToStage;
+	// With its video turned off, the member leaves its place empty
+	DigitalVideoCastMember *video = (DigitalVideoCastMember *)_sprite->_cast;
+	return video->_directToStage && video->_enableVideo;
 }
 
 void Channel::setAutoType() {

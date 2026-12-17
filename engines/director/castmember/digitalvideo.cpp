@@ -730,7 +730,10 @@ Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Ch
 
 	// Zero-sized bbox: nothing to render. Still pump the decoder so an
 	// invisible video used only as a timing/audio clock keeps advancing.
-	if (bbox.width() <= 0 || bbox.height() <= 0) {
+	// The same goes for a member with its video turned off.
+	if (bbox.width() <= 0 || bbox.height() <= 0 || !_enableVideo) {
+		if (!_enableVideo)
+			_channel = channel;
 		if (_channel && _channel->_movieRate != 0.0 && _video->needsUpdate())
 			_video->decodeNextFrame();
 		return nullptr;
@@ -1271,7 +1274,13 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		warning("DigitalVideoCastMember::setField(): Attempt to set read-only field %s of cast %d", g_lingo->entity2str(field), _castId);
 		return;
 	case kTheVideo:
-		_enableVideo = (bool)d.asInt();
+		if (_enableVideo != (bool)d.asInt()) {
+			_enableVideo = (bool)d.asInt();
+			setModified(true);
+			// This restarts the movie. Checked in D4 for Windows.
+			if (_channel && g_director->getVersion() >= 400 && g_director->getVersion() < 500)
+				rewindVideo();
+		}
 		return;
 	default:
 		break;
