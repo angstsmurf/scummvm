@@ -37,6 +37,7 @@
 #include "director/castmember/text.h"
 
 #include "director/lingo/lingo-ast.h"
+#include "director/lingo/lingo-builtins.h"
 #include "director/lingo/lingo-code.h"
 #include "director/lingo/lingo-codegen.h"
 #include "director/lingo/lingo-the.h"
@@ -1988,6 +1989,19 @@ void Lingo::varAssign(const Datum &var, const Datum &value) {
 	}
 }
 
+static Common::String versionString() {
+	LB::b_version(0);
+	return g_lingo->pop().asString();
+}
+
+// "version" is a global that holds the Director version. D4 ignores any
+// attempt to set or clear it.
+static bool isVersionGlobal(const Common::String &name) {
+	if (!name.equalsIgnoreCase("version"))
+		return false;
+	return g_director->getVersion() < 500 || !g_lingo->_globalvars.contains(name) || g_lingo->_globalvars[name].type == VOID;
+}
+
 Datum Lingo::varFetch(const Datum &var, bool silent) {
 	Datum result;
 
@@ -2004,6 +2018,8 @@ Datum Lingo::varFetch(const Datum &var, bool silent) {
 			if (_state->me.type == OBJECT && _state->me.u.obj->hasProp(name)) {
 				return _state->me.u.obj->getProp(name);
 			}
+			if (isVersionGlobal(name))
+				return versionString();
 			if (_globalvars.contains(name)) {
 				return _globalvars[name];
 			}
@@ -2017,6 +2033,8 @@ Datum Lingo::varFetch(const Datum &var, bool silent) {
 		{
 			Common::String name = *var.u.s;
 			g_debugger->varReadHook(name);
+			if (isVersionGlobal(name))
+				return versionString();
 			if (_globalvars.contains(name)) {
 				return _globalvars[name];
 			}
