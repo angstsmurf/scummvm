@@ -1360,8 +1360,9 @@ void MacText::clearSelection() {
 uint MacText::getSelectionIndex(bool start) {
 	int pos = 0;
 
+	// Nothing is selected, both ends are at the insertion point
 	if (!_inTextSelection && (_selectedText.startY < 0 && _selectedText.endY < 0))
-		return pos;
+		return getCursorIndex();
 
 	if (start) {
 		for (int row = 0; row < _selectedText.startRow; row++)
