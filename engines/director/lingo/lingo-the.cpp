@@ -2251,10 +2251,13 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 			warning("Setting movieTime for non-digital video");
 		break;
 	case kTheMovieTime:
-		channel->_movieTime = d.asInt();
+		// While a video is paused, the new time can be read back once the
+		// stage has been drawn. Checked in D4 for Windows.
+		if (g_director->getVersion() < 400 || g_director->getVersion() >= 500 || channel->_movieRate != 0.0)
+			channel->_movieTime = d.asInt();
 		if (sprite->_cast && sprite->_cast->_type == kCastDigitalVideo) {
 			((DigitalVideoCastMember *)sprite->_cast)->setChannel(channel);
-			((DigitalVideoCastMember *)sprite->_cast)->setMovieTime(channel->_movieTime);
+			((DigitalVideoCastMember *)sprite->_cast)->setMovieTime(d.asInt());
 		} else
 			warning("Setting movieTime for non-digital video");
 		break;
