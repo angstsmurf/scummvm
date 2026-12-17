@@ -152,6 +152,7 @@ struct SoundChannel {
 	// a non-zero sound ID if the channel is a puppet. i.e. it's controlled by lingo
 	SoundID puppet;
 	bool newPuppet;
+	bool restartOnEnable; // was this puppet sound cut off by the soundEnabled?
 
 	// this indicate whether the sound is playing across the movie. Because the cast name may be the same while the actual sounds are changing.
 	// And we will override the sound when ever the sound is changing. thus we use a flag to indicate whether the movie is changed.
@@ -165,7 +166,7 @@ struct SoundChannel {
 	uint32 lengthMs;
 
 	SoundChannel(): handle(), lastPlayedSound(SoundID()), stopOnZero(true), fromLastMovie(false), volume(255), originalRate(-1),
-		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), newPuppet(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
+		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), newPuppet(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
 		lastCuePointIndex(-1) {}
 };
 

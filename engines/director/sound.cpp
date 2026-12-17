@@ -278,9 +278,32 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 void DirectorSound::setSoundEnabled(bool enabled) {
 	if (_enable == enabled)
 		return;
-	if (!enabled)
+
+	if (!enabled) {
+		for (auto &it : _channels) {
+			if (it._value)
+				it._value->restartOnEnable = !it._value->puppet.isZero() && isChannelActive(it._key);
+		}
 		stopSound();
-	_enable = enabled;
+		_enable = false;
+		return;
+	}
+
+	_enable = true;
+
+	// A puppet sound that was cut off starts over. Checked in D4 for Windows.
+	// The score's own sounds are started again with the next frame.
+	if (g_director->getVersion() < 400 || g_director->getVersion() >= 500)
+		return;
+	for (auto &it : _channels) {
+		if (!it._value || !it._value->restartOnEnable)
+			continue;
+		it._value->restartOnEnable = false;
+		if (!it._value->puppet.isZero() && !isChannelActive(it._key)) {
+			it._value->newPuppet = true;
+			playPuppetSound(it._key);
+		}
+	}
 }
 
 void SNDDecoder::loadExternalSoundStream(Common::SeekableReadStreamEndian &stream) {
@@ -634,6 +657,7 @@ void DirectorSound::setPuppetSound(SoundID soundId, int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return;
 
+	_channels[soundChannel]->restartOnEnable = false;
 	if (soundId.isZero()) {
 		// If soundId is zero, kill the current sound and clear the puppet flag.
 		stopSound(soundChannel);
