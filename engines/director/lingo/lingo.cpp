@@ -1998,12 +1998,12 @@ static Common::String versionString() {
 	return g_lingo->pop().asString();
 }
 
-// "version" is a global that holds the Director version. D4 ignores any
-// attempt to set or clear it.
+// "version" is a global that holds the Director version until a script sets
+// it. Checked in D4 for Windows.
 static bool isVersionGlobal(const Common::String &name) {
 	if (!name.equalsIgnoreCase("version"))
 		return false;
-	return g_director->getVersion() < 500 || !g_lingo->_globalvars.contains(name) || g_lingo->_globalvars[name].type == VOID;
+	return !g_lingo->_globalvars.contains(name) || g_lingo->_globalvars[name].type == VOID;
 }
 
 Datum Lingo::varFetch(const Datum &var, bool silent) {
