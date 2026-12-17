@@ -1936,7 +1936,7 @@ void LC::call(const Symbol &funcSym, int nargs, bool allowRetVal) {
 						// picture size after blitFactory(mInit, ...)
 						debugC(5, kDebugLingoExec, "Method '%s' dropping return value, storing as the result", funcSym.name->c_str());
 						g_lingo->_theResult = extra;
-					} else {
+					} else if (extra.type != VOID) {
 						warning("Builtin '%s' dropping return value: %s", funcSym.name->c_str(), extra.asString(true).c_str());
 					}
 				}
