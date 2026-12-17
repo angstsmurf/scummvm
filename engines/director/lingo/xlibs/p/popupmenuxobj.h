@@ -22,6 +22,10 @@
 #ifndef DIRECTOR_LINGO_XLIBS_POPUPMENUXOBJ_H
 #define DIRECTOR_LINGO_XLIBS_POPUPMENUXOBJ_H
 
+namespace Graphics {
+class MacPopUp;
+}
+
 namespace Director {
 
 class PopUpMenuXObject : public Object<PopUpMenuXObject> {
@@ -30,7 +34,13 @@ public:
 	int _mark;		// mark character, 0x12 = check mark, 0 = none
 	bool _smart;	// item 0 opens at and marks the last chosen item
 	int _lastItem;
+	Graphics::MacPopUp *_popup;	// owned; registered with the window manager under _menuId
 	PopUpMenuXObject(ObjectType objType);
+	PopUpMenuXObject(const PopUpMenuXObject &obj);
+	~PopUpMenuXObject() override;
+
+	void dispose() override;
+	void freePopUp();
 };
 
 namespace PopUpMenuXObj {

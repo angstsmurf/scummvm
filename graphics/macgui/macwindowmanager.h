@@ -212,6 +212,11 @@ public:
 	void addMenu(int id, MacMenu *menu);
 
 	void removeMenu();
+	/**
+	 * Unregister a menu added with addMenu(id, menu), if it still holds
+	 * its slot. The menu is not deleted.
+	 */
+	void removeMenu(MacMenu *menu);
 	void activateMenu();
 
 	void activateScreenCopy();

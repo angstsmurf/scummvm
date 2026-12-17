@@ -497,6 +497,14 @@ void MacWindowManager::removeMenu() {
 	}
 }
 
+void MacWindowManager::removeMenu(MacMenu *menu) {
+	if (!menu)
+		return;
+	int id = menu->getId();
+	if (_windows.contains(id) && _windows[id] == menu)
+		_windows.erase(id);
+}
+
 void MacWindowManager::activateMenu() {
 	if (!_menu || ((_mode & kWMModeAutohideMenu) && _menu->isVisible()))
 		return;

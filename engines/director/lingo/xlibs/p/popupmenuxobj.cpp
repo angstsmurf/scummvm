@@ -160,6 +160,36 @@ PopUpMenuXObject::PopUpMenuXObject(ObjectType ObjectType) : Object<PopUpMenuXObj
 	_mark = 0x12;
 	_smart = false;
 	_lastItem = 0;
+	_popup = nullptr;
+}
+
+// A clone does not share the original's menu
+PopUpMenuXObject::PopUpMenuXObject(const PopUpMenuXObject &obj) : Object<PopUpMenuXObject>(obj) {
+	_menuId = obj._menuId;
+	_mark = obj._mark;
+	_smart = obj._smart;
+	_lastItem = obj._lastItem;
+	_popup = nullptr;
+}
+
+PopUpMenuXObject::~PopUpMenuXObject() {
+	freePopUp();
+}
+
+// mDispose disposes of the menu, as the XObject's DisposeMenu does.
+// Without this, the PopUp Menu movie leaked all four menus every time it
+// was left and entered again.
+void PopUpMenuXObject::dispose() {
+	freePopUp();
+	Object<PopUpMenuXObject>::dispose();
+}
+
+void PopUpMenuXObject::freePopUp() {
+	if (!_popup)
+		return;
+	g_director->_wm->removeMenu(_popup);
+	delete _popup;
+	_popup = nullptr;
 }
 
 void PopUpMenuXObj::m_new(int nargs) {
@@ -168,7 +198,8 @@ void PopUpMenuXObj::m_new(int nargs) {
 	int menuId = g_lingo->pop().asInt();
 	Common::String menuList = g_lingo->pop().asString();
 
-	new Graphics::MacPopUp(menuId, g_director->_wm->getScreenBounds(), g_director->_wm, menuList.c_str());
+	me->freePopUp();
+	me->_popup = new Graphics::MacPopUp(menuId, g_director->_wm->getScreenBounds(), g_director->_wm, menuList.c_str());
 	me->_menuId = menuId;
 	me->_mark = 0x12;	// checkMark
 	me->_smart = false;
@@ -178,7 +209,7 @@ void PopUpMenuXObj::m_new(int nargs) {
 }
 
 static Graphics::MacPopUp *getPopUp(PopUpMenuXObject *me) {
-	return static_cast<Graphics::MacPopUp *>(g_director->_wm->getMenu(me->_menuId));
+	return me->_popup;
 }
 
 // The XObject's DoPopMenu: mark the item to open at, call PopUpMenuSelect,
