@@ -315,7 +315,11 @@ bool Movie::loadArchive() {
 	// (i.e. still at the 1x1 default from createWindow).
 	// An embedded movie borrows the host's window and must never resize it.
 	bool windowSizeIsDefault = (_window->getSurface()->w <= 1 && _window->getSurface()->h <= 1);
-	if (!_isEmbedded && (_window == _vm->getStage() || windowSizeIsDefault)) {
+	if (!_isEmbedded && _window != _vm->getStage() && windowSizeIsDefault) {
+		// A MIAW nobody has placed opens with its content at the stage
+		// rect the movie was saved with (T_MIAW01, Win D4)
+		_window->setInnerRect(_movieRect);
+	} else if (!_isEmbedded && _window == _vm->getStage()) {
 		if (_window->getSurface()->w != _movieRect.width() || _window->getSurface()->h != _movieRect.height()) {
 			_window->resizeInner(_movieRect.width(), _movieRect.height());
 			recenter = true;

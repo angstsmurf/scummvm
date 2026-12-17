@@ -186,6 +186,7 @@ public:
 	Graphics::ManagedSurface *getSurface();
 	void addDirtyRect(const Common::Rect &r);
 	void resizeInner(int w, int h);
+	void setInnerRect(const Common::Rect &r) { _window->setInnerDimensions(r); }
 	int getId();
 	void setDirty(bool dirty);
 	void disableBorder();
