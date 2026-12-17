@@ -130,9 +130,18 @@ Common::Array<Channel> *FilmLoopCastMember::getSubChannels(Common::Rect &bbox, u
 			bbox.top + bbox.height()/2,
 			bbox.width(), bbox.height());
 
-	bool needToScale = (bbox.width() != _initialRect.width() || bbox.height() != _initialRect.height());
+	// A cropped film loop plays at its own size, clipped to the sprite
+	// (Window::renderChannel clips it). Without "center" its top left sits at
+	// the sprite's top left, with it the two are centred on each other.
+	// Total Distortion's Intro Menu screens rely on this.
+	bool needToScale = !_crop && (bbox.width() != _initialRect.width() || bbox.height() != _initialRect.height());
 	float scaleX = 1.0f;
 	float scaleY = 1.0f;
+	Common::Point origin(bbox.left, bbox.top);
+	if (_crop && _center) {
+		origin.x += (bbox.width() - _initialRect.width()) / 2;
+		origin.y += (bbox.height() - _initialRect.height()) / 2;
+	}
 
 	if (needToScale) {
 		scaleX = (float)bbox.width() / _initialRect.width();
@@ -164,8 +173,8 @@ Common::Array<Channel> *FilmLoopCastMember::getSubChannels(Common::Rect &bbox, u
 
 			debugC(5, kDebugImages, ", scaled: %d,%d %dx%d", src._startPoint.x, src._startPoint.y, src._width, src._height);
 		} else {
-			src._startPoint.x = widgetDelta.x + bbox.left;
-			src._startPoint.y = widgetDelta.y + bbox.top;
+			src._startPoint.x = widgetDelta.x + origin.x;
+			src._startPoint.y = widgetDelta.y + origin.y;
 
 			debugC(5, kDebugImages, ", no scaling");
 		}
@@ -174,6 +183,27 @@ Common::Array<Channel> *FilmLoopCastMember::getSubChannels(Common::Rect &bbox, u
 		// is rendered by the Score. We don't include a pointer to the current Score here,
 		// that's only for querying the constraint channel which is not used.
 		Channel chan(nullptr, &src);
+
+		// A film loop inside a film loop plays along, counting its frames
+		// from the first frame of its span (the fish in Total Distortion's
+		// aquarium, CCTWRRAD.DXR member 38).
+		if (src._cast && src._cast->_type == kCastFilmLoop) {
+			FilmLoopCastMember *inner = (FilmLoopCastMember *)src._cast;
+			inner->load();
+			uint count = inner->_score ? inner->_score->_scoreCache.size() : 0;
+			if (count) {
+				uint start = frame;
+				while (start > 0) {
+					Frame *prev = _score->_scoreCache[start - 1];
+					if (iter >= (int)prev->_sprites.size() || !prev->_sprites[iter] || prev->_sprites[iter]->_castId != src._castId)
+						break;
+					start--;
+				}
+				uint step = frame - start;
+				chan._filmLoopFrame = inner->_looping ? (step % count) + 1 : MIN(step + 1, count);
+			}
+		}
+
 		_subchannels.push_back(chan);
 	}
 

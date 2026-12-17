@@ -232,6 +232,11 @@ public:
 	Common::String formatWindowInfo();
 
 	static void inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::ManagedSurface *blitTo = nullptr);
+	struct SubChannelParent {
+		CastMember *member;
+		const SubChannelParent *parent;
+	};
+	static void renderSubChannels(Channel *ch, Common::Rect clip, Graphics::ManagedSurface *blitTo, const SubChannelParent *parent);
 
 	// events.cpp
 	bool processSysEvent(Common::Event &event);

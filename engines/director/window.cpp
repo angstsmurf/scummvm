@@ -39,6 +39,7 @@
 #include "director/sound.h"
 #include "director/sprite.h"
 #include "director/castmember/castmember.h"
+#include "director/castmember/filmloop.h"
 #include "director/debugger/debugtools.h"
 #include "graphics/managed_surface.h"
 
@@ -267,10 +268,7 @@ void Window::renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blit
 
 		if (ch->_visible && !ch->_hideFromStage) {
 			if (ch->hasSubChannels()) {
-				Common::Array<Channel> *list = ch->getSubChannels();
-				for (auto &k : *list) {
-					inkBlitFrom(&k, r, blitTo);
-				}
+				renderSubChannels(ch, r, blitTo, nullptr);
 			} else {
 				inkBlitFrom(ch, r, blitTo);
 				if (ch == invertedChannel)
@@ -279,6 +277,33 @@ void Window::renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blit
 		}
 	}
 	addDirtyRect(r);
+}
+
+void Window::renderSubChannels(Channel *ch, Common::Rect clip, Graphics::ManagedSurface *blitTo, const SubChannelParent *parent) {
+	// A cropped film loop never draws outside its sprite.
+	if (ch->_sprite->_cast->_type == kCastFilmLoop && ((FilmLoopCastMember *)ch->_sprite->_cast)->_crop)
+		clip.clip(ch->getBbox());
+	if (clip.isEmpty())
+		return;
+
+	Common::Array<Channel> *list = ch->getSubChannels();
+	if (!list)
+		return;
+	for (uint i = 0; i < list->size(); i++) {
+		Channel *k = &(*list)[i];
+		// Film loops can hold film loops. Each member keeps one list of
+		// subchannels, so a loop never opens one of its parents again.
+		if (k->hasSubChannels() && k->_sprite->_cast->_type == kCastFilmLoop) {
+			SubChannelParent self = { ch->_sprite->_cast, parent };
+			bool nested = false;
+			for (const SubChannelParent *p = &self; p; p = p->parent)
+				nested |= (p->member == k->_sprite->_cast);
+			if (!nested)
+				renderSubChannels(k, clip, blitTo, &self);
+		} else {
+			inkBlitFrom(k, clip, blitTo);
+		}
+	}
 }
 
 bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
