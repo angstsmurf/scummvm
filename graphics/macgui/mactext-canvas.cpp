@@ -1111,6 +1111,16 @@ int MacTextCanvas::getLineCharWidth(int line, bool enforce) {
 	return width;
 }
 
+int MacTextCanvas::getLineSpan(int line) {
+	if ((uint)line >= _text.size())
+		return 0;
+
+	// A line ends in a newline or in the space the word wrap consumed,
+	// unless the wrap had to split a word
+	bool separator = (uint)line < _text.size() - 1 && (_text[line].paragraphEnd || !_text[line].wordContinuation);
+	return getLineCharWidth(line) + (separator ? 1 : 0);
+}
+
 int MacTextCanvas::getLineHeight(int line) {
 	if ((uint)line >= _text.size())
 		return 0;

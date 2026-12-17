@@ -149,6 +149,8 @@ public:
 	int getLineWidth(int line, bool enforce = false, int col = -1);
 	int getLineHeight(int line);
 	int getLineCharWidth(int line, bool enforce = false);
+	// Characters of the text a line takes up, with the newline or space that ends it
+	int getLineSpan(int line);
 
 	void splitString(const Common::U32String &str, int curLine, MacFontRun &defaultFormatting);
 	const Common::U32String::value_type *splitString(const Common::U32String::value_type *s, int curLine, MacFontRun &defaultFormatting);

@@ -516,7 +516,7 @@ void MacText::getChunkPosFromIndex(int index, uint &lineNum, uint &chunkNum, uin
 	for (uint i = 0; i < _canvas._text.size(); i++) {
 		if (_canvas.getLineCharWidth(i) <= index) {
 			// include carriage return
-			index -= _canvas.getLineCharWidth(i) + 1;
+			index -= _canvas.getLineSpan(i);
 		} else {
 			lineNum = i;
 			chunkNum = _canvas._text[i].getChunkNum(&index);
@@ -1359,13 +1359,13 @@ uint MacText::getSelectionIndex(bool start) {
 
 	if (start) {
 		for (int row = 0; row < _selectedText.startRow; row++)
-			pos += _canvas.getLineCharWidth(row);
+			pos += _canvas.getLineSpan(row);
 
 		pos += _selectedText.startCol;
 		return pos;
 	} else {
 		for (int row = 0; row < _selectedText.endRow; row++)
-			pos += _canvas.getLineCharWidth(row);
+			pos += _canvas.getLineSpan(row);
 
 		pos += _selectedText.endCol;
 		return pos;
@@ -1381,9 +1381,9 @@ void MacText::setSelection(int pos, bool start) {
 
 	if (pos > 0) {
 		while (pos > 0) {
-			if (pos < _canvas.getLineCharWidth(row)) {
+			if (pos < _canvas.getLineSpan(row)) {
 				for (uint i = 0; i < _canvas._text[row].chunks.size(); i++) {
-					if ((uint)pos < _canvas._text[row].chunks[i].text.size()) {
+					if ((uint)pos <= _canvas._text[row].chunks[i].text.size()) {
 						colX += getStringWidth(_canvas._text[row].chunks[i], _canvas._text[row].chunks[i].text.substr(0, pos));
 						col += pos;
 						pos = 0;
@@ -1396,7 +1396,7 @@ void MacText::setSelection(int pos, bool start) {
 				}
 				break;
 			} else {
-				pos -= _canvas.getLineCharWidth(row); // (row ? 1 : 0);
+				pos -= _canvas.getLineSpan(row);
 			}
 
 			row++;
@@ -1770,8 +1770,7 @@ int MacText::getMouseChar(int x, int y) {
 	int index = 1;
 	for (int r = 0; r < row; r++) {
 		debug(5, "mouseChar: char %d: \"%s\"", index, _canvas.getTextChunk(r, 0, r, _canvas.getLineCharWidth(r)).encode().c_str());
-		index += _canvas.getLineCharWidth(r);
-		index++; // linebreak
+		index += _canvas.getLineSpan(r);
 	}
 	debug(5, "mouseChar: char %d: \"%s\"", index, _canvas.getTextChunk(row, 0, row, col).encode().c_str());
 	index += col;
