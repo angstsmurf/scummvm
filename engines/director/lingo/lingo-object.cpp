@@ -136,6 +136,7 @@
 #include "director/lingo/xlibs/q/quicktime.h"
 #include "director/lingo/xlibs/r/registercomponent.h"
 #include "director/lingo/xlibs/r/remixxcmd.h"
+#include "director/lingo/xlibs/r/rinaldixcmds.h"
 #include "director/lingo/xlibs/r/runninginforeground.h"
 #include "director/lingo/xlibs/s/screenwidthxfcn.h"
 #include "director/lingo/xlibs/s/serialportxobj.h"
@@ -412,6 +413,7 @@ static const struct XLibProto {
 	XLIBDEF(RegisterComponent,	kXObj,			400),	// D4
 	XLIBDEF(RegistryReaderXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(RemixXCMD,			kXObj,			300),	// D3
+	XLIBDEF(RinaldiXCMDs,		kXObj,			400),	// D4
 	XLIBDEF(RolloverToolkitXtra,kXtraObj,		500),	// D5
 	XLIBDEF(RunningInForegroundXFCN,	kXObj,		400),	// D4
 	XLIBDEF(SaveNRestoreXObj,			kXObj,					400),	// D4

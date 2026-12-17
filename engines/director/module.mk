@@ -171,6 +171,7 @@ MODULE_OBJS = \
 	lingo/xlibs/q/quicktime.o \
 	lingo/xlibs/r/registercomponent.o \
 	lingo/xlibs/r/remixxcmd.o \
+	lingo/xlibs/r/rinaldixcmds.o \
 	lingo/xlibs/r/runninginforeground.o \
 	lingo/xlibs/s/savenrestorexobj.o \
 	lingo/xlibs/s/screenwidthxfcn.o \
