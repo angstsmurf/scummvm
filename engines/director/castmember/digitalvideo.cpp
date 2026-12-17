@@ -1281,6 +1281,23 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		// An unstretched sprite is drawn at the size of the new video.
 		CastMember::setField(field, d);
 		if (_needsReload) {
+			CastMemberInfo *info = _cast->getCastMemberInfo(_castId);
+			if (isD4() && info && info->fileName.empty()) {
+				// The duration is 0 now, the size stays
+				delete _video;
+				_video = nullptr;
+				_filename.clear();
+				_startPending = false;
+				if (_channel) {
+					_channel->_movieRate = 0.0;
+					_channel->_movieTime = 0;
+				}
+			} else if (isD4() && g_director->getPlatform() == Common::kPlatformWindows && info && info->directory.empty()) {
+				// A name without a path gets that of the movie
+				info->directory = g_director->getCurrentAbsolutePath();
+				if (!info->directory.empty() && info->directory.lastChar() == g_director->_dirSeparator)
+					info->directory.deleteLastChar();
+			}
 			_needsReload = false;
 			_useLinkedPath = true;
 			// Like a bitmap, 0 when the file was read, -43 when not
