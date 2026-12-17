@@ -218,7 +218,18 @@ bool MacFontFamily::load(Common::SeekableReadStream &stream) {
 				int16 d;
 				f = _ffKernEntries[i]._kernPairs[j]._firstChar  = stream.readByte();
 				s = _ffKernEntries[i]._kernPairs[j]._secondChar = stream.readByte();
-				d = _ffKernEntries[i]._kernPairs[j]._distance   = stream.readSint16BE();
+				uint16 dist = stream.readUint16BE();
+
+				// The distance is a 4.12 fixed point number. Some fonts (e.g.
+				// Palatino) store negative ones as sign and magnitude instead
+				// of two's complement, which would read as kerning by more
+				// than 4 ems.
+				if ((dist & 0xC000) == 0x8000)
+					d = -(int16)(dist & 0x7FFF);
+				else
+					d = (int16)dist;
+
+				_ffKernEntries[i]._kernPairs[j]._distance = d;
 
 				_ffKernEntries[i]._kernTable[(f << 8) | s] = d;
 			}
