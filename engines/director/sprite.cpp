@@ -212,70 +212,58 @@ bool Sprite::isQDShape() {
 		_spriteType == kThickLineSprite;
 }
 
+// The area of a QuickDraw shape that a click inverts. Director calls
+// InvertRect, InvertRoundRect or InvertOval, so the pattern doesn't matter.
 void Sprite::createQDMatte() {
 	Graphics::ManagedSurface tmp;
 	tmp.create(_width, _height, g_director->_pixelformat);
 	tmp.clear(g_director->_wm->_colorWhite);
 
-	Common::Rect srcRect(_width, _height);
-
-	Common::Rect fillAreaRect((int)srcRect.width(), (int)srcRect.height());
-	Graphics::MacPlotData plotFill(&tmp, nullptr, &g_director->getPatterns(), getPattern(), 0, 0, {1, 1}, g_director->_wm->_colorBlack);
-
+	const Common::Rect area(_width, _height);
+	const uint32 black = g_director->_wm->_colorBlack;
+	Graphics::MacPlotData plotFill(&tmp, nullptr, &g_director->getPatterns(), 1, 0, 0, {1, 1}, black);
 	Graphics::Primitives &primitives = g_director->_wm->getDrawPrimitives();
 
-	// it's the same for filled and outlined qd shape when we are using floodfill, so we use filled rect directly since it won't be affected by line size.
 	switch (_spriteType) {
 	case kOutlinedRectangleSprite:
 	case kRectangleSprite:
-		primitives.drawFilledRect1(fillAreaRect, g_director->_wm->_colorBlack, &plotFill);
+		primitives.drawFilledRect1(area, black, &plotFill);
 		break;
 	case kOutlinedRoundedRectangleSprite:
 	case kRoundedRectangleSprite:
-		primitives.drawRoundRect1(fillAreaRect, 12, g_director->_wm->_colorBlack, true, &plotFill);
+		primitives.drawRoundRect1(area, 12, black, true, &plotFill);
 		break;
 	case kOutlinedOvalSprite:
 	case kOvalSprite:
 		if (g_director->getPlatform() == Common::kPlatformWindows)
-			drawWindowsOval(primitives, fillAreaRect, 0, true, g_director->_wm->_colorBlack, &plotFill);
+			drawWindowsOval(primitives, area, 0, true, black, &plotFill);
 		else
-			primitives.drawEllipse(fillAreaRect.left, fillAreaRect.top, fillAreaRect.right, fillAreaRect.bottom, g_director->_wm->_colorBlack, true, &plotFill);
-		break;
-	case kLineBottomTopSprite:
-	case kLineTopBottomSprite:
-		warning("Sprite::createQDMatte doesn't support creating matte for type %d (%s)", _spriteType, spriteType2str(_spriteType));
+			primitives.drawEllipse(area.left, area.top, area.right, area.bottom, black, true, &plotFill);
 		break;
 	default:
 		warning("Sprite::createQDMatte Expected shape type but got type %d (%s)", _spriteType, spriteType2str(_spriteType));
+		break;
 	}
 
-	Graphics::Surface surface;
-	surface.create(_width, _height, g_director->_pixelformat);
-	surface.copyFrom(tmp);
-
-	_matte = new Graphics::FloodFill(&surface, g_director->_wm->_colorWhite, 0, true);
-
-	for (int yy = 0; yy < surface.h; yy++) {
-		_matte->addSeed(0, yy);
-		_matte->addSeed(surface.w - 1, yy);
-	}
-
-	for (int xx = 0; xx < surface.w; xx++) {
-		_matte->addSeed(xx, 0);
-		_matte->addSeed(xx, surface.h - 1);
-	}
-
-	_matte->fillMask();
-	tmp.free();
-	surface.free();
+	// Same format as the matte of a bitmap: 0xff inside, 0 outside
+	_matte = new Graphics::ManagedSurface(_width, _height, Graphics::PixelFormat::createFormatCLUT8());
+	for (int y = 0; y < tmp.h; y++)
+		for (int x = 0; x < tmp.w; x++)
+			_matte->setPixel(x, y, tmp.getPixel(x, y) == black ? 0xff : 0);
 }
 
-Graphics::Surface *Sprite::getQDMatte() {
+const Graphics::Surface *Sprite::getQDMatte() {
 	if (!isQDShape() || _ink != kInkTypeMatte)
 		return nullptr;
-	if (!_matte)
+	if (_matte && (_matte->w != _width || _matte->h != _height || _matteType != _spriteType)) {
+		delete _matte;
+		_matte = nullptr;
+	}
+	if (!_matte) {
 		createQDMatte();
-	return _matte ? _matte->getMask() : nullptr;
+		_matteType = _spriteType;
+	}
+	return &_matte->rawSurface();
 }
 
 MacShape *Sprite::getShape() {
@@ -513,8 +501,8 @@ bool Sprite::shouldHilite() {
 			// name, script, etc.
 		}
 	} else {
-		// QuickDraw shapes may also hilite on click.
-		if (!isQDShape())
+		// QuickDraw shapes may also hilite on click, but not lines.
+		if (!isQDShape() || _spriteType == kLineTopBottomSprite || _spriteType == kLineBottomTopSprite)
 			return false;
 	}
 

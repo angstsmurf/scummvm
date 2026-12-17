@@ -138,7 +138,7 @@ public:
 	bool isQDShape();
 	// The type of a sprite of type 16, taken from its member
 	SpriteType getMemberType();
-	Graphics::Surface *getQDMatte();
+	const Graphics::Surface *getQDMatte();
 	void createQDMatte();
 	MacShape *getShape();
 	uint32 getForeColor();
@@ -174,7 +174,8 @@ public:
 	Score *_score;
 	Movie *_movie;
 
-	Graphics::FloodFill *_matte; // matte for quickdraw shape
+	Graphics::ManagedSurface *_matte; // matte for quickdraw shape
+	SpriteType _matteType; // the shape it was made for
 
 	uint32 _copyBackMask;
 
