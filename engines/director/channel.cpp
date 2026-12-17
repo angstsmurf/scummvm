@@ -240,6 +240,12 @@ DirectorPlotData Channel::getPlotData() {
 }
 
 Graphics::ManagedSurface *Channel::getSurface() {
+	// A sprite whose type doesn't match its member stays hidden, also when a
+	// text member made itself a widget here to answer a property or a mask.
+	// The intro of Total Distortion keeps its captions in bitmap sprites.
+	if (_sprite && _sprite->_cast && !_sprite->checkSpriteType())
+		return nullptr;
+
 	if (_widget) {
 		return _widget->getSurface();
 	} else {
