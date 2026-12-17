@@ -2353,7 +2353,7 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 		channel->_startTime = d.asInt();
 		if (sprite->_cast && sprite->_cast->_type == kCastDigitalVideo) {
 			((DigitalVideoCastMember *)sprite->_cast)->setChannel(channel);
-			((DigitalVideoCastMember *)sprite->_cast)->seekMovie(channel->_startTime);
+			((DigitalVideoCastMember *)sprite->_cast)->setStartTime(channel->_startTime);
 		} else
 			warning("Setting startTime for non-digital video");
 		break;

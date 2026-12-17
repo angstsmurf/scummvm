@@ -924,11 +924,29 @@ void DigitalVideoCastMember::seekMovie(int stamp) {
 }
 
 void DigitalVideoCastMember::setStartTime(int stamp) {
-	if (!_video)
+	if (!_channel)
 		return;
 
 	_channel->_startTime = stamp;
+
+	// In D4, only a playing movie moves, and only if it's now outside of its
+	// segment. A paused one moves when it's started. Checked in D4 for Windows.
+	if (g_director->getVersion() >= 400 && g_director->getVersion() < 500) {
+		if (_channel->_movieRate == 0.0 || !isOutsideSegment())
+			return;
+	}
+
 	seekMovie(stamp);
+}
+
+// Whether the movie is before its startTime or past its stopTime
+bool DigitalVideoCastMember::isOutsideSegment() {
+	if (!_channel || !_video || !_video->isVideoLoaded())
+		return false;
+
+	int time = getMovieCurrentTime();
+	int stopTime = _channel->_stopTime ? _channel->_stopTime : getMovieTotalTime();
+	return time < _channel->_startTime || time > stopTime;
 }
 
 void DigitalVideoCastMember::setStopTime(int stamp) {
@@ -951,6 +969,12 @@ void DigitalVideoCastMember::setMovieTime(int units) {
 
 	// startTime and stopTime are always in ticks (1/60)
 	// movieTime and duration are always in scaling units (1/digitalVideoTimeScale)
+
+	// A playing movie can't go before its startTime. Checked in D4 for Windows.
+	if (g_director->getVersion() >= 400 && g_director->getVersion() < 500 &&
+			_channel && _channel->_movieRate != 0.0)
+		units = MAX(units, _channel->_startTime);
+
 	_video->seek(timestampFor(units));
 	afterSeek();
 }
@@ -990,7 +1014,8 @@ void DigitalVideoCastMember::setMovieRate(double rate) {
 		if (!_video->isPlaying())
 			_video->start();
 
-		if (shouldRewindOnPlay())
+		if (shouldRewindOnPlay() ||
+				(g_director->getVersion() >= 400 && g_director->getVersion() < 500 && isOutsideSegment()))
 			rewindVideo();
 	}
 
