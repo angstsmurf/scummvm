@@ -848,7 +848,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			*(d.u.s) = g_director->_wm->getMenuItemName(menuItem);
 			break;
 		case kTheScript:
-			d = g_director->_wm->getMenuItemAction(menuItem);
+			d = Datum(_menuScripts.getValOrDefault(g_director->_wm->getMenuItemAction(menuItem)));
 			break;
 		default:
 			warning("Lingo::getTheEntity(): Unprocessed setting field \"%s\" of entity %s", field2str(field), entity2str(entity));
@@ -1419,6 +1419,7 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 			while (mainArchive->getScriptContext(kEventScript, commandId))
 				commandId++;
 			mainArchive->replaceCode(d.asString(), kEventScript, commandId);
+			_menuScripts[commandId] = d.asString();
 
 			g_director->_wm->setMenuItemAction(menuItem, commandId);
 		}

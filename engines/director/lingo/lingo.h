@@ -604,6 +604,9 @@ public:
 
 	DatumHash _globalvars;
 
+	// The scripts of the menu items as text, by the id of their event script
+	Common::HashMap<int, Common::String> _menuScripts;
+
 	FuncHash _functions;
 
 	Common::HashMap<int, const LingoV4Bytecode *> _lingoV4;

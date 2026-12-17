@@ -869,6 +869,7 @@ void Lingo::resetLingoGo() {
 
 void Lingo::cleanupLingo() {
 	g_director->_wm->removeMenu();
+	_menuScripts.clear();
 
 	while (_state->callstack.size()) {
 		popContext(true);

@@ -3345,7 +3345,9 @@ void LB::b_installMenu(int nargs) {
 				while (mainArchive->getScriptContext(kEventScript, commandId)) {
 					commandId++;
 				}
-				mainArchive->replaceCode(command.decode(Common::kMacRoman), kEventScript, commandId);
+				Common::U32String script = command.decode(Common::kMacRoman);
+				mainArchive->replaceCode(script, kEventScript, commandId);
+				g_lingo->_menuScripts[commandId] = script.encode();
 				debugC(3, kDebugLoading, "LB::b_installMenu(): %s -> %s (EventScript %d)", text.c_str(), command.c_str(), commandId);
 				submenuText += Common::String::format("[%d];", commandId);
 			} else {
