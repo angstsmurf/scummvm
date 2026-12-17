@@ -1410,7 +1410,8 @@ Common::String Datum::asString(bool printonly) const {
 		s = Common::String::format("menu(%d, %d)", u.menu->menuIdNum, u.menu->menuItemIdNum);
 		break;
 	case PICTUREREF:
-		s = Common::String::format("picture: %p", (void*)u.picture->_picture);
+		// D4 prints a handle number, like <5 158>
+		s = Common::String::format("<5 %d>", (int)(((uintptr)u.picture->_picture >> 4) & 0x3ff));
 		break;
 	case COLORREF:
 		if (u.color->isRGB)
