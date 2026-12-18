@@ -343,6 +343,168 @@ void drawWindowsLine(Graphics::Primitives &primitives, Common::Point a, Common::
 	}
 }
 
+/**
+ * The span of one row of a Mac oval, stepped from row to row the way
+ * QuickDraw does it. Both edges start at the middle of the oval box and move
+ * out or in by half a pixel at a time, until the area swept so far, scaled by
+ * the squared aspect ratio, reaches the target for that row. That target is
+ * the squared half height minus the squared distance of the row's centre
+ * from the middle, in doubled units. All arithmetic is done in 16.16 and
+ * 32.32 fixed point, wrapping as the 68k registers would.
+ */
+struct MacOvalScan {
+	int top = 0;
+	int bottom = 0;
+	int rowCounter = 0;
+	int32 target = 0;
+	uint64 area = 0;
+	uint64 areaStep = 0;
+	uint64 areaStepInc = 0;
+	int32 left = 0;		// 16.16
+	int32 right = 0;	// 16.16, exclusive
+
+	void init(const Common::Rect &r, int ovalWidth, int ovalHeight) {
+		top = r.top;
+		bottom = r.bottom;
+		ovalWidth = CLIP<int>(ovalWidth, 0, r.width());
+		ovalHeight = CLIP<int>(ovalHeight, 0, r.height());
+		left = (int32)((uint32)r.left << 16) + ovalWidth * 0x8000;
+		right = (int32)((uint32)r.right << 16) - ovalWidth * 0x8000 + 0x8000;
+		rowCounter = 1 - ovalHeight;
+		target = 2 * ovalHeight - 1;
+		area = 0;
+		// Height over width in 16.16, rounded towards zero; division by
+		// zero gives the largest positive value
+		uint32 ratio;
+		if (ovalWidth == 0)
+			ratio = 0x7fffffff;
+		else
+			ratio = (uint32)(((int64)ovalHeight << 16) / ovalWidth);
+		areaStep = (uint64)ratio * ratio;
+		areaStepInc = areaStep * 2;
+	}
+
+	int32 areaInt() const { return (int32)(uint32)(area >> 32); }
+
+	// Moves the span to row y, if y lies within the oval
+	void bump(int y) {
+		if (y < top || y >= bottom)
+			return;
+		int counter = rowCounter;
+		rowCounter += 2;
+		// Guard against a degenerate oval that would never settle
+		int guard = 0x20000;
+		while (areaInt() < target && guard-- > 0) {
+			right += 0x8000;
+			left -= 0x8000;
+			area += areaStep;
+			areaStep += areaStepInc;
+		}
+		while (areaInt() > target && guard-- > 0) {
+			right -= 0x8000;
+			left += 0x8000;
+			areaStep -= areaStepInc;
+			area -= areaStep;
+		}
+		target -= 4 * (counter + 1);
+	}
+
+	int leftInt() const { return left >> 16; }
+	int rightInt() const { return right >> 16; }
+};
+
+void drawMacSpan(Graphics::Primitives &primitives, const Common::Rect &clip, int x1, int x2, int y, uint32 color, void *data) {
+	x1 = MAX<int>(x1, clip.left);
+	x2 = MIN<int>(x2, clip.right);
+	for (int x = x1; x < x2; x++)
+		primitives.drawPoint(x, y, color, data);
+}
+
+/**
+ * Paints or frames a rectangle, round rectangle or oval as QuickDraw does.
+ * ovalWidth/ovalHeight are the corner oval's diameters: 0 for a rectangle,
+ * the box size for an oval. A frame (penSize > 0) is the shape minus the same
+ * shape on the box inset by the pen, with corner ovals 2 * penSize smaller;
+ * when that inset box is empty the whole shape is painted. Rows of a round
+ * rectangle's straight sides reuse the span of the last corner row.
+ */
+void drawMacArcShape(Graphics::Primitives &primitives, const Common::Rect &r, int ovalWidth, int ovalHeight, int penSize, uint32 color, void *data) {
+	if (r.isEmpty())
+		return;
+
+	MacOvalScan outer, inner;
+	outer.init(r, ovalWidth, ovalHeight);
+	int sideTop = r.top + (ovalHeight >> 1);
+	int sideBottom = sideTop + r.height() - ovalHeight;
+
+	bool hollow = false;
+	if (penSize > 0 && r.left + penSize < r.right - penSize && r.top + penSize < r.bottom - penSize) {
+		hollow = true;
+		inner.init(Common::Rect(r.left + penSize, r.top + penSize, r.right - penSize, r.bottom - penSize),
+			ovalWidth - 2 * penSize, ovalHeight - 2 * penSize);
+	}
+
+	for (int y = r.top; y < r.bottom; y++) {
+		if (y < sideTop || y >= sideBottom) {
+			outer.bump(y);
+			if (hollow)
+				inner.bump(y);
+		}
+		if (hollow && y >= inner.top && y < inner.bottom) {
+			drawMacSpan(primitives, r, outer.leftInt(), inner.leftInt(), y, color, data);
+			drawMacSpan(primitives, r, inner.rightInt(), outer.rightInt(), y, color, data);
+		} else {
+			drawMacSpan(primitives, r, outer.leftInt(), outer.rightInt(), y, color, data);
+		}
+	}
+}
+
+/**
+ * A QuickDraw line from a to b drawn with a square pen of penSize. The pen
+ * hangs below and to the right of the points, so the line covers the box of
+ * both points grown by the pen. Straight lines fill that box. A slanted line
+ * is one span per row whose edges move by the slope (dh/dv in 16.16, rounded
+ * towards zero) each row, set up so that the pen's corners touch both points.
+ */
+void drawMacLine(Graphics::Primitives &primitives, Common::Point a, Common::Point b, int penSize, uint32 color, void *data) {
+	if (penSize <= 0)
+		return;
+	Common::Rect box(MIN(a.x, b.x), MIN(a.y, b.y), MAX(a.x, b.x) + penSize, MAX(a.y, b.y) + penSize);
+	if (a.x == b.x || a.y == b.y) {
+		for (int y = box.top; y < box.bottom; y++)
+			drawMacSpan(primitives, box, box.left, box.right, y, color, data);
+		return;
+	}
+	if (a.y > b.y)
+		SWAP(a, b);
+
+	int32 slope = (int32)(((int64)(b.x - a.x) << 16) / (b.y - a.y));
+	int32 drift = penSize * slope;
+	int32 left = (int32)((uint32)a.x << 16) + 0x8000;
+	int32 right = left + (int32)((uint32)penSize << 16);
+	left += slope >> 1;
+	right += slope >> 1;
+	if (slope >= 0) {
+		left -= drift;
+		if (slope < 0x10000)
+			left += slope;
+		else
+			right -= 0x10000;
+	} else {
+		right -= drift;
+		if (slope < -0x10000)
+			left += 0x10000;
+		else
+			right += slope;
+	}
+
+	for (int y = box.top; y < box.bottom; y++) {
+		drawMacSpan(primitives, box, left >> 16, right >> 16, y, color, data);
+		left += slope;
+		right += slope;
+	}
+}
+
 } // End of anonymous namespace
 
 /**
@@ -1214,74 +1376,165 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 		ms->blendBuf = &blendBuf;
 	}
 
-	switch (ms->spriteType) {
-	case kRectangleSprite:
-		ms->pd = &plotFill;
-		primitives->drawFilledRect1(fillAreaRect, ms->foreColor, this);
-		// fall through
-	case kOutlinedRectangleSprite:
-		// if we have lineSize <= 0, means we are not drawing anything. so we may return directly.
-		if (ms->lineSize <= 0)
-			break;
-		ms->pd = &plotStroke;
-
-		if (!outline)
-			ms->tile = nullptr;
-
-		primitives->drawRect1(strokeRect, ms->foreColor, this);
-		break;
-	case kRoundedRectangleSprite:
-		ms->pd = &plotFill;
-		primitives->drawRoundRect1(fillAreaRect, 12, ms->foreColor, true, this);
-		// fall through
-	case kOutlinedRoundedRectangleSprite:
-		if (ms->lineSize <= 0)
-			break;
-		ms->pd = &plotStroke;
-
-		if (!outline)
-			ms->tile = nullptr;
-
-		primitives->drawRoundRect1(strokeRect, 12, ms->foreColor, false, this);
-		break;
-	case kOvalSprite:
-		ms->pd = &plotFill;
-		if (d->getPlatform() == Common::kPlatformWindows)
-			drawWindowsOval(*primitives, fillAreaRect, ms->lineSize, true, ms->foreColor, this);
-		else
-			primitives->drawEllipse(fillAreaRect.left, fillAreaRect.top, fillAreaRect.right, fillAreaRect.bottom, ms->foreColor, true, this);
-		// Windows draws no frame around a filled oval (T_SPRT18)
-		if (d->getPlatform() == Common::kPlatformWindows)
-			break;
-		// fall through
-	case kOutlinedOvalSprite:
-		if (ms->lineSize <= 0)
-			break;
-		if (d->getPlatform() == Common::kPlatformWindows) {
-			// The frame is drawn in single pixels inside the oval
+	// Mac Director draws its shapes with QuickDraw (D3 L-Zone FUN_00042162,
+	// D4 FUN_0005de82). The pen is lineSize; with a pen the fill goes on the
+	// box inset by it, and only then is there a frame. Round rectangles have
+	// 24-pixel corner ovals on the frame and 16-pixel ones on the fill. D3
+	// fills first, D4 frames first; it shows where the two overlap.
+	bool macShapes = d->getPlatform() != Common::kPlatformWindows && d->getVersion() < 700;
+	if (macShapes) {
+		int pen = MAX<int>(ms->lineSize, 0);
+		bool filled = (ms->spriteType == kRectangleSprite || ms->spriteType == kRoundedRectangleSprite
+				|| ms->spriteType == kOvalSprite);
+		auto shapeCorners = [&](bool frame, const Common::Rect &r, int &ow, int &oh) {
+			switch (ms->spriteType) {
+			case kRoundedRectangleSprite:
+			case kOutlinedRoundedRectangleSprite:
+				ow = oh = frame ? 24 : 16;
+				break;
+			case kOvalSprite:
+			case kOutlinedOvalSprite:
+				ow = r.width();
+				oh = r.height();
+				break;
+			default:
+				ow = oh = 0;
+				break;
+			}
+		};
+		auto drawFill = [&]() {
+			if (!filled)
+				return;
+			Common::Rect r = fillAreaRect;
+			if (pen > 0) {
+				if (r.width() <= 2 * pen || r.height() <= 2 * pen)
+					return;
+				r.grow(-pen);
+			}
+			int ow, oh;
+			shapeCorners(false, r, ow, oh);
+			ms->pd = &plotFill;
+			drawMacArcShape(*primitives, r, ow, oh, 0, ms->foreColor, this);
+		};
+		auto drawFrame = [&]() {
+			if (pen <= 0)
+				return;
+			Common::Rect r = fillAreaRect;
+			int ow, oh;
+			shapeCorners(true, r, ow, oh);
 			ms->pd = &plotFrame;
 			if (!outline)
 				ms->tile = nullptr;
-			drawWindowsOval(*primitives, fillAreaRect, ms->lineSize, false, ms->foreColor, this);
+			drawMacArcShape(*primitives, r, ow, oh, pen, ms->foreColor, this);
+		};
+
+		switch (ms->spriteType) {
+		case kRectangleSprite:
+		case kOutlinedRectangleSprite:
+		case kRoundedRectangleSprite:
+		case kOutlinedRoundedRectangleSprite:
+		case kOvalSprite:
+		case kOutlinedOvalSprite:
+			if (d->getVersion() < 400) {
+				drawFill();
+				drawFrame();
+			} else {
+				drawFrame();
+				drawFill();
+			}
+			break;
+		case kLineTopBottomSprite:
+		case kLineBottomTopSprite: {
+			// No line without a pen. The line runs between the corners of
+			// the box shrunk by the pen; a box no bigger than the pen is
+			// painted whole
+			if (pen <= 0)
+				break;
+			ms->pd = &plotFrame;
+			const Common::Rect &r = fillAreaRect;
+			if (r.left < r.right - pen && r.top < r.bottom - pen) {
+				if (ms->spriteType == kLineTopBottomSprite)
+					drawMacLine(*primitives, Common::Point(r.left, r.top), Common::Point(r.right - pen, r.bottom - pen), pen, ms->foreColor, this);
+				else
+					drawMacLine(*primitives, Common::Point(r.left, r.bottom - pen), Common::Point(r.right - pen, r.top), pen, ms->foreColor, this);
+			} else {
+				drawMacArcShape(*primitives, r, 0, 0, 0, ms->foreColor, this);
+			}
 			break;
 		}
-		ms->pd = &plotStroke;
+		default:
+			warning("DirectorPlotData::inkBlitShape: Expected shape type but got type %d", ms->spriteType);
+		}
+	} else {
+		switch (ms->spriteType) {
+		case kRectangleSprite:
+			ms->pd = &plotFill;
+			primitives->drawFilledRect1(fillAreaRect, ms->foreColor, this);
+			// fall through
+		case kOutlinedRectangleSprite:
+			// if we have lineSize <= 0, means we are not drawing anything. so we may return directly.
+			if (ms->lineSize <= 0)
+				break;
+			ms->pd = &plotStroke;
 
-		if (!outline)
-			ms->tile = nullptr;
+			if (!outline)
+				ms->tile = nullptr;
 
-		primitives->drawEllipse(strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom, ms->foreColor, false, this);
-		break;
-	case kLineTopBottomSprite:
-		ms->pd = &plotStroke;
-		primitives->drawLine(strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom, ms->foreColor, this);
-		break;
-	case kLineBottomTopSprite:
-		ms->pd = &plotStroke;
-		primitives->drawLine(strokeRect.left, strokeRect.bottom, strokeRect.right, strokeRect.top, ms->foreColor, this);
-		break;
-	default:
-		warning("DirectorPlotData::inkBlitShape: Expected shape type but got type %d", ms->spriteType);
+			primitives->drawRect1(strokeRect, ms->foreColor, this);
+			break;
+		case kRoundedRectangleSprite:
+			ms->pd = &plotFill;
+			primitives->drawRoundRect1(fillAreaRect, 12, ms->foreColor, true, this);
+			// fall through
+		case kOutlinedRoundedRectangleSprite:
+			if (ms->lineSize <= 0)
+				break;
+			ms->pd = &plotStroke;
+
+			if (!outline)
+				ms->tile = nullptr;
+
+			primitives->drawRoundRect1(strokeRect, 12, ms->foreColor, false, this);
+			break;
+		case kOvalSprite:
+			ms->pd = &plotFill;
+			if (d->getPlatform() == Common::kPlatformWindows)
+				drawWindowsOval(*primitives, fillAreaRect, ms->lineSize, true, ms->foreColor, this);
+			else
+				primitives->drawEllipse(fillAreaRect.left, fillAreaRect.top, fillAreaRect.right, fillAreaRect.bottom, ms->foreColor, true, this);
+			// Windows draws no frame around a filled oval (T_SPRT18)
+			if (d->getPlatform() == Common::kPlatformWindows)
+				break;
+			// fall through
+		case kOutlinedOvalSprite:
+			if (ms->lineSize <= 0)
+				break;
+			if (d->getPlatform() == Common::kPlatformWindows) {
+				// The frame is drawn in single pixels inside the oval
+				ms->pd = &plotFrame;
+				if (!outline)
+					ms->tile = nullptr;
+				drawWindowsOval(*primitives, fillAreaRect, ms->lineSize, false, ms->foreColor, this);
+				break;
+			}
+			ms->pd = &plotStroke;
+
+			if (!outline)
+				ms->tile = nullptr;
+
+			primitives->drawEllipse(strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom, ms->foreColor, false, this);
+			break;
+		case kLineTopBottomSprite:
+			ms->pd = &plotStroke;
+			primitives->drawLine(strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom, ms->foreColor, this);
+			break;
+		case kLineBottomTopSprite:
+			ms->pd = &plotStroke;
+			primitives->drawLine(strokeRect.left, strokeRect.bottom, strokeRect.right, strokeRect.top, ms->foreColor, this);
+			break;
+		default:
+			warning("DirectorPlotData::inkBlitShape: Expected shape type but got type %d", ms->spriteType);
+		}
 	}
 
 	if (alpha) {
