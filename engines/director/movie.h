@@ -121,6 +121,10 @@ public:
 	bool eraseCastMember(CastMemberID memberID);
 	bool duplicateCastMember(CastMemberID source, CastMemberID target);
 	CastMemberID getCastMemberIDByMember(int memberID);
+	// A bare member number in a movie converted from D4 with a shared cast:
+	// numbers from the shared cast's old first slot on name that castLib
+	CastMemberID resolveLegacyMemberNumber(int memberID);
+	int legacyMemberNumber(const CastMemberID &id);
 	int getCastLibIDByName(const Common::String &name);
 	void setCastLibName(const Common::String &name, int castLib);
 	CastMemberID getCastMemberIDByName(const Common::String &name);
@@ -193,6 +197,8 @@ public:
 	Common::String _createdBy;
 	Common::String _changedBy;
 	Common::String _origDirectory;
+	uint16 _legacySharedCastLib;
+	uint16 _legacySharedBase;
 	CastMemberID _defaultPalette;
 
 	bool _videoPlayback;

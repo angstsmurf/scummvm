@@ -2166,8 +2166,9 @@ CastMemberID Lingo::resolveCastMember(const Datum &memberID, const Datum &castLi
 		break;
 	case INT:
 	case FLOAT: {
-			// Composite ID
-			CastMemberID multi = CastMemberID().fromMultiplex(memberID.asInt());
+			// Composite ID, or an old shared cast slot number
+			CastMemberID multi = libID > 0 ? CastMemberID().fromMultiplex(memberID.asInt())
+					: movie->resolveLegacyMemberNumber(memberID.asInt());
 			// All numbers up to 0x20000 count as castLib 1, aka DEFAULT_CAST_LIB
 			// If the castLib is defined, then use the masked-off member number but
 			// override the castLib.
@@ -2211,7 +2212,9 @@ CastMemberID Lingo::toCastMemberID(const Datum &member, const Datum &castLib) {
 		if (member.isCastRef()) {
 			res = member.asMemberID();
 		} else if (member.isNumeric()) {
-			res = movie->getCastMemberIDByMember(member.asInt());
+			res = movie->resolveLegacyMemberNumber(member.asInt());
+			if (res.castLib == DEFAULT_CAST_LIB)
+				res = movie->getCastMemberIDByMember(member.asInt());
 		} else {
 			res = movie->getCastMemberIDByName(member.asString());
 		}
@@ -2227,9 +2230,12 @@ CastMemberID Lingo::toCastMemberID(const Datum &member, const Datum &castLib) {
 		if (member.isCastRef()) {
 			res = member.asMemberID();
 		} else if (member.isNumeric()) {
-			res = CastMemberID().fromMultiplex(member.asInt());
-			if (libId != 0)
+			if (libId == 0) {
+				res = movie->resolveLegacyMemberNumber(member.asInt());
+			} else {
+				res = CastMemberID().fromMultiplex(member.asInt());
 				res.castLib = libId;
+			}
 		} else {
 			res = movie->getCastMemberIDByNameAndType(member.asString(), libId, kCastTypeAny);
 		}

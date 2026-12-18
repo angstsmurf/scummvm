@@ -3012,7 +3012,7 @@ void LB::b_duplicate(int nargs) {
 		if (from.type != CASTREF)
 			error("b_duplicate(): expected CASTREF for from, got %s", from.type2str());
 		if (to.type == INT)
-			to = Datum(CastMemberID(to.asInt(), DEFAULT_CAST_LIB));
+			to = Datum(movie->resolveLegacyMemberNumber(to.asInt()));
 		else if (to.type != CASTREF)
 			error("b_duplicate(): expected CASTREF or INT for to, got %s", to.type2str());
 	} else if (nargs == 1) {
@@ -3423,9 +3423,10 @@ void LB::b_move(int nargs) {
 	src = g_lingo->pop();
 
 	// Convert dest datum to type CASTREF if it is INT.
-	// Confirmed to always move to DEFAULT_CAST_LIB in D5
+	// Confirmed to always move to DEFAULT_CAST_LIB in D5, unless the
+	// number is an old shared cast slot (T_LEGN01)
 	if (dest.type == INT) {
-		dest = Datum(CastMemberID(dest.asInt(), DEFAULT_CAST_LIB));
+		dest = Datum(g_director->getCurrentMovie()->resolveLegacyMemberNumber(dest.asInt()));
 	}
 
 	// No need to move if src and dest are same

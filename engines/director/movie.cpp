@@ -75,6 +75,8 @@ Movie::Movie(Window *window) {
 	_version = 0;
 	_platform = Common::kPlatformMacintosh;
 	_allowOutdatedLingo = false;
+	_legacySharedCastLib = 0;
+	_legacySharedBase = 0;
 	_remapPalettesWhenNeeded = false;
 
 	_movieArchive = nullptr;
@@ -479,6 +481,18 @@ void Movie::loadFileInfo(Common::SeekableReadStreamEndian &stream) {
 			preload = READ_LE_INT16(fileInfo.strings[4].data);
 	}
 
+	// Update Movies keeps the D4 slot numbers of the old shared cast:
+	// entry 5 names its castLib, entry 6 its first old slot. Real D5
+	// resolves a bare member number from that slot on into the castLib
+	// and reports "the number of member" in the old numbering (T_LEGN01).
+	_legacySharedCastLib = _legacySharedBase = 0;
+	if (_version >= kFileVer500 && fileInfo.strings.size() >= 7 &&
+			fileInfo.strings[5].len == 2 && fileInfo.strings[6].len == 2) {
+		_legacySharedCastLib = READ_BE_UINT16(fileInfo.strings[5].data);
+		_legacySharedBase = READ_BE_UINT16(fileInfo.strings[6].data);
+		debugC(2, kDebugLoading, "VWFI: legacy shared cast: castLib %d from member %d", _legacySharedCastLib, _legacySharedBase);
+	}
+
 	if (debugChannelSet(3, kDebugLoading)) {
 		debug("VWFI: flags: %d", fileInfo.flags);
 		debug("VWFI: allow outdated lingo: %d", _allowOutdatedLingo);
@@ -771,6 +785,21 @@ CastMemberID Movie::getCastMemberIDByMember(int memberID) {
 		warning("Movie::getCastMemberIDByMemberID: No match found for member ID %d", memberID);
 	}
 	return result;
+}
+
+CastMemberID Movie::resolveLegacyMemberNumber(int memberID) {
+	if (_legacySharedBase > 1 && _legacySharedCastLib > DEFAULT_CAST_LIB &&
+			memberID >= _legacySharedBase && memberID < 0x20000 &&
+			_casts.contains(_legacySharedCastLib))
+		return CastMemberID(memberID - _legacySharedBase + 1, _legacySharedCastLib);
+	return CastMemberID().fromMultiplex(memberID);
+}
+
+int Movie::legacyMemberNumber(const CastMemberID &id) {
+	if (_legacySharedBase > 1 && _legacySharedCastLib > DEFAULT_CAST_LIB &&
+			id.castLib == _legacySharedCastLib && id.member > 0)
+		return id.member + _legacySharedBase - 1;
+	return -1;
 }
 
 int Movie::getCastLibIDByName(const Common::String &name) {

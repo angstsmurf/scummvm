@@ -250,7 +250,9 @@ Datum CastMember::getField(int field) {
 		break;
 	case kTheNumber:
 		if (g_director->getVersion() >= 500) {
-			d = CastMemberID(_castId, _cast->_castLibID).toMultiplex();
+			Movie *movie = g_director->getCurrentMovie();
+			int legacy = movie ? movie->legacyMemberNumber(CastMemberID(_castId, _cast->_castLibID)) : -1;
+			d = legacy > 0 ? legacy : CastMemberID(_castId, _cast->_castLibID).toMultiplex();
 		} else {
 			d = _castId;
 		}
