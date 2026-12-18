@@ -3252,14 +3252,16 @@ Datum Lingo::getTheTime(int field) {
 }
 
 Datum Lingo::getTheDeskTopRectList() {
-	// Returns dimensions of each monitor
+	// Returns dimensions of each monitor. Without the desktop the
+	// screen shrinks to the stage, so report the desktop size the game
+	// runs in (640x480 for GF_640x480), not the screen surface.
 	Datum monitorSize;
 	monitorSize.type = RECT;
 	monitorSize.u.farr = new FArray;
 	monitorSize.u.farr->arr.push_back(0);
 	monitorSize.u.farr->arr.push_back(0);
-	monitorSize.u.farr->arr.push_back(g_director->getMacWindowManager()->getWidth());
-	monitorSize.u.farr->arr.push_back(g_director->getMacWindowManager()->getHeight());
+	monitorSize.u.farr->arr.push_back(g_director->_wmWidth);
+	monitorSize.u.farr->arr.push_back(g_director->_wmHeight);
 
 	Datum d;
 	d.type = ARRAY;
