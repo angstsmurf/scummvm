@@ -2275,6 +2275,25 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 			sound1.asString().c_str(), sound1Changed, sound->isChannelPuppet(1), _currentFrame->_mainChannels.soundType1, sound->getChannelVolume(1),
 			sound2.asString().c_str(), sound2Changed, sound->isChannelPuppet(2), _currentFrame->_mainChannels.soundType2, sound->getChannelVolume(2));
 
+	// Win D4 (MacroMix): a looping sound whose channel turns empty plays to
+	// the end of its loop only when the other score channel changes nothing
+	// in the same update. If that one starts or stops a sound, the loop is
+	// cut at once (T_SNDZ02/03; The Rat's slider loop, frame 8 of THERAT.EXE
+	// goes from sound 1 = 105 to sound 2 = 105). Mac D4 keeps every channel
+	// apart (Jewels FUN_0001b602, one Sound Manager channel each).
+	const bool winD4 = !puppetOnly && _version >= kFileVer400 && _version < kFileVer500 &&
+		g_director->getPlatform() == Common::kPlatformWindows;
+	bool hadLoop[3] = { false, false, false };
+	bool wasActive[3] = { false, false, false };
+	SoundID lastSound[3];
+	if (winD4) {
+		for (int i = 1; i <= 2; i++) {
+			hadLoop[i] = sound->hasLoopToRelease(i);
+			wasActive[i] = sound->isChannelActive(i);
+			lastSound[i] = sound->getLastPlayedSound(i);
+		}
+	}
+
 	if (sound->isChannelPuppet(1)) {
 		sound->playPuppetSound(1);
 	} else if (!puppetOnly && sound1Changed) {
@@ -2292,6 +2311,22 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 			sound->playExternalSound(_currentFrame->_mainChannels.soundType2, _currentFrame->_mainChannels.sound2.member, 2);
 		} else {
 			sound->playCastMember(sound2, 2);
+		}
+	}
+
+	if (winD4) {
+		bool released[3] = { false, false, false };
+		bool changed[3] = { false, false, false };
+		for (int i = 1; i <= 2; i++) {
+			bool active = sound->isChannelActive(i);
+			released[i] = hadLoop[i] && !sound->hasLoopToRelease(i) && active;
+			changed[i] = !(sound->getLastPlayedSound(i) == lastSound[i]) && (wasActive[i] || active);
+		}
+		for (int i = 1; i <= 2; i++) {
+			if (released[i] && changed[3 - i]) {
+				debugC(5, kDebugSound, "Score::playSoundChannel(): channel %d changed, cutting the released loop in channel %d", 3 - i, i);
+				sound->stopSound(i);
+			}
 		}
 	}
 

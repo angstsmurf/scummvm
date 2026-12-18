@@ -430,6 +430,16 @@ uint32 DirectorSound::getChannelEndTime(int soundChannel) {
 	return _channels[soundChannel]->lengthMs;
 }
 
+bool DirectorSound::hasLoopToRelease(int soundChannel) {
+	return assertChannel(soundChannel) && _channels[soundChannel]->loopPtr;
+}
+
+SoundID DirectorSound::getLastPlayedSound(int soundChannel) {
+	if (!assertChannel(soundChannel))
+		return SoundID();
+	return _channels[soundChannel]->lastPlayedSound;
+}
+
 bool DirectorSound::isChannelActive(int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return false;

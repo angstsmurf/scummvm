@@ -231,6 +231,8 @@ public:
 	bool fadeChannels();
 
 	bool isChannelActive(int soundChannel);
+	bool hasLoopToRelease(int soundChannel);
+	SoundID getLastPlayedSound(int soundChannel);
 	uint32 getChannelElapsedTime(int soundChannel);
 	uint32 getChannelEndTime(int soundChannel);
 	uint8 getChannelVolume(int soundChannel);
