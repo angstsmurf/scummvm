@@ -4694,6 +4694,11 @@ static const DirectorGameDescription gameDescriptions[] = {
 								"MMVLogo.Dxr",				"d:8971eb558c342d539aef41bf0b6e1268", 81586, 404),
 	WINGAME2("gusolis", "",		"CYBEROP.EXE",              "t:f5d3263ba73e2d069de2bc50e56f8f99", 686707,
 								"MMVLOGO.DXR",				"d:8971eb558c342d539aef41bf0b6e1268", 81586, 404),
+	// From the Club KidSoft Demo CD (1995): same projectors, unprotected movies
+	MACGAME2("gusolis", "Club KidSoft", "Gus Goes to Cyberopolis", "r:68ed73866232194a9a5609040dc1f242", 291988,
+								"MMVLogo.dir",				"d:5a95e40a19d29ce55a02880f89535ba1", 89418, 404),
+	WINGAME2("gusolis", "Club KidSoft", "CYBEROP.EXE",       "t:f5d3263ba73e2d069de2bc50e56f8f99", 686707,
+								"MMVLOGO.DIR",				"d:5a95e40a19d29ce55a02880f89535ba1", 89418, 404),
 
 	MACGAME1("guspark", "",		"Gus goes to CyberStone Park", "r:ccfbfc1a0ac231db40a250babaa6ad7c", 285282, 404),
 	MACGAME1("guspark", "",		"Gus goes to CyberStone Park", "tr:6cb8084d74e94d6f04f619ee9b423a06", 288490, 404),
