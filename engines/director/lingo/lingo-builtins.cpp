@@ -4629,7 +4629,7 @@ void SoundChannelObject::m_play(int nargs) {
 		bool keepFade = chan && chan->fade;
 		if (keepFade)
 			fade = *chan->fade;
-		soundManager->playCastMember(id, channel, true);
+		soundManager->playCastMember(id, channel, true, g_director->getCurrentWindow());
 		if (keepFade) {
 			int left = fade.totalTicks - (g_director->getMacTicks() - fade.startTicks);
 			if (left > 0) {

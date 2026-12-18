@@ -716,6 +716,10 @@ void Window::loadNewSharedCast(Cast *previousSharedCast) {
 
 bool Window::loadNextMovie() {
 	_soundManager->changingMovie();
+	// A window shares the stage's sound channels; its puppet sounds end
+	// with its movie, like the stage's (D4 go movie resets puppets).
+	if (getSoundManager() != _soundManager)
+		getSoundManager()->forgetPuppets(this);
 	_newMovieStarted = true;
 	_newMovieFirstDraw = true;
 	_currentPath = Common::firstPathComponents(_nextMovie.movie, g_director->_dirSeparator);

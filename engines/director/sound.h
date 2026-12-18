@@ -40,6 +40,8 @@ namespace Common {
 namespace Director {
 
 class AudioDecoder;
+class Movie;
+class Window;
 
 struct FadeParams {
 	int startVol;
@@ -141,6 +143,9 @@ struct SoundID {
 struct SoundChannel {
 	Audio::SoundHandle handle;
 	SoundID lastPlayedSound;
+	// The window whose cast lastPlayedSound is in. The stage and every
+	// window share these channels, but member numbers belong to one movie.
+	Window *lastPlayedWindow;
 	bool stopOnZero; // Should the sound be stopped when the channel contains cast member 0?
 	bool fromLastMovie; // Was this sound carried over from a movie switch?
 	byte volume;
@@ -151,6 +156,12 @@ struct SoundChannel {
 
 	// a non-zero sound ID if the channel is a puppet. i.e. it's controlled by lingo
 	SoundID puppet;
+	Window *puppetWindow; // the window whose Lingo set the puppet sound
+	// The windows whose score has this channel as a puppet (nullptr = the
+	// stage). D4 keeps the puppet flags per window but one record of the
+	// channel's sound for all (Mac D4 Jewels: Lingo mask at +0x1074 of each
+	// score state, the sound record at A5-0x1a96; T_SNDW01).
+	Common::Array<Window *> puppetHolders;
 	bool newPuppet;
 	bool restartOnEnable; // was this puppet sound cut off by the soundEnabled?
 
@@ -165,8 +176,8 @@ struct SoundChannel {
 	// The length of the playing sound in milliseconds, 0 if not known
 	uint32 lengthMs;
 
-	SoundChannel(): handle(), lastPlayedSound(SoundID()), stopOnZero(true), fromLastMovie(false), volume(255), originalRate(-1),
-		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), newPuppet(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
+	SoundChannel(): handle(), lastPlayedSound(SoundID()), lastPlayedWindow(nullptr), stopOnZero(true), fromLastMovie(false), volume(255), originalRate(-1),
+		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), puppetWindow(nullptr), newPuppet(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
 		lastCuePointIndex(-1) {}
 };
 
@@ -202,8 +213,10 @@ public:
 	void playMCI(Audio::SeekableAudioStream *stream, uint32 from, uint32 to);
 	void stopMCI(Audio::SeekableAudioStream *stream);
 	void playStream(Audio::AudioStream &stream, int soundChannel);
-	void playSound(SoundID soundId, int soundChannel, bool forPuppet = false);
-	void playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet = false);
+	// source is the window whose cast the member is in; nullptr is the stage
+	void playSound(SoundID soundId, int soundChannel, bool forPuppet = false, Window *source = nullptr);
+	void playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet = false, Window *source = nullptr);
+	void forgetWindow(Window *window);
 	void playExternalSound(uint16 menu, uint16 submenu, int soundChannel);
 	void playFPlaySound(const Common::Array<Common::String> &fplayList);
 	void playFPlaySound();
@@ -214,10 +227,12 @@ public:
 	void loadSampleSounds(uint type);
 	void unloadSampleSounds();
 
-	bool isChannelPuppet(int soundChannel);
+	// window is the one whose score or Lingo asks; nullptr is the stage
+	bool isChannelPuppet(int soundChannel, Window *window = nullptr);
 	void setPuppetSound(SoundID soundId, int soundChannel);
-	void disablePuppetSound(int soundChannel);
-	void playPuppetSound(int soundChannel);
+	void disablePuppetSound(int soundChannel, Window *window = nullptr);
+	void playPuppetSound(int soundChannel, Window *window = nullptr);
+	void forgetPuppets(Window *window);
 	void playChannelSound(CastMemberID memberID, int soundChannel);
 
 	bool getSoundEnabled() { return _enable; }
@@ -253,6 +268,8 @@ public:
 private:
 	void setLastPlayedSound(int soundChannel, SoundID soundId, bool stopOnZero = true);
 	bool isLastPlayedSound(int soundChannel, const SoundID &soundId);
+	Movie *sourceMovie(Window *source) const;
+	Window *puppetHolder(Window *window) const;
 	bool shouldStopOnZero(int soundChannel);
 
 	void setChannelVolumeInternal(int soundChannel, uint8 volume);

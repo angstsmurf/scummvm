@@ -2285,8 +2285,8 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 
 	debugC(5, kDebugSound, "Score::playSoundChannel(): movie: %s, frame: %d, Sound1: %s [changed: %d, puppet: %d, type: %d, volume: %d], Sound2: %s [changed: %d, puppet: %d, type: %d, volume: %d]",
 			_movie->getMacName().c_str(), _curFrameNumber,
-			sound1.asString().c_str(), sound1Changed, sound->isChannelPuppet(1), _currentFrame->_mainChannels.soundType1, sound->getChannelVolume(1),
-			sound2.asString().c_str(), sound2Changed, sound->isChannelPuppet(2), _currentFrame->_mainChannels.soundType2, sound->getChannelVolume(2));
+			sound1.asString().c_str(), sound1Changed, sound->isChannelPuppet(1, _window), _currentFrame->_mainChannels.soundType1, sound->getChannelVolume(1),
+			sound2.asString().c_str(), sound2Changed, sound->isChannelPuppet(2, _window), _currentFrame->_mainChannels.soundType2, sound->getChannelVolume(2));
 
 	// Win D4 (MacroMix): a looping sound whose channel turns empty plays to
 	// the end of its loop only when the other score channel changes nothing
@@ -2307,23 +2307,23 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 		}
 	}
 
-	if (sound->isChannelPuppet(1)) {
-		sound->playPuppetSound(1);
+	if (sound->isChannelPuppet(1, _window)) {
+		sound->playPuppetSound(1, _window);
 	} else if (!puppetOnly && sound1Changed) {
 		if (_currentFrame->_mainChannels.soundType1 >= kMinSampledMenu && _currentFrame->_mainChannels.soundType1 <= kMaxSampledMenu) {
 			sound->playExternalSound(_currentFrame->_mainChannels.soundType1, _currentFrame->_mainChannels.sound1.member, 1);
 		} else {
-			sound->playCastMember(sound1, 1);
+			sound->playCastMember(sound1, 1, false, _window);
 		}
 	}
 
-	if (sound->isChannelPuppet(2)) {
-		sound->playPuppetSound(2);
+	if (sound->isChannelPuppet(2, _window)) {
+		sound->playPuppetSound(2, _window);
 	} else if (!puppetOnly && sound2Changed) {
 		if (_currentFrame->_mainChannels.soundType2 >= kMinSampledMenu && _currentFrame->_mainChannels.soundType2 <= kMaxSampledMenu) {
 			sound->playExternalSound(_currentFrame->_mainChannels.soundType2, _currentFrame->_mainChannels.sound2.member, 2);
 		} else {
-			sound->playCastMember(sound2, 2);
+			sound->playCastMember(sound2, 2, false, _window);
 		}
 	}
 
@@ -2345,8 +2345,8 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 
 	// Channels above 2 are only usable by Lingo.
 	if (_version >= kFileVer300) {
-		sound->playPuppetSound(3);
-		sound->playPuppetSound(4);
+		sound->playPuppetSound(3, _window);
+		sound->playPuppetSound(4, _window);
 	}
 }
 

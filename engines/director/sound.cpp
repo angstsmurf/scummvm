@@ -177,10 +177,10 @@ void DirectorSound::playStream(Audio::AudioStream &stream, int soundChannel) {
 	_channels[soundChannel]->fromLastMovie = false;
 }
 
-void DirectorSound::playSound(SoundID soundID, int soundChannel, bool forPuppet) {
+void DirectorSound::playSound(SoundID soundID, int soundChannel, bool forPuppet, Window *source) {
 	switch (soundID.type) {
 	case kSoundCast:
-		playCastMember(CastMemberID(soundID.u.cast.member, soundID.u.cast.castLib), soundChannel, forPuppet);
+		playCastMember(CastMemberID(soundID.u.cast.member, soundID.u.cast.castLib), soundChannel, forPuppet, source);
 		break;
 	case kSoundExternal:
 		playExternalSound(soundID.u.external.menu, soundID.u.external.submenu, soundChannel);
@@ -188,9 +188,56 @@ void DirectorSound::playSound(SoundID soundID, int soundChannel, bool forPuppet)
 	}
 }
 
-void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet) {
+// The movie whose cast a sound from this window is in. Windows share the
+// stage's channels, so a puppetSound in a window (Jewels of the Oracle's
+// puzzles) plays that window's member, not the stage's (#17548).
+Movie *DirectorSound::sourceMovie(Window *source) const {
+	if (!source)
+		source = _window;
+	return source ? source->getCurrentMovie() : nullptr;
+}
+
+// A window that closes leaves its sounds playing, but they now count as
+// the stage's. The stage's empty sound channel does not stop them: only a
+// new sound does (T_SNDW01). Their member numbers mean nothing to the
+// stage, so the stage's next sound is always a change.
+void DirectorSound::forgetWindow(Window *window) {
+	for (auto &it : _channels) {
+		if (it._value->lastPlayedWindow == window) {
+			it._value->lastPlayedWindow = nullptr;
+			it._value->lastPlayedSound = SoundID();
+			it._value->stopOnZero = false;
+		}
+		if (it._value->puppetWindow == window)
+			it._value->puppetWindow = nullptr;
+	}
+	forgetPuppets(window);
+}
+
+// The key for a window's puppet flags. D4 and D5 keep them per window
+// (T_SNDW01 in real Win D4 and D5); later versions are untested, so there
+// every window shares the stage's.
+Window *DirectorSound::puppetHolder(Window *window) const {
+	if (window == _window || g_director->getVersion() >= 600)
+		return nullptr;
+	return window;
+}
+
+// A window that closes or goes to another movie loses its puppet sounds.
+void DirectorSound::forgetPuppets(Window *window) {
+	if (!window || window == _window)
+		return;
+	for (auto &it : _channels) {
+		if (isChannelPuppet(it._key, window))
+			disablePuppetSound(it._key, window);
+	}
+}
+
+void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet, Window *source) {
 	if (!assertChannel(soundChannel))
 		return;
+	if (source == _window)
+		source = nullptr;
 
 	if (memberID.member == 0) {
 		// Normally cast member 0 stops the sound.
@@ -199,6 +246,13 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 		//   2. FPlay
 		//   3. non-puppet looping sounds
 		//   4. maybe more?
+		//   5. in D4, a sound another window started: the stage's empty
+		//      channel leaves a window's puppet sound alone (Mac D4
+		//      Sound_updateChannel 0x1b602 stops for an empty channel only
+		//      when the movie is not playing; T_SNDW01)
+		if (g_director->getVersion() >= 400 && g_director->getVersion() < 500 &&
+				_channels[soundChannel]->lastPlayedWindow != source)
+			return;
 		if (shouldStopOnZero(soundChannel)) {
 			stopSound(soundChannel);
 		} else if (g_director->getVersion() >= 300 && !_channels[soundChannel]->fromLastMovie) {
@@ -215,7 +269,8 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 			setLastPlayedSound(soundChannel, SoundID(), false);
 		}
 	} else {
-		CastMember *soundCast = _window->getCurrentMovie()->getCastMember(memberID);
+		Movie *movie = sourceMovie(source);
+		CastMember *soundCast = movie ? movie->getCastMember(memberID) : nullptr;
 		if (soundCast) {
 			if (soundCast->_type != kCastSound) {
 				warning("DirectorSound::playCastMember: attempted to play a non-SoundCastMember %s", memberID.asString().c_str());
@@ -225,7 +280,8 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 
 				// For a non-puppet sound, if the sound is the same ID as the last
 				// played, do nothing.
-				if (!forPuppet && isLastPlayedSound(soundChannel, memberID))
+				bool sameWindow = _channels[soundChannel]->lastPlayedWindow == source;
+				if (!forPuppet && sameWindow && isLastPlayedSound(soundChannel, memberID))
 					return;
 
 				// Mac D4 (Jewels FUN_0001b602) compares only the sound type and
@@ -234,7 +290,8 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 				// movie (Kyoto street music). It then belongs to this movie's
 				// score again: a 0 stops it.
 				if (!forPuppet && g_director->getVersion() >= 400 && g_director->getVersion() < 500 &&
-						_channels[soundChannel]->movieChanged && _channels[soundChannel]->lastPlayedSound == SoundID(kSoundCast, memberID.member, memberID.castLib)) {
+						_channels[soundChannel]->movieChanged && sameWindow &&
+						_channels[soundChannel]->lastPlayedSound == SoundID(kSoundCast, memberID.member, memberID.castLib)) {
 					setLastPlayedSound(soundChannel, _channels[soundChannel]->lastPlayedSound, !looping);
 					_channels[soundChannel]->fromLastMovie = false;
 					return;
@@ -268,6 +325,7 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 				playStream(*as, soundChannel);
 				debugC(5, kDebugSound, "DirectorSound::playCastMember(): playing cast ID %s, channel %d, looping %d, stopOnZero %d, forPuppet %d, volume %d", memberID.asString().c_str(), soundChannel, looping, stopOnZero, forPuppet, _channels[soundChannel]->volume);
 				setLastPlayedSound(soundChannel, memberID, stopOnZero);
+				_channels[soundChannel]->lastPlayedWindow = source;
 			}
 		} else {
 			warning("DirectorSound::playCastMember: couldn't find %s", memberID.asString().c_str());
@@ -301,7 +359,7 @@ void DirectorSound::setSoundEnabled(bool enabled) {
 		it._value->restartOnEnable = false;
 		if (!it._value->puppet.isZero() && !isChannelActive(it._key)) {
 			it._value->newPuppet = true;
-			playPuppetSound(it._key);
+			playPuppetSound(it._key, it._value->puppetWindow);
 		}
 	}
 }
@@ -587,7 +645,8 @@ void DirectorSound::changingMovie() {
 			const SoundID &lastPlayedSound = it._value->lastPlayedSound;
 			if (lastPlayedSound.type == kSoundCast) {
 				CastMemberID memberID(lastPlayedSound.u.cast.member, lastPlayedSound.u.cast.castLib);
-				CastMember *soundCast = _window->getCurrentMovie()->getCastMember(memberID);
+				Movie *movie = sourceMovie(it._value->lastPlayedWindow);
+				CastMember *soundCast = movie ? movie->getCastMember(memberID) : nullptr;
 				if (soundCast && soundCast->_type == kCastSound && static_cast<SoundCastMember *>(soundCast)->_looping) {
 					_mixer->loopChannel(it._value->handle);
 				}
@@ -652,42 +711,63 @@ void DirectorSound::systemBeep() {
 	_speaker->play(Audio::PCSpeaker::kWaveFormSquare, 500, 150);
 }
 
-bool DirectorSound::isChannelPuppet(int soundChannel) {
+bool DirectorSound::isChannelPuppet(int soundChannel, Window *window) {
 	if (!assertChannel(soundChannel))
 		return false;
 
-	// cast member ID 0 means "not a puppet"
-	if (_channels[soundChannel]->puppet.type == kSoundCast && _channels[soundChannel]->puppet.u.cast.member == 0)
-		return false;
-
-	return true;
+	const Common::Array<Window *> &holders = _channels[soundChannel]->puppetHolders;
+	Window *holder = puppetHolder(window);
+	for (uint i = 0; i < holders.size(); i++) {
+		if (holders[i] == holder)
+			return true;
+	}
+	return false;
 }
 
 void DirectorSound::setPuppetSound(SoundID soundId, int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return;
 
+	Window *source = g_director->getCurrentWindow();
+	if (source == _window)
+		source = nullptr;
 	_channels[soundChannel]->restartOnEnable = false;
 	if (soundId.isZero()) {
-		// If soundId is zero, kill the current sound and clear the puppet flag.
+		// If soundId is zero, kill the current sound and clear the puppet
+		// flag of this window only. Another window's score keeps the channel
+		// as a puppet, now silent, until its own puppetSound 0 (T_SNDW01).
 		stopSound(soundChannel);
-		disablePuppetSound(soundChannel);
+		disablePuppetSound(soundChannel, source);
 	} else {
 		// soundId is non-zero, set the puppet sound value to that.
 		_channels[soundChannel]->newPuppet = true;
 		_channels[soundChannel]->puppet = soundId;
+		_channels[soundChannel]->puppetWindow = source;
 		_channels[soundChannel]->stopOnZero = true;
+		if (!isChannelPuppet(soundChannel, source))
+			_channels[soundChannel]->puppetHolders.push_back(puppetHolder(source));
 	}
 }
 
-void DirectorSound::disablePuppetSound(int soundChannel) {
+// Clears the window's puppet flag and the channel's puppet sound, which all
+// windows share.
+void DirectorSound::disablePuppetSound(int soundChannel, Window *window) {
 	if (!assertChannel(soundChannel))
 		return;
 
+	Common::Array<Window *> &holders = _channels[soundChannel]->puppetHolders;
+	Window *holder = puppetHolder(window);
+	for (uint i = 0; i < holders.size(); i++) {
+		if (holders[i] == holder) {
+			holders.remove_at(i);
+			break;
+		}
+	}
 	_channels[soundChannel]->puppet = SoundID();
+	_channels[soundChannel]->newPuppet = false;
 }
 
-void DirectorSound::playPuppetSound(int soundChannel) {
+void DirectorSound::playPuppetSound(int soundChannel, Window *window) {
 	if (!assertChannel(soundChannel))
 		return;
 
@@ -698,7 +778,7 @@ void DirectorSound::playPuppetSound(int soundChannel) {
 	debugC(5, kDebugSound, "DirectorSound::playPuppetSound(): playing on channel %d", soundChannel);
 
 	_channels[soundChannel]->newPuppet = false;
-	playSound(_channels[soundChannel]->puppet, soundChannel, true);
+	playSound(_channels[soundChannel]->puppet, soundChannel, true, _channels[soundChannel]->puppetWindow);
 }
 
 // The D4 two-argument puppetSound(channel, member): real Win D4 4.0.4 plays
@@ -713,16 +793,20 @@ void DirectorSound::playChannelSound(CastMemberID memberID, int soundChannel) {
 
 	SoundChannel *channel = _channels[soundChannel];
 	SoundID lastPlayed = channel->lastPlayedSound;
+	Window *lastWindow = channel->lastPlayedWindow;
 	bool stopOnZero = channel->stopOnZero;
 	bool movieChanged = channel->movieChanged;
 
 	if (memberID.member == 0)
 		stopSound(soundChannel);
 	else
-		playCastMember(memberID, soundChannel, true);
+		playCastMember(memberID, soundChannel, true, g_director->getCurrentWindow());
 
 	channel->lastPlayedSound = lastPlayed;
-	channel->stopOnZero = stopOnZero;
+	channel->lastPlayedWindow = lastWindow;
+	// An empty score channel stops the sound only when the score's own
+	// last sound was not empty already (T_SNDW01)
+	channel->stopOnZero = stopOnZero && !lastPlayed.isZero();
 	channel->movieChanged = movieChanged;
 }
 
@@ -914,10 +998,12 @@ void DirectorSound::processCuePoints() {
 		const SoundID &lastPlayedSound = channel->lastPlayedSound;
 		if (lastPlayedSound.type == kSoundCast) {
 			CastMemberID memberID(lastPlayedSound.u.cast.member, lastPlayedSound.u.cast.castLib);
-			SoundCastMember *soundCast = (SoundCastMember *)_window->getCurrentMovie()->getCastMember(memberID);
+			Movie *movie = sourceMovie(channel->lastPlayedWindow);
+			CastMember *member = movie ? movie->getCastMember(memberID) : nullptr;
 
-			if (!soundCast)
+			if (!member || member->_type != kCastSound)
 				continue;
+			SoundCastMember *soundCast = (SoundCastMember *)member;
 
 			if (soundCast->_cuePoints.empty())
 				continue;
@@ -935,7 +1021,7 @@ void DirectorSound::processCuePoints() {
 
 				debugC(5, kDebugSound, "DirectorSound::processCuePoints(): cue point %d reached on channel %d", cuePoint, it._key);
 
-				_window->getCurrentMovie()->processEvent(kEventCuePassed, i);
+				movie->processEvent(kEventCuePassed, i);
 
 				channel->lastCuePointIndex = i;
 			}

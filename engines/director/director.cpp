@@ -249,7 +249,8 @@ void DirectorEngine::forgetWindow(Window *window) {
 			return;
 	}
 	window->setVisible(false, true);
-	window->getSoundManager()->stopSound();
+	// The sound channels belong to the stage: a sound the window started
+	// plays on after it closes (T_SNDW01)
 	_windowsToForget.push_back(window);
 }
 
@@ -442,6 +443,7 @@ Common::Error DirectorEngine::run() {
 			for (size_t i = 0; i < _windowList.size(); i++) {
 				if (_windowList[i] == window) {
 					_windowList.remove_at(i);
+					_stage->getSoundManager()->forgetWindow(window);
 					// FIXME: force window to be removed from WM
 					window->decRefCount();
 					break;
