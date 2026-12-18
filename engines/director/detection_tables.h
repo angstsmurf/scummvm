@@ -548,8 +548,10 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "vc_hawks",			"Vince Collins: Night Hawks" },
 	{ "vc_illusions",		"Vince Collins: Illusions" },
 	{ "vc_instant",			"Vince Collins: Instant Culture" },
+	{ "vc_iqtest",			"Vince Collins: The National Interactivity Test" },
 	{ "vc_monet",			"Vince Collins: Show me the Monet!" },
 	{ "vc_race",			"Vince Collins: The Race against Time!" },
+	{ "vc_sailing",			"Vince Collins: Sailing - Interactive!" },
 	{ "vc_thrills",			"Vince Collins: Speedway Thrills" },
 	{ "vc_tolstoy",			"Vince Collins: Tolstoy Story" },
 	{ "vc_vieux",			"Vince Collins: Vieux Carré Guide" },
@@ -6492,11 +6494,14 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME1("vc_hawks", "", "HAWKS.EXE", "t:16e445a37d18a96e0925aa764a2ab40d", 4087219, 404),
 	WINGAME1("vc_illusions", "", "ILLUSION.EXE", "t:c843956912f63788c63f28522a828797", 2883773, 404),
 	WINGAME1("vc_instant", "", "INSTANT.EXE", "t:d86fb4a0a339926bb1fc8c61923681d8", 3180603, 404),
+	WINGAME1("vc_iqtest", "", "IQTEST.EXE", "t:113d17e9afc478ae5c7e40bcec4573d4", 2772501, 404), // TEKNO 2-1997
 	WINGAME1("vc_race", "", "THERAT.EXE", "t:2eece4ad2d8cacd72521573b5f66a1d6", 2727080, 404),
+	WINGAME1("vc_sailing", "", "SAILING.EXE", "t:61000b62afff0f734c47c27305910e46", 2719365, 404), // TEKNO 2-1997
 	WINGAME1("vc_tolstoy", "", "TOLSTOY.EXE", "t:5cb4fcbc9566f18a5dcd1cb3f31dad41", 3143274, 404),
 	WINGAME1("vc_vieux", "", "VIEUX.EXE", "t:730cbbb6239f460b84ac81073f58c2a4", 3481032, 404),
 	WINGAME1("vc_whurl", "", "WHURL.EXE", "t:ba67bf685de71d6432e851bc0eb73d8d", 3692209, 404),
 	WINGAME1("vc_willie", "", "WNM.EXE", "t:8fd7da3295a87b864df8f2eca0aa7adc", 2702147, 404),
+	MACGAME1("vc_willie", "", "xn--WillieNelson Mandala-1a62h", "r:cdb27c916044ae4dceb4b7326063fa03", 303933, 400), // 1994, Macintosh Garden
 
 	// Original Mac fllenames begin with Virtual Cop™
 	MACDEMO1("vcop", "Demo", "xn--Virtual Cop IPK-ke3i", "r:ea646eccc9a53f44ce082459d4809a06", 482582, 404),
