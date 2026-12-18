@@ -155,6 +155,7 @@ public:
 				}
 				if (_hasPending) {
 					_cur = _pending;
+					_curID = _pendingID;
 					_hasPending = false;
 					if (_pendingNew) {
 						_beat = 0;
