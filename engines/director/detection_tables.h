@@ -2830,6 +2830,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME1("fortuneteller", "v1.3", "The Fortune Teller 1.3", "1ae45c23586b41997ba52e2e7c771c4c", 1455979, 310),
 
 	MACGAME1_l("fototune", "", "FotoTune Multimedia show", "1ae45c23586b41997ba52e2e7c771c4c", 378737, Common::JA_JPN, 311),
+	// From the French Guidemac 1 CD (1994)
+	MACGAME1_l("fototune", "", "FotoTune MM Show", "1ae45c23586b41997ba52e2e7c771c4c", 378920, Common::FR_FRA, 311),
 
 	MACGAME1("freakshow", "D3", "Freak Show Projector", "bb61dd0cc8356e51fe54c1a00f979b8f", 439227, 300),
 
@@ -2858,6 +2860,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME2("gustown", "Golden Master",  "CTOWN.EXE",      "t:9e9e9324fa36ab84f5ca333e248172a7", 703915,
 	                                      "MAINMENU.DIR",   "d:9a4551a60f683646c167460af27dbf9d", 2135060, 400),
 	MACDEMO1("gustown", "Demo",           "CyberTown Demo", "7f443f2e63fd497a9ad85b10dc880a91",   384223,  313),
+	WINDEMO1("gustown", "Demo",           "GUSDEMO.EXE",    "t:90c976c999b3b5185d2b030100298c96", 370015, 310),
 
 	MACGAME1("hawaiihigh", "", "Click for Adventure! (8mb)", "rt:2a37313361f96a8232feb27db3593d7c", 383286, 310),
 	WINGAME2("hawaiihigh", "", "HAWAII.EXE", "t:437dcff5a9cdf4085a7463f9388b17ad", 712673,
