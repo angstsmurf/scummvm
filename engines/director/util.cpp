@@ -685,6 +685,11 @@ Common::Path resolveFSPath(const Common::String &path, const Common::Path &base,
 			// for each element in the path, choose the first FSNode
 			// with a case-insensitive matching name
 			Common::String decodedName = i.getName();
+			// ISO 9660 names without an extension keep their dot in some
+			// dumps ("IDL14."), but Windows drops trailing dots, so the
+			// game asks for "Idl14" (Team Xtreme taunts)
+			if (decodedName.size() > 1 && decodedName.lastChar() == '.' && !token.hasSuffix("."))
+				decodedName.deleteLastChar();
 			if (decodedName.equalsIgnoreCase(token)) {
 				// If this the final path component, check if we're allowed to match with a directory
 				if (directory_list.empty() && (directory != i.isDirectory())) {
