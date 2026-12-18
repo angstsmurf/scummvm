@@ -162,8 +162,20 @@ bool Channel::needsSrcAlpha(const Graphics::ManagedSurface *srf) const {
 }
 
 DirectorPlotData Channel::getPlotData() {
-	int blend = (_sprite->_thickness & kTHasBlend) || _sprite->_ink == kInkTypeBlend ? _sprite->_blendAmount : 0;
-	DirectorPlotData pd(g_director, _sprite->getMemberType(), _sprite->_ink, blend, _sprite->getBackColor(), _sprite->getForeColor());
+	bool blendMode = (_sprite->_thickness & kTHasBlend) || _sprite->_ink == kInkTypeBlend;
+	int blend = blendMode ? _sprite->_blendAmount : 0;
+	// Blending came with Director 4; older scores have no blend byte. The
+	// blend ink of the Mac D3 player is an even mix in 8-bit.
+	bool oldVersion = g_director->getVersion() < 400;
+	if (oldVersion)
+		blend = (_sprite->_ink == kInkTypeBlend && g_director->hasMacArithmeticInks()) ? 127 : 0;
+	InkType ink = _sprite->_ink;
+	// The Mac D2 player draws an Add Pin or Subtract Pin bitmap as Matte
+	if (g_director->getVersion() < 300 && !_sprite->isQDShape() && g_director->hasMacArithmeticInks() &&
+			(ink == kInkTypeAddPin || ink == kInkTypeSubPin))
+		ink = kInkTypeMatte;
+	DirectorPlotData pd(g_director, _sprite->getMemberType(), ink, blend, _sprite->getBackColor(), _sprite->getForeColor());
+	pd.blendMode = blendMode && !oldVersion;
 	pd.colorWhite = g_director->getColorWhite();
 	pd.colorBlack = g_director->getColorBlack();
 	pd.dst = nullptr;
@@ -412,6 +424,18 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 	// updated from an older version has this byte set and still drops it.
 	if (_sprite->_ink == kInkTypeCopy && g_director->getVersion() >= 700 &&
 			g_director->getCurrentMovie()->getCast()->_readRate != 1)
+		needsMatte = false;
+
+	// The Mac draws a blended Background Transparent sprite in QuickDraw's
+	// transparent blend mode: every pixel of the background colour is left
+	// out, enclosed ones too (Mac D4 player)
+	if (_sprite->_ink == kInkTypeBackgndTrans && g_director->hasMacArithmeticInks())
+		needsMatte = false;
+
+	// The Mac D3 player blends the whole rectangle, white included. The D2
+	// player keeps to the matte.
+	if (_sprite->_ink == kInkTypeBlend && g_director->getVersion() >= 300 && g_director->getVersion() < 400 &&
+			g_director->hasMacArithmeticInks())
 		needsMatte = false;
 
 	// A blended Mask ink sprite keeps its mask (seen in D7)

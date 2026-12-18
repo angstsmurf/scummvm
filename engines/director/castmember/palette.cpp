@@ -46,6 +46,7 @@ PaletteCastMember::PaletteCastMember(Cast *cast, uint16 castId, PaletteCastMembe
 		byte *colors = new byte[source._palette->length * 3];
 		memcpy(colors, source._palette->palette, source._palette->length * 3);
 		_palette = new PaletteV4(source._palette->id, colors, source._palette->length);
+		_palette->low = source._palette->low;
 	} else {
 		_palette = nullptr;
 	}
@@ -122,7 +123,7 @@ void PaletteCastMember::load() {
 			debugC(2, kDebugImages, "PaletteCastMember::load(): linking palette id %d to cast index %d", paletteId, _castId);
 			PaletteV4 palData = _cast->loadPalette(*pal, paletteId);
 			palData.id = CastMemberID(_castId, _cast->_castLibID);
-			g_director->addPalette(palData.id, palData.palette, palData.length);
+			g_director->addPalette(palData.id, palData.palette, palData.length, palData.low);
 			_palette = new PaletteV4(palData);
 			delete pal;
 		} else {

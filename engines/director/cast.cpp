@@ -1566,6 +1566,8 @@ PaletteV4 Cast::loadPalette(Common::SeekableReadStreamEndian &stream, int id) {
 	debugC(3, kDebugLoading, "Cast::loadPalette(): %d steps", steps);
 
 	byte *palette = new byte[steps * 3];
+	Common::Array<byte> low(steps * 3);
+	bool hasLow = false;
 
 	int colorIndex = 0;
 	for (int i = 0; i < steps; i++) {
@@ -1574,18 +1576,19 @@ PaletteV4 Cast::loadPalette(Common::SeekableReadStreamEndian &stream, int id) {
 			break;
 		}
 
-		// Ignoring the lower 8 bits of a 16-bit data
-		palette[3 * colorIndex] = stream.readByte();
-		stream.readByte();
-
-		palette[3 * colorIndex + 1] = stream.readByte();
-		stream.readByte();
-
-		palette[3 * colorIndex + 2] = stream.readByte();
-		stream.readByte();
+		// 16-bit components. The screen gets the high bytes; QuickDraw's
+		// arithmetic modes calculate with the whole value
+		for (int c = 0; c < 3; c++) {
+			palette[3 * colorIndex + c] = stream.readByte();
+			low[3 * colorIndex + c] = stream.readByte();
+			if (low[3 * colorIndex + c] != palette[3 * colorIndex + c])
+				hasLow = true;
+		}
 		colorIndex += 1;
 	}
 	PaletteV4 pal(CastMemberID(), palette, steps);
+	if (hasLow)
+		pal.low = low;
 	return pal;
 }
 

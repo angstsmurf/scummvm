@@ -191,7 +191,7 @@ bool DirectorEngine::hasPalette(CastMemberID id) {
 	return _loadedPalettes.contains(id);
 }
 
-void DirectorEngine::addPalette(CastMemberID &id, const byte *palette, int length) {
+void DirectorEngine::addPalette(CastMemberID &id, const byte *palette, int length, const Common::Array<byte> &low) {
 	if (id.castLib < 0) {
 		warning("DirectorEngine::addPalette(): Negative cast library ids reserved for default palettes");
 		return;
@@ -204,6 +204,7 @@ void DirectorEngine::addPalette(CastMemberID &id, const byte *palette, int lengt
 	memcpy(palCopy, palette, length * 3);
 
 	_loadedPalettes[id] = PaletteV4(id, palCopy, length);
+	_loadedPalettes[id].low = low;
 }
 
 bool DirectorEngine::setPalette(const CastMemberID &id) {
@@ -217,6 +218,8 @@ bool DirectorEngine::setPalette(const CastMemberID &id) {
 		return false;
 	debugC(5, kDebugImages, "DirectorEngine::setPalettes(): setting palette %d, %d", id.member, id.castLib);
 	setPalette(pal->palette, pal->length);
+	if (pal->low.size() == (uint)pal->length * 3)
+		memcpy(_currentPaletteLow, pal->low.data(), MIN<uint>(pal->low.size(), 768));
 	return true;
 }
 
@@ -465,9 +468,11 @@ static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n
 
 /**
  * QuickDraw's inverse colour table with the usual 4 bits per channel: every
- * palette entry claims its own cell, the first entry in palette order wins,
- * and the free cells fill outwards from there. This gives the same 4096
- * entries as the table the Mac builds for a palette of The Seven Colors.
+ * palette entry claims its own cell and the free cells fill outwards from
+ * there. The first and the last entry, normally white and black, go in
+ * before the others, so that an equal colour elsewhere in the palette never
+ * takes their cells. This gives the same 4096 entries as the table the Mac
+ * builds for a palette of The Seven Colors.
  */
 static void buildMacInverseTable(Common::Array<byte> &table, const byte *pal, int n) {
 	table.resize(4096);
@@ -483,13 +488,19 @@ static void buildMacInverseTable(Common::Array<byte> &table, const byte *pal, in
 		queue.push_back(cell);
 	};
 
-	for (int i = 0; i < n; i++)
+	auto seed = [&](int i) {
 		claim(((pal[i * 3] >> 4) << 8) | ((pal[i * 3 + 1] >> 4) << 4) | (pal[i * 3 + 2] >> 4), i);
+	};
+	seed(0);
+	seed(n - 1);
+	for (int i = 1; i < n - 1; i++)
+		seed(i);
 
 	for (uint i = 0; i < queue.size(); i++) {
 		int cell = queue[i];
 		byte index = table[cell];
-		for (int shift = 8; shift >= 0; shift -= 4) {
+		// Blue first, then green, then red, as QuickDraw does
+		for (int shift = 0; shift <= 8; shift += 4) {
 			int level = (cell >> shift) & 0xf;
 			if (level < 0xf)
 				claim(cell + (1 << shift), index);
@@ -499,21 +510,34 @@ static void buildMacInverseTable(Common::Array<byte> &table, const byte *pal, in
 	}
 }
 
-// One channel of a QuickDraw arithmetic mode. QuickDraw works on 16-bit
-// channels (0xabab for 0xab), so a sum or difference that wraps carries
-// into the byte we keep.
-static inline byte macArithmeticInk(InkType ink, byte src, byte dst) {
+// The pin modes clamp to the port's opColor, not to a fixed white or black.
+// Director sets it before it draws: white for add pin, black for subtract
+// pin (Mac D4 player, the two OpColor calls on inks 33 and 35). QuickDraw
+// turns a zero component of the opColor into 1.
+static const uint16 kMacAddPinOpColor = 0xffff;
+static const uint16 kMacSubPinOpColor = 0x0001;
+
+// One channel of a QuickDraw arithmetic mode. QuickDraw works on the
+// 16-bit components of the colour table, so a sum or difference that wraps
+// carries into the bits we keep.
+static inline uint16 macArithmeticInk(InkType ink, uint16 src, uint16 dst) {
 	switch (ink) {
-	case kInkTypeAddPin:
-		return MIN(dst + src, 0xff);
+	case kInkTypeAddPin: {
+		// Pinned on a carry or when the sum is above the opColor
+		uint32 sum = dst + src;
+		return sum > kMacAddPinOpColor ? kMacAddPinOpColor : sum;
+	}
 	case kInkTypeAdd:
-		return ((uint16)(dst * 0x101 + src * 0x101)) >> 8;
-	case kInkTypeSubPin:
-		return MAX(dst - src, 0);
+		return dst + src;
+	case kInkTypeSubPin: {
+		// Pinned on a borrow or when the difference is below the opColor
+		int32 diff = dst - src;
+		return diff < kMacSubPinOpColor ? kMacSubPinOpColor : diff;
+	}
 	case kInkTypeLight:
 		return MAX(src, dst);
 	case kInkTypeSub:
-		return ((uint16)(dst * 0x101 - src * 0x101)) >> 8;
+		return dst - src;
 	case kInkTypeDark:
 		return MIN(src, dst);
 	default:
@@ -522,13 +546,13 @@ static inline byte macArithmeticInk(InkType ink, byte src, byte dst) {
 }
 
 /**
- * In 8-bit, Mac Director up to version 4 leaves the arithmetic inks to
- * QuickDraw, which looks the result up in its inverse colour table. That is
- * often not the nearest colour. Checked against the D3 projector; D5 and
- * later are untested.
+ * In 8-bit, Mac Director leaves the arithmetic inks and blends to
+ * QuickDraw, which looks the result up in its inverse colour table. That
+ * is often not the nearest colour. Checked against the D3 projector, the
+ * D4 projector and Director 5.0; later versions are assumed to do the same.
  */
 bool DirectorEngine::hasMacArithmeticInks() const {
-	return _pixelformat.bytesPerPixel == 1 && getPlatform() == Common::kPlatformMacintosh && getVersion() < 500 && _currentPaletteLength >= 2;
+	return _pixelformat.bytesPerPixel == 1 && getPlatform() == Common::kPlatformMacintosh && _currentPaletteLength >= 2;
 }
 
 // Takes palette indices, as the window manager's copy of the palette may be
@@ -539,7 +563,38 @@ byte DirectorEngine::applyMacArithmeticInk(InkType ink, byte src, byte dst) {
 
 	int cell = 0;
 	for (int i = 0; i < 3; i++)
-		cell = (cell << 4) | (macArithmeticInk(ink, _currentPalette[src * 3 + i], _currentPalette[dst * 3 + i]) >> 4);
+		cell = (cell << 4) | (macArithmeticInk(ink, macColor16(src * 3 + i), macColor16(dst * 3 + i)) >> 12);
+	return _macInverseTable[cell];
+}
+
+/**
+ * The blend of Mac Director up to version 4 in 8-bit is QuickDraw's blend
+ * mode. Director sets the opColor to the sprite's share as a grey,
+ * (255 - blend) * 0x101 (Mac D4 player, 0x5dde2; it means to turn 0x8080
+ * into 0x8000, but compares the sign-extended word and never does).
+ * QuickDraw turns a zero weight into 1, averages the 16-bit components of
+ * the colour table and looks the top bits up in the inverse table.
+ * Director 3 has no blend amount: its blend ink weighs the sprite 0x8080,
+ * which is a blend of 127 here (The Seven Colors projector, measured).
+ * Director 2 weighs it 0x8000 and keeps to the matte (MacroMind Player
+ * 2.0 of Spaceship Warlock, measured).
+ */
+byte DirectorEngine::applyMacBlend(byte src, byte dst, byte blend) {
+	if (_macInverseTable.empty())
+		buildMacInverseTable(_macInverseTable, _currentPalette, _currentPaletteLength);
+
+	uint32 weight = (255 - blend) * 0x101;
+	if (weight == 0)
+		weight = 1;
+	// The blend ink of the Director 2 player is an exact half
+	if (getVersion() < 300)
+		weight = 0x8000;
+
+	int cell = 0;
+	for (int i = 0; i < 3; i++) {
+		uint32 mix = macColor16(src * 3 + i) * weight + macColor16(dst * 3 + i) * (0x10000 - weight);
+		cell = (cell << 4) | (mix >> 28);
+	}
 	return _macInverseTable[cell];
 }
 
@@ -588,6 +643,7 @@ void DirectorEngine::setPalette(const byte *palette, uint16 count) {
 
 	memset(_currentPalette, 0, 768);
 	memmove(_currentPalette, palette, count * 3);
+	memcpy(_currentPaletteLow, _currentPalette, 768);
 	_currentPaletteLength = count;
 
 	if (debugChannelSet(8, kDebugImages)) {
@@ -608,20 +664,19 @@ void DirectorEngine::shiftPalette(int startIndex, int endIndex, bool reverse) {
 	if (startIndex > endIndex)
 		return;
 
-	byte temp[3] = { 0, 0, 0 };
 	int span = endIndex - startIndex + 1;
-	if (reverse) {
-		memcpy(temp, _currentPalette + 3 * startIndex, 3);
-		memmove(_currentPalette + 3 * startIndex,
-			_currentPalette + 3 * startIndex + 3,
-			(span - 1) * 3);
-		memcpy(_currentPalette + 3 * endIndex, temp, 3);
-	} else {
-		memcpy(temp, _currentPalette + 3 * endIndex, 3);
-		memmove(_currentPalette + 3 * startIndex + 3,
-			_currentPalette + 3 * startIndex,
-			(span - 1) * 3);
-		memcpy(_currentPalette + 3 * startIndex, temp, 3);
+	byte *pals[2] = { _currentPalette, _currentPaletteLow };
+	for (byte *pal : pals) {
+		byte temp[3] = { 0, 0, 0 };
+		if (reverse) {
+			memcpy(temp, pal + 3 * startIndex, 3);
+			memmove(pal + 3 * startIndex, pal + 3 * startIndex + 3, (span - 1) * 3);
+			memcpy(pal + 3 * endIndex, temp, 3);
+		} else {
+			memcpy(temp, pal + 3 * endIndex, 3);
+			memmove(pal + 3 * startIndex + 3, pal + 3 * startIndex, (span - 1) * 3);
+			memcpy(pal + 3 * startIndex, temp, 3);
+		}
 	}
 
 	if (debugChannelSet(8, kDebugImages)) {
@@ -771,7 +826,16 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 	}
 
 	// Shapes blend too (Alice: the yellow circles in STONE.DIR)
+	// On the Mac a blend of 0 still goes through QuickDraw's blend mode
+	if (sizeof(T) == 1 && (p->alpha || p->blendMode) && p->d->hasMacArithmeticInks()) {
+		if (p->ink == kInkTypeBackgndTrans && !p->srfMask && !p->oneBitImage && src == p->backColor)
+			return;
+		*dst = p->d->applyMacBlend(src, *dst, p->alpha);
+		return;
+	}
+
 	if (p->alpha) {
+
 		// Sprite blend does not respect colourization; defaults to matte ink
 		byte rSrc, gSrc, bSrc;
 		byte rDst, gDst, bDst;

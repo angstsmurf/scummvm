@@ -129,6 +129,9 @@ struct PaletteV4 {
 	CastMemberID id;
 	const byte *palette;
 	int length;
+	// Low bytes of the 16-bit components of a Mac colour table; empty when
+	// they repeat the high bytes
+	Common::Array<byte> low;
 
 	PaletteV4(CastMemberID i, const byte *p, int l) : id(i), palette(p), length(l) {}
 	PaletteV4() : id(), palette(nullptr), length(0) {}
@@ -208,7 +211,7 @@ public:
 	// graphics.cpp
 	bool hasFeature(EngineFeature f) const override;
 
-	void addPalette(CastMemberID &id, const byte *palette, int length);
+	void addPalette(CastMemberID &id, const byte *palette, int length, const Common::Array<byte> &low = Common::Array<byte>());
 	bool setPalette(const CastMemberID &id);
 	void setPalette(const byte *palette, uint16 count);
 	void shiftPalette(int startIndex, int endIndex, bool reverse);
@@ -235,6 +238,8 @@ public:
 	uint32 findBlendColor(byte r, byte g, byte b, const byte *pal, int count, bool truncate = false);
 	bool hasMacArithmeticInks() const;
 	byte applyMacArithmeticInk(InkType ink, byte src, byte dst);
+	byte applyMacBlend(byte src, byte dst, byte blend);
+	uint32 macColor16(int component) const { return (_currentPalette[component] << 8) | _currentPaletteLow[component]; }
 	Graphics::MacPatterns &getPatterns();
 	void setCursor(DirectorCursor type);
 	void draw();
@@ -368,6 +373,7 @@ public:
 
 private:
 	byte _currentPalette[768];
+	byte _currentPaletteLow[768];	// low bytes of the 16-bit Mac components
 	uint16 _currentPaletteLength;
 	Common::Array<byte> _inverseTable;	// Windows Director's 15-bit colour lookup, built on demand
 	Common::Array<byte> _macInverseTable;	// QuickDraw's 12-bit colour lookup, built on demand
@@ -430,6 +436,7 @@ struct DirectorPlotData {
 	uint32 colorWhite;
 	uint32 colorBlack;
 	int alpha = 0;
+	bool blendMode = false; // drawn with the blend ink or the blend flag, whatever the amount
 
 	uint32 backColor;
 	uint32 foreColor;
@@ -449,7 +456,7 @@ struct DirectorPlotData {
 	}
 
 	DirectorPlotData(const DirectorPlotData &old) : d(old.d), sprite(old.sprite),
-	                                                ink(old.ink), alpha(old.alpha),
+	                                                ink(old.ink), alpha(old.alpha), blendMode(old.blendMode),
 	                                                backColor(old.backColor), foreColor(old.foreColor),
 	                                                srf(old.srf), dst(old.dst),
 	                                                destRect(old.destRect), srcPoint(old.srcPoint),

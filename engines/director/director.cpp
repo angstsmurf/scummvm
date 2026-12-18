@@ -85,6 +85,7 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 	loadKeyCodes();
 
 	memset(_currentPalette, 0, 768);
+	memset(_currentPaletteLow, 0, 768);
 	_currentPaletteLength = 0;
 	_stage = nullptr;
 	_mainArchive = nullptr;
@@ -302,6 +303,7 @@ Common::Error DirectorEngine::run() {
 	}
 
 	memset(_currentPalette, 0, 768);
+	memset(_currentPaletteLow, 0, 768);
 
 	//        we run mac-style menus     |   and we will redraw all widgets
 	_wmMode = Graphics::kWMModalMenuMode | Graphics::kWMModeManualDrawWidgets;
