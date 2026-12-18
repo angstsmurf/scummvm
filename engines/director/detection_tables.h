@@ -7751,6 +7751,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// USA release
 	WINGAME2f("nine", "", "NINE.EXE",			"t:9ad7cf866f886d30da20f1f0bceae082", 1554473,
 						 "LR_DATA/LR_MENU.DIR", "f:511b38690e3a358df4f9b2ffbd9fc727", 7076132, 501, GF_640x480),
+	// Windows 3.1 release, installed with SETUP16
+	WINGAME2f("nine", "Win3.1", "NINE_31.EXE",		"t:1a784cc3a5b83191737bcddaaef4c597", 1077661,
+						 "LR_DATA/LR_MENU.DIR", "f:b07ccd7acac188640cfb7ebc24c99162", 7094072, 501, GF_640x480),
 
 	WINGAME2_l("norgesjakten", "Windows 95", "DATA/STARTW95.EXE", "t:5f330f89a31a02dd9ce8c1c62828e73d", 1412717,
 											 "LOGOS.DXR",		  "f:03374db319b1eb2d1a6de1c0913b6c33",   43466, Common::NB_NOR, 501),
