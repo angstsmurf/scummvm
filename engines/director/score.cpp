@@ -405,6 +405,17 @@ void Score::startPlay() {
 	}
 }
 
+// Send the clicks and keys that waited in the queue while Lingo ran.
+void Score::processQueuedInput() {
+	if (!_haveInteractivity || _playState != kPlayStarted)
+		return;
+	if (_nextFrame != 0 || _window->hasPendingMovieSwitch())
+		return;
+	if (_movie->_inputEventQueue.empty() || _window->frozenLingoStateCount())
+		return;
+	_lingo->processEvents(_movie->_inputEventQueue, true);
+}
+
 void Score::step() {
 	if (_playState == kPlayPaused)
 		return;
@@ -417,9 +428,11 @@ void Score::step() {
 		_movie->applyPendingDrag();
 		if (!_window->frozenLingoStateCount())
 			WindowXObj::processEvents();
-		if (!_movie->_inputEventQueue.empty() && !_window->frozenLingoStateCount()) {
-			_lingo->processEvents(_movie->_inputEventQueue, true);
-		}
+		// Before D6 the stage's queue is sent after its frame instead, from
+		// DirectorEngine::run(), so a click waiting on the stage comes after
+		// the stage's exitFrame and enterFrame (T_MIAW03).
+		if (_version >= kFileVer600 || _window != g_director->getStage())
+			processQueuedInput();
 		if (_version >= kFileVer300 && !_window->_newMovieStarted && _playState != kPlayStopped) {
 			// Like input events, idle is only sent when no Lingo is mid-execution.
 			// Otherwise a handler frozen by "go" (e.g. one called from idle itself)

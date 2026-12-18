@@ -415,6 +415,14 @@ Common::Error DirectorEngine::run() {
 		g_lingo->switchStateFromWindow();
 		loop = _currentWindow->step();
 
+		// D4 and D5 send the input that waited for Lingo once a pass, after
+		// the stage's frame and before the windows' frames, whichever window
+		// it is for (T_MIAW03). A window empties its queue at the start of
+		// its own step, which already comes after the stage's frame; the
+		// stage's queue is emptied here, after its frame.
+		if (loop && getVersion() < 600 && _stage->getCurrentMovie())
+			_stage->getCurrentMovie()->getScore()->processQueuedInput();
+
 		if (loop) {
 			for (auto &it : _windowList) {
 				setCurrentWindow(it);

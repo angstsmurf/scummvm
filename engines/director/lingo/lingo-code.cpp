@@ -235,6 +235,23 @@ void Lingo::switchStateFromWindow() {
 	_state = window->getLingoState();
 }
 
+// Whether a handler is running in any window. A call into a handler of
+// another window's movie, or a tell, takes the Lingo state along to that
+// window, so the window that made it looks idle while its handler waits for
+// the call to return. Clicks on it must still wait in the queue (Jewels of
+// the Oracle stone_29: a tile move calls the stage's doUpdateGame).
+bool Lingo::isHandlerRunning() {
+	if (!_state->callstack.empty())
+		return true;
+	if (!_vm->getStage()->getLingoState()->callstack.empty())
+		return true;
+	for (auto *window : *_vm->getWindowList()) {
+		if (!window->getLingoState()->callstack.empty())
+			return true;
+	}
+	return false;
+}
+
 void Lingo::pushContext(const Symbol funcSym, bool allowRetVal, Datum defaultRetVal, int paramCount, int nargs) {
 	Common::Array<CFrame *> &callstack = _state->callstack;
 

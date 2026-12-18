@@ -827,7 +827,7 @@ bool Movie::processInputEvent(LEvent event, int targetId, Common::Point pos) {
 	}
 
 	queueInputEvent(event, targetId, pos);
-	if ((!_lingo->_state->callstack.empty()) || (_lingo->_currentInputEvent.type != VOIDSYM)) {
+	if (_lingo->isHandlerRunning() || (_lingo->_currentInputEvent.type != VOIDSYM)) {
 		// We're in the middle of executing something else, queue input event for later
 		return true;
 	}

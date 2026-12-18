@@ -277,7 +277,7 @@ bool Movie::processSysEvent(Common::Event &event) {
 			if (_currentDraggedChannel->_sprite->_moveable) {
 				// Director 7 leaves the sprite where it is while a handler
 				// runs, so a frame the handler goes to is drawn first
-				_hasPendingDrag = _vm->getVersion() >= 700 && !_lingo->_state->callstack.empty();
+				_hasPendingDrag = _vm->getVersion() >= 700 && _lingo->isHandlerRunning();
 				_pendingDragMouse = event.mouse;
 				if (!_hasPendingDrag)
 					dragSprite(event.mouse);
@@ -473,7 +473,7 @@ bool Movie::processSysEvent(Common::Event &event) {
 		if (_timeOutKeyDown)
 			_lastTimeOut = _lastEventTime;
 
-		if (!_lingo->_state->callstack.empty() || _lingo->_currentInputEvent.type != VOIDSYM)
+		if (_lingo->isHandlerRunning() || _lingo->_currentInputEvent.type != VOIDSYM)
 			_vm->_keyHeldByLingo = true;
 
 		{

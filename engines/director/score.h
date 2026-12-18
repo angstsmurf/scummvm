@@ -96,6 +96,7 @@ public:
 	void gotoPrevious();
 	void startPlay();
 	void step();
+	void processQueuedInput();
 	void stopPlay();
 	void setDelay(uint32 ticks);
 
