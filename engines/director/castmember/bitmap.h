@@ -66,6 +66,8 @@ public:
 
 	PictureReference *getPicture() const;
 	void setPicture(PictureReference &picture);
+	// D4 set the picture: cut white rows and columns off the edges, moving _initialRect with them
+	void trimWhiteBorder();
 	void setPicture(Image::ImageDecoder &image, bool adjustSize);
 
 	bool hasEmbeddedImage();

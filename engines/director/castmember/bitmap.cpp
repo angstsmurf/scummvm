@@ -1064,6 +1064,56 @@ void BitmapCastMember::setPicture(PictureReference &picture) {
 	// TODO: Should size be adjusted?
 }
 
+void BitmapCastMember::trimWhiteBorder() {
+	if (!_picture)
+		return;
+	Graphics::Surface &surf = _picture->_surface;
+	if (surf.w <= 0 || surf.h <= 0 || surf.w != _initialRect.width() || surf.h != _initialRect.height())
+		return;
+
+	// Windows D4 draws the picture into a new 8-bit buffer through the
+	// screen palette's 5-bit inverse table and cuts off the edges that
+	// came out as index 0, so a colour sharing white's cell counts as
+	// white: every channel >= 0xf4. WHURL's scorSub has stray #fff7ff
+	// pixels (index 1) in its margin, and the Windows player trims past
+	// them. Mac D4 keeps the indices and only cuts index 0: there the
+	// same pixels stay, whatever colour index 1 has (both measured on the
+	// 4.0.4 players with palette entry 1 patched).
+	const byte *pal = g_director->getPalette();
+	const byte whiteMin = g_director->getPlatform() == Common::kPlatformWindows ? 0xf4 : 0xff;
+	auto nearWhite = [whiteMin](byte r, byte g, byte b) { return r >= whiteMin && g >= whiteMin && b >= whiteMin; };
+	int left = surf.w, top = surf.h, right = -1, bottom = -1;
+	for (int y = 0; y < surf.h; y++) {
+		for (int x = 0; x < surf.w; x++) {
+			uint32 c = surf.getPixel(x, y);
+			bool isWhite;
+			if (surf.format.isCLUT8()) {
+				isWhite = c == 0 || (whiteMin != 0xff && _bitsPerPixel == 8 && nearWhite(pal[c * 3], pal[c * 3 + 1], pal[c * 3 + 2]));
+			} else {
+				byte r, g, b;
+				surf.format.colorToRGB(c, r, g, b);
+				isWhite = nearWhite(r, g, b);
+			}
+			if (!isWhite) {
+				left = MIN(left, x);
+				right = MAX(right, x);
+				top = MIN(top, y);
+				bottom = MAX(bottom, y);
+			}
+		}
+	}
+	// An all-white image stays as it is
+	if (right < 0 || (left == 0 && top == 0 && right == surf.w - 1 && bottom == surf.h - 1))
+		return;
+
+	Graphics::Surface trimmed;
+	trimmed.copyFrom(surf.getSubArea(Common::Rect(left, top, right + 1, bottom + 1)));
+	surf.free();
+	surf = trimmed;
+	_initialRect = Common::Rect(_initialRect.left + left, _initialRect.top + top,
+		_initialRect.left + right + 1, _initialRect.top + bottom + 1);
+}
+
 void BitmapCastMember::setPicture(Image::ImageDecoder &image, bool adjustSize) {
 	delete _picture;
 	_picture = new Picture(image);
@@ -1298,8 +1348,12 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 				// registration point in it, rounded down, ignoring the
 				// source's own registration point (T_PICT01). Vince Collins'
 				// Vieux sets the regPoint of its swapped FAQ button in the
-				// source's canvas coordinates.
+				// source's canvas coordinates. White rows and columns around
+				// the image are cut off first, as on import: WHURL's score
+				// digit "scorSub" is stored with a white margin, and the
+				// original centres only the 29x29 inked part on the sprite.
 				_initialRect = d.u.picture->_rect;
+				trimWhiteBorder();
 				_regX = _initialRect.left + _initialRect.width() / 2;
 				_regY = _initialRect.top + _initialRect.height() / 2;
 			} else {
