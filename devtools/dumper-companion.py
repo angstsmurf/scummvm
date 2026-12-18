@@ -320,8 +320,7 @@ def punyencode_filename(orig: str) -> str:
     - ensure filenames can't end in a space or dot
     """
     out = ""
-    for p in os.path.split(orig):
-        p = os.path.basename(p)
+    for p in orig.split("/"):
         if len(p) == 0:
             continue
         out += "/" + punyencode(p)
@@ -1275,7 +1274,7 @@ def extract_volume_iso(args: argparse.Namespace) -> None:
         arg["encoding"] = "shift_jis"
 
     for dirname, dirlist, filelist in iso.walk(**arg):
-        if punyencode:
+        if dopunycode:
             pwd = output_dir + punyencode_filename(dirname)
         else:
             pwd = output_dir + dirname
@@ -1323,7 +1322,7 @@ def extract_volume_iso(args: argparse.Namespace) -> None:
 
     arg[path_type] = "/"
     for dirname, dirlist, filelist in iso.walk(**arg):
-        if punyencode:
+        if dopunycode:
             pwd = output_dir + punyencode_filename(dirname)
         else:
             pwd = output_dir + dirname
