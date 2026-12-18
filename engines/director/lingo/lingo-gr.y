@@ -83,7 +83,10 @@ using namespace Director;
 // the first failing token.
 #define TRIM_GARBAGE(src, target) \
 	if (g_lingo->_compiler->_trimGarbage) { \
-		warning("Trimming garbage and continuing.");	\
+		if (g_lingo->_compiler->_quietErrors) \
+			debugC(1, kDebugCompile, "Trimming garbage and continuing."); \
+		else \
+			warning("Trimming garbage and continuing.");	\
 		src = target;	\
 		yyerrok; \
 	} else { \
@@ -95,6 +98,12 @@ using namespace Director;
 static void yyerror(const char *s) {
 	LingoCompiler *compiler = g_lingo->_compiler;
 	compiler->_hadError = true;
+	// value() and do retry on the text cut before this error, and the
+	// caller reports it if that fails too: stay quiet
+	if (compiler->_quietErrors && compiler->_trimGarbage) {
+		debugC(1, kDebugCompile, "LINGO: %s at line %d col %d, trimming the rest", s, compiler->_linenumber, compiler->_colnumber);
+		return;
+	}
 	warning("%s  LINGO: %s at line %d col %d in %s id: %d",
 		(g_director->_noFatalLingoError ? "####" : "######################"), s, compiler->_linenumber, compiler->_colnumber, scriptType2str(compiler->_assemblyContext->_scriptType),
 		compiler->_assemblyContext->_id);

@@ -121,6 +121,7 @@ LingoCompiler::LingoCompiler() {
 
 	_hadError = false;
 	_trimGarbage = false;
+	_quietErrors = false;
 }
 
 ScriptContext *LingoCompiler::compileAnonymous(const Common::U32String &code, uint32 preprocFlags) {
@@ -152,6 +153,9 @@ ScriptContext *LingoCompiler::compileLingo(const Common::U32String &code, LingoA
 	const char *utf8Code = codeNorm.c_str();
 
 	// Parse the Lingo and build an AST
+	// Code built at runtime (value, do) may end in junk the original
+	// ignores; keep the log quiet for it
+	_quietErrors = anonymous;
 	parse(utf8Code);
 	// If it doesn't work, and we have kLPPTrimGarbage enabled,
 	// have another try with the input trimmed to the last valid character.
@@ -166,10 +170,14 @@ ScriptContext *LingoCompiler::compileLingo(const Common::U32String &code, LingoA
 		mainContext->_methodNames = prescanMethods(codePrep);
 		_linenumber = _colnumber = 1;
 		_hadError = false;
+		Common::String garbage = codeNorm.substr(_bytenumber - 1);
 		codeNorm = codeNorm.substr(0, _bytenumber - 1) + "\n";
 		utf8Code = codeNorm.c_str();
 		parse(utf8Code);
+		if (_assemblyAST)
+			debugC(1, kDebugCompile, "LingoCompiler::compileLingo(): ignored trailing garbage \"%s\"", garbage.c_str());
 	}
+	_quietErrors = false;
 	if (!_assemblyAST) {
 		delete _assemblyContext;
 		delete _currentAssembly;

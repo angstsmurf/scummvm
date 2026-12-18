@@ -59,6 +59,7 @@ public:
 	int32 _assemblyId;
 	ScriptData *_currentAssembly;
 	bool _trimGarbage;
+	bool _quietErrors;
 	bool _indef;
 	uint _linenumber;
 	uint _colnumber;

@@ -47,6 +47,9 @@ scummvmNoFatalError(true)
 
 scummvmAssertEqual(9, value("3*3[34]"))
 scummvmAssertEqual([1, 2, 3], value("[1, 2, 3],4]"))
+-- The Dark Eye ML.DIR has a stray bracket in a state list (#16556)
+set test = "[#hide:[" & QUOTE & "1,0" & QUOTE & "],#G1:[" & QUOTE & "2,0" & QUOTE & "]],#BlackOut:[" & QUOTE & "15,0" & QUOTE & "]]"
+scummvmAssertEqual([#hide: ["1,0"], #G1: ["2,0"]], value(test))
 
 scummvmNoFatalError(false)
 
