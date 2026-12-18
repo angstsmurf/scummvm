@@ -1733,7 +1733,10 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 		if (g_director->getVersion() >= 500) {
 			// For the castNum, D5 will multiplex the castLib ID into the result.
 			// the memberNum will just give you the member ID.
-			d = sprite->getLingoCastId().toMultiplex();
+			// A movie updated from D4 keeps its old shared cast numbers (T_LEGN02).
+			CastMemberID castId = sprite->getLingoCastId();
+			int legacy = _vm->getCurrentMovie()->legacyMemberNumber(castId);
+			d = legacy > 0 ? legacy : castId.toMultiplex();
 		} else {
 			d = sprite->getLingoCastId().member;
 		}
