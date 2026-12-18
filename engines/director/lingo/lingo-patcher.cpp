@@ -609,6 +609,36 @@ on CheckMacDrive volume, folderName\r\
 end\r\
 ";
 
+/*
+ * The Dark Eye, Tell-Tale Heart: the Old Man can put out the bedside candle only once
+ * OM_NASleepWell has fired. That happens in the OMSupper block, which cannot end
+ * without it, so it is always true by the time the candle is shown in OMSleep. But
+ * saved games keep no interaction state, so after restoring a game saved in OMSleep
+ * the check fails and the candle can never be put out (#16495). Drop it.
+ */
+const char *const darkeyeCandleFix = "\
+on mInitInView me, mode\r\
+  if voidp(icandleStatus) then\r\
+    set icandleStatus to 1\r\
+  end if\r\
+  if icandleStatus then\r\
+    mPresentViewObject(gCVH, #snuffCandleHS, #show)\r\
+    mGrabHotSpot(ancestor, me, #snuffCandleHS)\r\
+    if voidp(iPlydVO) then\r\
+      set iPlydVO to 0\r\
+    end if\r\
+    if voidp(iEnabled) then\r\
+      set iEnabled to 0\r\
+    end if\r\
+  else\r\
+    mPlayVO(gSoundMgr, 3670, 0, 1, 255)\r\
+    set iPlydVO to 1\r\
+    mPresentViewObject(gCVH, #NavLeft, #Std)\r\
+  end if\r\
+  mInitInView(ancestor)\r\
+end\r\
+";
+
 struct ScriptHandlerPatch {
 	const char *gameId;
 	const char *extra;
@@ -659,6 +689,8 @@ struct ScriptHandlerPatch {
 	{"meancityspanish", nullptr, kPlatformWindows, "DKCODE\\Meancity.dir", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
 	{"meancityspanish", nullptr, kPlatformMacintosh, "Copy folder to desktop:MEANCITY.DIR", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
 	{"meancityspanish", nullptr, kPlatformMacintosh, "Copy folder to desktop:mcres.cst", kMovieScript, 1, 2, &meancityMacDriveCheck},
+	{"darkeye", nullptr, kPlatformWindows, "DKYDATA\\DIRFILES\\TH.DIR", kScoreScript, 4620, DEFAULT_CAST_LIB, &darkeyeCandleFix},
+	{"darkeye", nullptr, kPlatformMacintosh, "DKYData:DirFiles:TH.Dir", kScoreScript, 4620, DEFAULT_CAST_LIB, &darkeyeCandleFix},
 	{nullptr, nullptr, kPlatformUnknown, nullptr, kNoneScript, 0, 0, nullptr},
 
 };
