@@ -239,6 +239,9 @@ public:
 	bool hasMacArithmeticInks() const;
 	byte applyMacArithmeticInk(InkType ink, byte src, byte dst);
 	byte applyMacBlend(byte src, byte dst, byte blend);
+	byte applyImlBlend(byte src, byte dst, byte blend);
+	bool hasWinBlend() const;
+	byte applyWinBlend(byte src, byte dst, byte blend);
 	uint32 macColor16(int component) const { return (_currentPalette[component] << 8) | _currentPaletteLow[component]; }
 	Graphics::MacPatterns &getPatterns();
 	void setCursor(DirectorCursor type);
@@ -377,6 +380,7 @@ private:
 	uint16 _currentPaletteLength;
 	Common::Array<byte> _inverseTable;	// Windows Director's 15-bit colour lookup, built on demand
 	Common::Array<byte> _macInverseTable;	// QuickDraw's 12-bit colour lookup, built on demand
+	Common::Array<byte> _imlInverseTable;	// Director 7's 15-bit colour lookup on the Mac, built on demand
 	Common::Array<byte> _otherInverseTable;	// the same for a palette not on screen yet
 	Common::Array<byte> _otherInversePalette;
 	bool _gammaCorrection;

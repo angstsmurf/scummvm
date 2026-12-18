@@ -548,17 +548,23 @@ void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect,
  * nobody owns yet. Black seeds first, then white, then the rest in palette
  * order, so a tie goes to the earlier (brighter) entry. sc_eng.exe (D5)
  * FUN_0042a540; the colours match the Win D4 projector (T_SPRT17).
+ *
+ * The imaging library of Director 7 builds the table the same way, but it
+ * truncates a colour to its cell instead of rounding, seeds in plain
+ * palette order and grows a box for a colour whose cell was taken too
+ * (Mac D7 projector of Bad Milk, IML FUN_10026598; the result is the
+ * table in the memory of the running projector).
  */
-static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n) {
+static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n, bool iml = false) {
 	table.resize(32768);
 	Common::Array<bool> claimed(32768, false);
 	Common::Array<InverseBox> boxes;
 
 	auto seed = [&](int i) {
-		byte cr = inverseCell(pal[i * 3]);
-		byte cg = inverseCell(pal[i * 3 + 1]);
-		byte cb = inverseCell(pal[i * 3 + 2]);
-		if (!claimInverseCells(table, claimed, i, cr, cr, cg, cg, cb, cb))
+		byte cr = iml ? pal[i * 3] >> 3 : inverseCell(pal[i * 3]);
+		byte cg = iml ? pal[i * 3 + 1] >> 3 : inverseCell(pal[i * 3 + 1]);
+		byte cb = iml ? pal[i * 3 + 2] >> 3 : inverseCell(pal[i * 3 + 2]);
+		if (!claimInverseCells(table, claimed, i, cr, cr, cg, cg, cb, cb) && !iml)
 			return false;
 		InverseBox box;
 		box.index = i;
@@ -572,17 +578,22 @@ static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n
 		return true;
 	};
 
-	bool lastSeeded = seed(n - 1);
-	InverseBox last;
-	if (lastSeeded) {
-		last = boxes.back();
-		boxes.pop_back();
+	if (iml) {
+		for (int i = 0; i < n; i++)
+			seed(i);
+	} else {
+		bool lastSeeded = seed(n - 1);
+		InverseBox last;
+		if (lastSeeded) {
+			last = boxes.back();
+			boxes.pop_back();
+		}
+		seed(0);
+		for (int i = 1; i < n - 1; i++)
+			seed(i);
+		if (lastSeeded)
+			boxes.push_back(last);
 	}
-	seed(0);
-	for (int i = 1; i < n - 1; i++)
-		seed(i);
-	if (lastSeeded)
-		boxes.push_back(last);
 
 	bool grew = true;
 	while (grew) {
@@ -623,6 +634,18 @@ static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n
 			else
 				box.active = false;
 		}
+	}
+	if (iml) {
+		// Black and white keep their corners when they are the first
+		// and the last colour, whichever way round
+		if (!pal[0] && !pal[1] && !pal[2]) {
+			table[0] = 0;
+			table[0x7fff] = n - 1;
+		} else if (pal[0] == 0xff && pal[1] == 0xff && pal[2] == 0xff) {
+			table[0] = n - 1;
+			table[0x7fff] = 0;
+		}
+		return;
 	}
 	table[0] = n - 1;
 	table[0x7fff] = 0;
@@ -711,7 +734,10 @@ static inline uint16 macArithmeticInk(InkType ink, uint16 src, uint16 dst) {
  * In 8-bit, Mac Director leaves the arithmetic inks and blends to
  * QuickDraw, which looks the result up in its inverse colour table. That
  * is often not the nearest colour. Checked against the D3 projector, the
- * D4 projector and Director 5.0; later versions are assumed to do the same.
+ * D4 projector and Director 5.0; the Director 6.0.2 projector of Meister
+ * Zufall still calls CopyBits with these modes (FUN_10083b94). Director 7
+ * blends by itself, see applyMacBlend(); its arithmetic inks have not
+ * been compared yet.
  */
 bool DirectorEngine::hasMacArithmeticInks() const {
 	return _pixelformat.bytesPerPixel == 1 && getPlatform() == Common::kPlatformMacintosh && _currentPaletteLength >= 2;
@@ -730,10 +756,11 @@ byte DirectorEngine::applyMacArithmeticInk(InkType ink, byte src, byte dst) {
 }
 
 /**
- * The blend of Mac Director up to version 4 in 8-bit is QuickDraw's blend
+ * The blend of Mac Director before version 7 in 8-bit is QuickDraw's blend
  * mode. Director sets the opColor to the sprite's share as a grey,
  * (255 - blend) * 0x101 (Mac D4 player, 0x5dde2; it means to turn 0x8080
- * into 0x8000, but compares the sign-extended word and never does).
+ * into 0x8000, but compares the sign-extended word and never does. The
+ * D6 player has the same code with the same slip, FUN_10072a8c).
  * QuickDraw turns a zero weight into 1, averages the 16-bit components of
  * the colour table and looks the top bits up in the inverse table.
  * Director 3 has no blend amount: its blend ink weighs the sprite 0x8080,
@@ -742,6 +769,10 @@ byte DirectorEngine::applyMacArithmeticInk(InkType ink, byte src, byte dst) {
  * 2.0 of Spaceship Warlock, measured).
  */
 byte DirectorEngine::applyMacBlend(byte src, byte dst, byte blend) {
+	// Director 7 no longer asks QuickDraw
+	if (getVersion() >= 700)
+		return applyImlBlend(src, dst, blend);
+
 	if (_macInverseTable.empty())
 		buildMacInverseTable(_macInverseTable, _currentPalette, _currentPaletteLength);
 
@@ -758,6 +789,61 @@ byte DirectorEngine::applyMacBlend(byte src, byte dst, byte blend) {
 		cell = (cell << 4) | (mix >> 28);
 	}
 	return _macInverseTable[cell];
+}
+
+/**
+ * The 8-bit blend of Director 7, the same code on the Mac and on Windows:
+ * its imaging library mixes the 8-bit components, the sprite weighing
+ * 255 - blend of 256, and looks the top 5 bits up in a table of its own.
+ * No blend is a plain copy. Mac D7 projector of Bad Milk, IML FUN_10051404
+ * (all the colours of a test movie match); IML32.DLL 7.0.2 FUN_69028a57
+ * builds the same table and has the same pixel loops, not measured.
+ */
+byte DirectorEngine::applyImlBlend(byte src, byte dst, byte blend) {
+	if (!blend)
+		return src;
+	if (_imlInverseTable.empty())
+		buildInverseTable(_imlInverseTable, _currentPalette, _currentPaletteLength, true);
+	int weight = 255 - blend;
+	int cell = 0;
+	for (int i = 0; i < 3; i++) {
+		int mix = (_currentPalette[src * 3 + i] * weight + _currentPalette[dst * 3 + i] * (256 - weight)) >> 8;
+		cell = (cell << 5) | (mix >> 3);
+	}
+	return _imlInverseTable[cell];
+}
+
+bool DirectorEngine::hasWinBlend() const {
+	return _pixelformat.bytesPerPixel == 1 && getPlatform() == Common::kPlatformWindows && _currentPaletteLength >= 2;
+}
+
+/**
+ * The 8-bit blend of Windows Director up to version 6. The sprite's share
+ * becomes a weight of 128: (255 - blend) * 128 / 255. A weight of 64 is
+ * the plain average, 128 the sprite alone, 0 leaves the background, and
+ * anything else mixes (dst * (128 - w) * 2 + src * w * 2) >> 8. The same
+ * routine in the D5 player (sc_eng.exe FUN_0047bfa5) and the D6 player
+ * (FUN_004a0421); every pixel of a test movie in Director 4 fits.
+ */
+byte DirectorEngine::applyWinBlend(byte src, byte dst, byte blend) {
+	if (getVersion() >= 700)
+		return applyImlBlend(src, dst, blend);
+
+	int weight = (255 - blend) * 128 / 255;
+	if (weight == 0)
+		return dst;
+	if (weight == 128)
+		return src;
+
+	byte mix[3];
+	for (int i = 0; i < 3; i++) {
+		int s = _currentPalette[src * 3 + i], d = _currentPalette[dst * 3 + i];
+		if (weight == 64)
+			mix[i] = (s + d) >> 1;
+		else
+			mix[i] = (d * (128 - weight) * 2 + s * weight * 2) >> 8;
+	}
+	return findBlendColor(mix[0], mix[1], mix[2]);
 }
 
 uint32 DirectorEngine::findBlendColor(byte r, byte g, byte b) {
@@ -855,6 +941,7 @@ void DirectorEngine::shiftPalette(int startIndex, int endIndex, bool reverse) {
 void DirectorEngine::syncPalette() {
 	_inverseTable.clear();
 	_macInverseTable.clear();
+	_imlInverseTable.clear();
 
 	byte paletteBuf[768];
 	// In true color mode, gamma correction is applied to the screen output
@@ -993,6 +1080,11 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		if (p->ink == kInkTypeBackgndTrans && !p->srfMask && !p->oneBitImage && src == p->backColor)
 			return;
 		*dst = p->d->applyMacBlend(src, *dst, p->alpha);
+		return;
+	}
+
+	if (sizeof(T) == 1 && p->alpha && p->d->hasWinBlend()) {
+		*dst = p->d->applyWinBlend(src, *dst, p->alpha);
 		return;
 	}
 
