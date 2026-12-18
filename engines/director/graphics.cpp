@@ -279,37 +279,6 @@ void windowsOvalPoints(const Common::Rect &rect, int shrink, int inset, Common::
 	}
 }
 
-// Fills polygons like GDI does: alternate rule, sampled at whole scanlines,
-// from the first pixel at or right of an edge to the last one left of the next
-void fillWindowsPolygons(Graphics::Primitives &primitives, const Common::Array<Common::Point> *polys, int numPolys, uint32 color, void *data) {
-	int yMin = polys[0][0].y, yMax = yMin;
-	for (int i = 0; i < numPolys; i++)
-		for (auto &pt : polys[i]) {
-			yMin = MIN<int>(yMin, pt.y);
-			yMax = MAX<int>(yMax, pt.y);
-		}
-	Common::Array<double> xs;
-	for (int y = yMin; y < yMax; y++) {
-		xs.clear();
-		for (int i = 0; i < numPolys; i++) {
-			const Common::Array<Common::Point> &p = polys[i];
-			for (uint j = 0; j < p.size(); j++) {
-				const Common::Point &p0 = p[j];
-				const Common::Point &p1 = p[(j + 1) % p.size()];
-				if ((p0.y <= y && y < p1.y) || (p1.y <= y && y < p0.y))
-					xs.push_back(p0.x + (double)(y - p0.y) * (p1.x - p0.x) / (p1.y - p0.y));
-			}
-		}
-		Common::sort(xs.begin(), xs.end());
-		for (uint j = 0; j + 1 < xs.size(); j += 2) {
-			int x0 = (int)ceil(xs[j]);
-			int x1 = (int)ceil(xs[j + 1]) - 1;
-			if (x0 <= x1)
-				primitives.drawHLine(x0, x1, y, color, data);
-		}
-	}
-}
-
 // Rounds num / den (den > 0) to the nearest integer; up decides the halves
 int roundWindowsLine(int num, int den, bool up) {
 	int q = num >= 0 ? num / den : -((-num + den - 1) / den);
@@ -317,6 +286,66 @@ int roundWindowsLine(int num, int den, bool up) {
 	if (rem2 > den || (rem2 == den && up))
 		q++;
 	return q;
+}
+
+// Fills polygons like GDI does. In alternate mode a span starts at the first
+// pixel at or right of an edge and ends before the first one at or right of
+// the next. In winding mode (only used for convex shapes here) GDI steps
+// each edge as it draws a line from its upper end, and on each row the edge
+// stands at the last pixel the line puts there. Either way a span takes in
+// its left edge but not its right one, and an edge's lower end is left out
+// (T_SPRT18, Win D4 projector).
+void fillWindowsPolygons(Graphics::Primitives &primitives, const Common::Array<Common::Point> *polys, int numPolys, uint32 color, void *data, bool winding = false) {
+	bool lineEdges = winding;
+	int yMin = polys[0][0].y, yMax = yMin;
+	for (int i = 0; i < numPolys; i++)
+		for (auto &pt : polys[i]) {
+			yMin = MIN<int>(yMin, pt.y);
+			yMax = MAX<int>(yMax, pt.y);
+		}
+	if (yMax <= yMin)
+		return;
+	Common::Array<Common::Array<int> > rows(yMax - yMin);
+	for (int i = 0; i < numPolys; i++) {
+		const Common::Array<Common::Point> &p = polys[i];
+		for (uint j = 0; j < p.size(); j++) {
+			Common::Point a = p[j];
+			Common::Point b = p[(j + 1) % p.size()];
+			if (a.y == b.y)
+				continue;
+			if (b.y < a.y)
+				SWAP(a, b);
+			int dx = b.x - a.x, dy = b.y - a.y;
+			int adx = ABS(dx);
+			if (!lineEdges) {
+				for (int k = 0; k < dy; k++)
+					rows[a.y + k - yMin].push_back(a.x + (dx * k + (dx > 0 ? dy - 1 : 0)) / dy);
+			} else if (adx >= dy) {
+				// Several pixels a row: keep the last one of each row
+				int last = a.x, row = 0;
+				for (int k = 0; k <= adx; k++) {
+					int y = roundWindowsLine(dy * k, adx, true);
+					if (y != row) {
+						rows[a.y + row - yMin].push_back(last);
+						row = y;
+						if (row >= dy)
+							break;
+					}
+					last = a.x + (dx > 0 ? k : -k);
+				}
+			} else {
+				for (int k = 0; k < dy; k++)
+					rows[a.y + k - yMin].push_back(a.x + roundWindowsLine(dx * k, dy, dx > 0));
+			}
+		}
+	}
+	for (int y = yMin; y < yMax; y++) {
+		Common::Array<int> &xs = rows[y - yMin];
+		Common::sort(xs.begin(), xs.end());
+		for (uint j = 0; j + 1 < xs.size(); j += 2)
+			if (xs[j] < xs[j + 1])
+				primitives.drawHLine(xs[j], xs[j + 1] - 1, y, color, data);
+	}
 }
 
 // A line as the Windows GDI draws it with a one pixel pen, from a to b without
@@ -341,6 +370,162 @@ void drawWindowsLine(Graphics::Primitives &primitives, Common::Point a, Common::
 		if (p != end)
 			primitives.drawPoint(p.x, p.y, color, data);
 	}
+}
+
+// Sine and cosine of 0 to 90 degrees as Windows Director's table holds them
+void windowsSinCos(int deg, double &s, double &c) {
+	s = deg == 30 ? 0.5 : deg == 90 ? 1.0 : deg ? sin(deg * M_PI / 180.0) : 0.0;
+	c = deg == 60 ? 0.5 : deg == 90 ? 0.0 : deg ? cos(deg * M_PI / 180.0) : 1.0;
+}
+
+/**
+ * The outline of a round rectangle as Windows Director plots it (sc_eng.exe
+ * FUN_00488aa0, FUN_004893c0): a quarter oval of ovalWidth by ovalHeight in
+ * each corner, 4 degrees a step, clockwise from the middle of the right side,
+ * and a last point back there. inset pulls the corner ovals in by that much
+ * around the same centres, which gives the inner edge of a thick frame; when
+ * the corners are no bigger than twice the inset, that edge is the box inset
+ * instead.
+ */
+void windowsRoundRectPoints(int left, int top, int right, int bottom, int ovalWidth, int ovalHeight, Common::Point inset, Common::Array<Common::Point> &points) {
+	if (inset.x * 2 >= ovalWidth || inset.y * 2 >= ovalHeight) {
+		points.push_back(Common::Point(right - inset.x, bottom - inset.y));
+		points.push_back(Common::Point(left + inset.x, bottom - inset.y));
+		points.push_back(Common::Point(left + inset.x, top + inset.y));
+		points.push_back(Common::Point(right - inset.x, top + inset.y));
+		points.push_back(Common::Point(right - inset.x, bottom - inset.y));
+		return;
+	}
+	double rw = ovalWidth * 0.5, rh = ovalHeight * 0.5;
+	double cxR = right - rw, cxL = left + rw;
+	double cyB = bottom - rh, cyT = top + rh;
+	double rx = rw - inset.x, ry = rh - inset.y;
+	auto pt = [](double x, double y) {
+		return Common::Point((int)(x + 0.5), (int)(y + 0.5));
+	};
+	for (int q = 0; q < 4; q++) {
+		for (int a = 0; a <= 90; a = a == 88 ? 90 : a + 4) {
+			double s, c;
+			windowsSinCos(a, s, c);
+			switch (q) {
+			case 0: points.push_back(pt(cxR + rx * c, cyB + ry * s)); break;
+			case 1: points.push_back(pt(cxL - rx * s, cyB + ry * c)); break;
+			case 2: points.push_back(pt(cxL - rx * c, cyT - ry * s)); break;
+			default: points.push_back(pt(cxR + rx * s, cyT - ry * c)); break;
+			}
+			if (a == 90)
+				break;
+		}
+	}
+	points.push_back(Common::Point((int)(cxR + rx + 0.5), (int)(cyB + 0.5)));
+}
+
+void drawWindowsPolyline(Graphics::Primitives &primitives, const Common::Array<Common::Point> &points, uint32 color, void *data) {
+	for (uint i = 0; i + 1 < points.size(); i++)
+		drawWindowsLine(primitives, points[i], points[i + 1], color, data);
+}
+
+/**
+ * A round rectangle as Windows Director draws it (sc_eng.exe FUN_0048d630).
+ * Both corner sizes are kept below the box size. A one pixel frame is a
+ * polyline through the points of the box made a pixel smaller, a thicker one
+ * the ring between the points of the box and those pulled in by the pen. When
+ * the pen covers the box, GDI's RoundRect fills it instead. A fill is a
+ * polygon of the points of the box made a pixel smaller.
+ */
+void drawWindowsRoundRect(Graphics::Primitives &primitives, const Common::Rect &r, int ovalWidth, int ovalHeight, int penSize, uint32 color, void *data) {
+	if (r.width() < 1 || r.height() < 1)
+		return;
+	int ow = (ovalWidth <= 0 || ovalWidth > r.width() - 1) ? r.width() - 1 : ovalWidth;
+	int oh = (ovalHeight <= 0 || ovalHeight > r.height() - 1) ? r.height() - 1 : ovalHeight;
+	Common::Array<Common::Point> polys[2];
+	if (penSize == 1) {
+		windowsRoundRectPoints(r.left, r.top, r.right - 1, r.bottom - 1, ow, oh, Common::Point(0, 0), polys[0]);
+		drawWindowsPolyline(primitives, polys[0], color, data);
+		return;
+	}
+	if (penSize <= 0) {
+		windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(0, 0), polys[0]);
+		fillWindowsPolygons(primitives, polys, 1, color, data);
+		return;
+	}
+	if (r.width() - 1 < 2 * penSize || r.height() - 1 < 2 * penSize) {
+		// GDI's RoundRect on the box a pixel smaller, without a pen
+		windowsRoundRectPoints(r.left, r.top, r.right - 2, r.bottom - 2, MIN(ow, r.width() - 2), MIN(oh, r.height() - 2), Common::Point(0, 0), polys[0]);
+		fillWindowsPolygons(primitives, polys, 1, color, data);
+		return;
+	}
+	windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(0, 0), polys[0]);
+	windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(penSize, penSize), polys[1]);
+	fillWindowsPolygons(primitives, polys, 2, color, data);
+}
+
+/**
+ * A line as Windows Director draws it with a square pen hanging below and
+ * right of the points (sc_eng.exe FUN_0043b000). A one pixel pen is a GDI
+ * line that includes its end; a thicker one fills the outline the pen sweeps
+ * from a to b.
+ */
+void drawWindowsPenLine(Graphics::Primitives &primitives, Common::Point a, Common::Point b, int penSize, uint32 color, void *data) {
+	if (penSize <= 0)
+		return;
+	if (penSize == 1) {
+		drawWindowsLine(primitives, a, b, color, data);
+		primitives.drawPoint(b.x, b.y, color, data);
+		return;
+	}
+	if (a.y > b.y)
+		SWAP(a, b);
+	int p = penSize;
+	Common::Array<Common::Point> poly;
+	if (b.x >= a.x) {
+		poly.push_back(Common::Point(a.x, a.y));
+		poly.push_back(Common::Point(a.x + p, a.y));
+		poly.push_back(Common::Point(b.x + p, b.y));
+		poly.push_back(Common::Point(b.x + p, b.y + p));
+		poly.push_back(Common::Point(b.x, b.y + p));
+		poly.push_back(Common::Point(a.x, a.y + p));
+	} else {
+		poly.push_back(Common::Point(a.x, a.y));
+		poly.push_back(Common::Point(a.x + p, a.y));
+		poly.push_back(Common::Point(a.x + p, a.y + p));
+		poly.push_back(Common::Point(b.x + p, b.y + p));
+		poly.push_back(Common::Point(b.x, b.y + p));
+		poly.push_back(Common::Point(b.x, b.y));
+	}
+	fillWindowsPolygons(primitives, &poly, 1, color, data, true);
+}
+
+/**
+ * A rectangle frame as Windows Director draws it (sc_eng.exe FUN_00423620):
+ * a one pixel pen draws GDI lines round the box, a thicker one fills four
+ * rectangles, top and bottom across the box and the two sides between them.
+ * Nothing keeps the sides inside a box narrower than two pens.
+ */
+void fillWindowsRect(Graphics::Primitives &primitives, int l, int t, int r, int b, uint32 color, void *data) {
+	for (int y = t; y < b; y++)
+		if (l < r)
+			primitives.drawHLine(l, r - 1, y, color, data);
+}
+
+void drawWindowsFrameRect(Graphics::Primitives &primitives, const Common::Rect &r, int penSize, uint32 color, void *data) {
+	if (penSize <= 0 || r.isEmpty())
+		return;
+	auto fill = [&](int l, int t, int rr, int b) {
+		fillWindowsRect(primitives, l, t, rr, b, color, data);
+	};
+	if (penSize == 1) {
+		fill(r.left, r.top, r.right, r.top + 1);
+		fill(r.left, r.bottom - 1, r.right, r.bottom);
+		fill(r.left, r.top + 1, r.left + 1, r.bottom - 1);
+		fill(r.right - 1, r.top + 1, r.right, r.bottom - 1);
+		return;
+	}
+	int p = penSize;
+	fill(r.left, r.top, r.right, r.top + p);
+	fill(r.left, r.top + p, r.left + p, r.bottom - p);
+	fill(r.left, r.bottom - p, r.right, r.bottom);
+	fill(r.right - p, r.top + p, r.right, r.bottom - p);
 }
 
 /**
@@ -531,12 +716,14 @@ void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect,
 			drawWindowsLine(primitives, polys[0][i], polys[0][i + 1], color, data);
 		return;
 	}
-	windowsOvalPoints(rect, 1, 0, polys[0]);
 	if (rect.width() - 1 < lineSize * 2 || rect.height() - 1 < lineSize * 2) {
-		// GDI Ellipse with a thick pen; close enough to fill it
+		// GDI's Ellipse on the box a pixel smaller, which without a pen
+		// fills one pixel less again
+		windowsOvalPoints(Common::Rect(rect.left, rect.top, rect.right - 1, rect.bottom - 1), 1, 0, polys[0]);
 		fillWindowsPolygons(primitives, polys, 1, color, data);
 		return;
 	}
+	windowsOvalPoints(rect, 1, 0, polys[0]);
 	windowsOvalPoints(rect, 1, lineSize, polys[1]);
 	fillWindowsPolygons(primitives, polys, 2, color, data);
 }
@@ -1554,6 +1741,79 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 			}
 			break;
 		}
+		default:
+			warning("DirectorPlotData::inkBlitShape: Expected shape type but got type %d", ms->spriteType);
+		}
+	} else if (d->getPlatform() == Common::kPlatformWindows && d->getVersion() < 700) {
+		// Windows Director emulates QuickDraw on GDI (sc_eng.exe FUN_0041eb10):
+		// the same steps as on the Mac, frame then fill, but its own shapes
+		int pen = MAX<int>(ms->lineSize, 0);
+		auto *fillTile = ms->tile;
+		// The frame is black unless it takes the sprite's pattern
+		auto setFrame = [&](bool ownPattern) {
+			ms->pd = ownPattern ? &plotFill : &plotFrame;
+			ms->tile = ownPattern ? fillTile : nullptr;
+		};
+		auto setFill = [&]() {
+			ms->pd = &plotFill;
+			ms->tile = fillTile;
+		};
+		const Common::Rect &r = fillAreaRect;
+		Common::Rect inner = r;
+		bool innerOk = r.width() > 2 * pen && r.height() > 2 * pen;
+		if (innerOk)
+			inner.grow(-pen);
+
+		switch (ms->spriteType) {
+		case kRectangleSprite:
+		case kOutlinedRectangleSprite:
+			if (pen > 0) {
+				setFrame(outline);
+				drawWindowsFrameRect(*primitives, r, pen, ms->foreColor, this);
+			}
+			if (ms->spriteType == kRectangleSprite && innerOk) {
+				setFill();
+				fillWindowsRect(*primitives, inner.left, inner.top, inner.right, inner.bottom, ms->foreColor, this);
+			}
+			break;
+		case kRoundedRectangleSprite:
+		case kOutlinedRoundedRectangleSprite:
+			if (pen > 0) {
+				setFrame(outline);
+				drawWindowsRoundRect(*primitives, r, 24, 24, pen, ms->foreColor, this);
+			}
+			if (ms->spriteType == kRoundedRectangleSprite && innerOk) {
+				setFill();
+				drawWindowsRoundRect(*primitives, inner, 16, 16, 0, ms->foreColor, this);
+			}
+			break;
+		case kOvalSprite:
+		case kOutlinedOvalSprite:
+			if (pen > 0) {
+				// A filled oval's frame takes a pen of at least two
+				bool filledOval = ms->spriteType == kOvalSprite;
+				setFrame(outline);
+				drawWindowsOval(*primitives, r, filledOval ? MAX(pen, 2) : pen, false, ms->foreColor, this);
+			}
+			if (ms->spriteType == kOvalSprite && innerOk) {
+				setFill();
+				drawWindowsOval(*primitives, inner, 0, true, ms->foreColor, this);
+			}
+			break;
+		case kLineTopBottomSprite:
+		case kLineBottomTopSprite:
+			if (pen <= 0)
+				break;
+			setFrame(false);
+			if (r.left < r.right - pen && r.top < r.bottom - pen) {
+				if (ms->spriteType == kLineTopBottomSprite)
+					drawWindowsPenLine(*primitives, Common::Point(r.left, r.top), Common::Point(r.right - pen, r.bottom - pen), pen, ms->foreColor, this);
+				else
+					drawWindowsPenLine(*primitives, Common::Point(r.left, r.bottom - pen), Common::Point(r.right - pen, r.top), pen, ms->foreColor, this);
+			} else {
+				fillWindowsRect(*primitives, r.left, r.top, r.right, r.bottom, ms->foreColor, this);
+			}
+			break;
 		default:
 			warning("DirectorPlotData::inkBlitShape: Expected shape type but got type %d", ms->spriteType);
 		}

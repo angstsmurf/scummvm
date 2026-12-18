@@ -305,8 +305,12 @@ MacShape *Sprite::getShape() {
 			shape->spriteType = sc->_fillType ? kOvalSprite : kOutlinedOvalSprite;
 			break;
 		case kShapeLine:
-			// Director 7 draws a line member only when it is filled
-			if (g_director->getVersion() >= 700 && !sc->_fillType) {
+			// Director 5 and 7 draw a line member only when it is filled
+			// (T_SHPW01). Director 5 also takes the shape type from the
+			// direction byte, so one that is neither 5 nor 6, as a line
+			// made with new(#shape) has, draws nothing.
+			if (g_director->getVersion() >= 500 && (!sc->_fillType ||
+					(g_director->getVersion() < 700 && sc->_lineDirection != 5 && sc->_lineDirection != 6))) {
 				delete shape;
 				return nullptr;
 			}
