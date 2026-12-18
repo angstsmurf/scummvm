@@ -332,6 +332,13 @@ void Frame::readSpriteD2(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 		stream.hexdump(size);
 	}
 
+	if (spritePosition + 1 >= _sprites.size()) {
+		// D3 frames have room for channels 25-30, which are never played
+		debugC(1, kDebugLoading, "Frame::readSpriteD2(): skipping channel %d beyond the %d displayed", spritePosition + 1, _sprites.size() - 1);
+		stream.skip(size);
+		return;
+	}
+
 	Sprite &sprite = *_sprites[spritePosition + 1];
 	_spritesRead.push_back(spritePosition + 1);
 

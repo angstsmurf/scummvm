@@ -2366,7 +2366,11 @@ void Score::loadFrames(Common::SeekableReadStreamEndian &stream, uint16 version,
 		_firstFramePosition = _framesStream->pos();
 	} else if (version < kFileVer400) {
 		_framesStreamSize = _framesStream->readUint32();
-		_numChannelsDisplayed = 30;
+		// A D3 frame has room for 30 sprite records, but the player only
+		// knows 24 channels: L-Zone 3.1.3 maps sprite n to slot n + 5,
+		// rejects numbers above 24 (FUN_00014efe) and draws slots 6-29
+		// (FUN_00035326). The Seven Colors player leaves channel 25 blank.
+		_numChannelsDisplayed = 24;
 
 		_firstFramePosition = _framesStream->pos();
 	} else if (version >= kFileVer600) {
