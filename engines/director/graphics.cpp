@@ -1626,10 +1626,24 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 
 	uint strokePattern = 1;
 
+	// Mac Director 7 hands its shapes to IML (imGcFillShape and
+	// imGcOutlineShape), which still draws them with QuickDraw. The Bad Milk
+	// projector (FUN_10090714) turns a filled shape with pattern 0 into its
+	// outline, and draws every outline and line in the solid fore colour
+	bool macD7 = d->getPlatform() != Common::kPlatformWindows && d->getVersion() >= 700;
+	if (macD7 && ms->pattern == 0) {
+		if (ms->spriteType == kRectangleSprite)
+			ms->spriteType = kOutlinedRectangleSprite;
+		else if (ms->spriteType == kRoundedRectangleSprite)
+			ms->spriteType = kOutlinedRoundedRectangleSprite;
+		else if (ms->spriteType == kOvalSprite)
+			ms->spriteType = kOutlinedOvalSprite;
+	}
+
 	bool outline = (ms->spriteType == kOutlinedRectangleSprite || ms->spriteType == kOutlinedRoundedRectangleSprite
 			|| ms->spriteType == kOutlinedOvalSprite);
 
-	if (outline)
+	if (outline && !macD7)
 		strokePattern = ms->pattern;
 
 	Common::Rect strokeRect(MAX((int)srcRect.width() - ms->lineSize, 0), MAX((int)srcRect.height() - ms->lineSize, 0));
@@ -1659,8 +1673,9 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 	// D4 FUN_0005de82). The pen is lineSize; with a pen the fill goes on the
 	// box inset by it, and only then is there a frame. Round rectangles have
 	// 24-pixel corner ovals on the frame and 16-pixel ones on the fill. D3
-	// fills first, D4 frames first; it shows where the two overlap.
-	bool macShapes = d->getPlatform() != Common::kPlatformWindows && d->getVersion() < 700;
+	// fills first, D4 frames first; it shows where the two overlap. D7 is
+	// back to the D3 order (IML FUN_10047330).
+	bool macShapes = d->getPlatform() != Common::kPlatformWindows;
 	if (macShapes) {
 		int pen = MAX<int>(ms->lineSize, 0);
 		bool filled = (ms->spriteType == kRectangleSprite || ms->spriteType == kRoundedRectangleSprite
@@ -1702,7 +1717,7 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 			int ow, oh;
 			shapeCorners(true, r, ow, oh);
 			ms->pd = &plotFrame;
-			if (!outline)
+			if (!outline || macD7)
 				ms->tile = nullptr;
 			drawMacArcShape(*primitives, r, ow, oh, pen, ms->foreColor, this);
 		};
@@ -1714,7 +1729,7 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 		case kOutlinedRoundedRectangleSprite:
 		case kOvalSprite:
 		case kOutlinedOvalSprite:
-			if (d->getVersion() < 400) {
+			if (d->getVersion() < 400 || macD7) {
 				drawFill();
 				drawFrame();
 			} else {
