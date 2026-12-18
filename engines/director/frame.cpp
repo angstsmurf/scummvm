@@ -130,6 +130,27 @@ void Frame::readChannel(Common::MemoryReadStreamEndian &stream, uint16 offset, u
 	}
 }
 
+// Sometimes removed sprites leave garbage in the channel; a size that is
+// not positive is set to zero so the sprite is skipped. This runs once the
+// whole frame is read: a delta run may end inside a sprite record, so its
+// height can arrive before its width, and checking each piece wiped the
+// height of a shape whose width was still 0 from the previous frame.
+// Only the sprites read in this frame are checked, as before.
+void Frame::clearGarbageSizes(uint16 version) {
+	for (uint16 i : _spritesRead) {
+		Sprite &sprite = *_sprites[i];
+		// D5: a side of 0 is not garbage: a vertical line shape is 0
+		// wide, and its rect still constrains a moveable sprite
+		// (VinceWorld's volume slider, sprite 46)
+		bool garbage = (version >= kFileVer500 && version < kFileVer600)
+			? (sprite._width < 0 || sprite._height < 0)
+			: (sprite._width <= 0 || sprite._height <= 0);
+		if (garbage)
+			sprite._width = sprite._height = 0;
+	}
+	_spritesRead.clear();
+}
+
 void Frame::writeMainChannels(Common::SeekableWriteStream *writeStream, uint16 version) {
 	debugC(6, kDebugLoading, "Frame::writeChannel: writing main channels for version v%d (%d)", humanVersion(version), version);
 
@@ -312,6 +333,7 @@ void Frame::readSpriteD2(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	}
 
 	Sprite &sprite = *_sprites[spritePosition + 1];
+	_spritesRead.push_back(spritePosition + 1);
 
 	uint32 initPos = stream.pos();
 	uint32 finishPosition = initPos + size;
@@ -403,11 +425,6 @@ void readSpriteDataD2(Common::SeekableReadStreamEndian &stream, Sprite &sprite, 
 			error("readSpriteDataD2(): Miscomputed field position: %" PRId64, stream.pos() - startPosition);
 		}
 	}
-
-	// Sometimes removed sprites leave garbage in the channel
-	// We set it to zero, so then could skip
-	if (sprite._width <= 0 || sprite._height <= 0)
-		sprite._width = sprite._height = 0;
 }
 
 
@@ -650,6 +667,7 @@ void Frame::readSpriteD4(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	}
 
 	Sprite &sprite = *_sprites[spritePosition + 1];
+	_spritesRead.push_back(spritePosition + 1);
 
 	uint32 initPos = stream.pos();
 	uint32 finishPosition = initPos + size;
@@ -765,11 +783,6 @@ void readSpriteDataD4(Common::SeekableReadStreamEndian &stream, Sprite &sprite, 
 		sprite._pattern = 0;
 		sprite._copyBackMask |= kSCBPattern | kSCBCastId;
 	}
-
-	// Sometimes removed sprites leave garbage in the channel
-	// We set it to zero, so then could skip
-	if (sprite._width <= 0 || sprite._height <= 0)
-		sprite._width = sprite._height = 0;
 }
 
 void writeSpriteDataD4(Common::SeekableWriteStream *writeStream, Sprite &sprite) {
@@ -1004,6 +1017,7 @@ void Frame::readSpriteD5(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	}
 
 	Sprite &sprite = *_sprites[spritePosition + 1];
+	_spritesRead.push_back(spritePosition + 1);
 
 	uint32 initPos = stream.pos();
 	uint32 finishPosition = initPos + size;
@@ -1014,13 +1028,6 @@ void Frame::readSpriteD5(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 		// This means that the relevant `case` label reads too many bytes and must be split
 		error("Frame::readSpriteD5(): Read %" PRId64 " extra bytes", stream.pos() - finishPosition);
 	}
-
-	// Sometimes removed sprites leave garbage in the channel
-	// We set it to zero, so then could skip. A side of 0 is not garbage:
-	// a vertical line shape is 0 wide, and its rect still constrains a
-	// moveable sprite (VinceWorld's volume slider, sprite 46)
-	if (sprite._width < 0 || sprite._height < 0)
-		sprite._width = sprite._height = 0;
 }
 
 void readSpriteDataD5(Common::SeekableReadStreamEndian &stream, Sprite &sprite, int startPosition, int finishPosition) {
@@ -1492,6 +1499,7 @@ void Frame::readSpriteD6(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	}
 
 	Sprite &sprite = *_sprites[spritePosition + 1];
+	_spritesRead.push_back(spritePosition + 1);
 
 	uint32 initPos = stream.pos();
 	uint32 finishPosition = initPos + size;
@@ -1502,11 +1510,6 @@ void Frame::readSpriteD6(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 		// This means that the relevant `case` label reads too many bytes and must be split
 		error("Frame::readSpriteD6(): Read %" PRId64 " extra bytes", stream.pos() - finishPosition);
 	}
-
-	// Sometimes removed sprites leave garbage in the channel
-	// We set it to zero, so then could skip
-	if (sprite._width <= 0 || sprite._height <= 0)
-		sprite._width = sprite._height = 0;
 }
 
 void readSpriteDataD6(Common::SeekableReadStreamEndian &stream, Sprite &sprite, int startPosition, int finishPosition) {
@@ -1951,6 +1954,7 @@ void Frame::readSpriteD7(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	}
 
 	Sprite &sprite = *_sprites[spritePosition + 1];
+	_spritesRead.push_back(spritePosition + 1);
 
 	uint32 initPos = stream.pos();
 	uint32 finishPosition = initPos + size;
@@ -1961,11 +1965,6 @@ void Frame::readSpriteD7(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 		// This means that the relevant `case` label reads too many bytes and must be split
 		error("Frame::readSpriteD7(): Read %" PRId64 " extra bytes", stream.pos() - finishPosition);
 	}
-
-	// Sometimes removed sprites leave garbage in the channel
-	// We set it to zero, so then could skip
-	if (sprite._width <= 0 || sprite._height <= 0)
-		sprite._width = sprite._height = 0;
 }
 
 void readSpriteDataD7(Common::SeekableReadStreamEndian &stream, Sprite &sprite, int startPosition, int finishPosition) {

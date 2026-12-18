@@ -188,6 +188,7 @@ public:
 	Score *getScore() const { return _score; }
 
 	void readChannel(Common::MemoryReadStreamEndian &stream, uint16 offset, uint16 size, uint16 version);
+	void clearGarbageSizes(uint16 version);
 	void writeMainChannels(Common::SeekableWriteStream *writeStream, uint16 version);
 
 	void executeImmediateScripts();
@@ -232,6 +233,7 @@ public:
 	int _numChannels;
 	MainChannels _mainChannels;
 	Common::Array<Sprite *> _sprites;
+	Common::Array<uint16> _spritesRead; // channels read since clearGarbageSizes()
 	Score *_score;
 	DirectorEngine *_vm;
 };

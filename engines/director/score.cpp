@@ -2744,6 +2744,7 @@ bool Score::readOneFrame() {
 
 			_currentFrame->readChannel(*_framesStream, channelOffset, channelSize, _version);
 		}
+		_currentFrame->clearGarbageSizes(_version);
 
 		if (debugChannelSet(9, kDebugLoading)) {
 			debugC(9, kDebugLoading, "%s", _currentFrame->formatChannelInfo().c_str());
