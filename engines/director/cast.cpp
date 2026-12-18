@@ -42,6 +42,7 @@
 #include "director/sound.h"
 #include "director/sprite.h"
 #include "director/stxt.h"
+#include "director/window.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/bitmap.h"
 #include "director/castmember/digitalvideo.h"
@@ -876,6 +877,13 @@ void Cast::loadCast() {
 			g_lingo->openXLib(res.name, kXObj, _castArchive->getPathName());
 		}
 	}
+
+	// From D4 a Mac movie is a RIFX data fork, but Director still opens
+	// the file's resource fork, so XObjects stored there are available
+	// (Meet MediaBand keeps PopMenu in the shared cast's resource fork)
+	if (g_director->getPlatform() == Common::kPlatformMacintosh && g_director->getVersion() >= 400 &&
+			!_castArchive->getPathName().empty())
+		g_director->getCurrentWindow()->loadMacResForkXLibs(_castArchive->getPathName());
 
 	Common::Array<uint16> cinf = _castArchive->getResourceIDList(MKTAG('C', 'i', 'n', 'f'));
 	if (cinf.size() > 0) {

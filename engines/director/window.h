@@ -256,6 +256,7 @@ public:
 	Common::Error loadInitialMovie();
 	void probeResources(Archive *archive);
 	void loadMacResForkLibs(const Common::Path &pathName);
+	void loadMacResForkXLibs(const Common::Path &pathName);
 	void loadINIStream();
 	void loadXtrasFromPath();
 	void loadStartMovieXLibs();

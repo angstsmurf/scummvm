@@ -225,6 +225,10 @@ void Window::loadMacResForkLibs(const Common::Path &pathName) {
 	// Load any fonts from the projector resource fork
 	_vm->_wm->_fontMan->loadFonts(pathName);
 
+	loadMacResForkXLibs(pathName);
+}
+
+void Window::loadMacResForkXLibs(const Common::Path &pathName) {
 	// On Macintosh, you can add additional chunks to the resource
 	// fork of the file to state which XObject or HyperCard XCMD/XFCNs
 	// need to be loaded in.
