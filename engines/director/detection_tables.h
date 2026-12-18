@@ -6500,6 +6500,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME1("vc_tolstoy", "", "TOLSTOY.EXE", "t:5cb4fcbc9566f18a5dcd1cb3f31dad41", 3143274, 404),
 	WINGAME1("vc_vieux", "", "VIEUX.EXE", "t:730cbbb6239f460b84ac81073f58c2a4", 3481032, 404),
 	WINGAME1("vc_whurl", "", "WHURL.EXE", "t:ba67bf685de71d6432e851bc0eb73d8d", 3692209, 404),
+	MACGAME1("vc_whurl", "", "WHURLATRON", "r:337c94c66b435e075a2d7f94b3cffc49", 483490, 404), // 1997, Macintosh Garden
 	WINGAME1("vc_willie", "", "WNM.EXE", "t:8fd7da3295a87b864df8f2eca0aa7adc", 2702147, 404),
 	MACGAME1("vc_willie", "", "xn--WillieNelson Mandala-1a62h", "r:cdb27c916044ae4dceb4b7326063fa03", 303933, 400), // 1994, Macintosh Garden
 
