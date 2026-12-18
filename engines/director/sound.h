@@ -78,7 +78,8 @@ struct ExternalSoundID {
 
 enum SoundIDType {
 	kSoundCast,
-	kSoundExternal
+	kSoundExternal,
+	kSoundNone // a puppet that plays nothing: D4 puppetSound with a number
 };
 
 struct SoundID {
@@ -101,6 +102,8 @@ struct SoundID {
 	}
 	SoundID(SoundIDType type_, int a, int b) {
 		type = type_;
+		u.cast.member = 0;
+		u.cast.castLib = 0;
 		switch (type) {
 		case kSoundCast:
 			u.cast.member = a;
@@ -109,6 +112,9 @@ struct SoundID {
 		case kSoundExternal:
 			u.external.menu = a;
 			u.external.submenu = b;
+			break;
+		case kSoundNone:
+			break;
 		}
 	}
 	SoundID(CastMemberID memberID) {
@@ -126,6 +132,8 @@ struct SoundID {
 			return u.cast.member == b.u.cast.member && u.cast.castLib == b.u.cast.castLib;
 		case kSoundExternal:
 			return u.external.menu == b.u.external.menu && u.external.submenu == b.u.external.submenu;
+		case kSoundNone:
+			return true;
 		}
 
 		return false;
@@ -162,7 +170,10 @@ struct SoundChannel {
 	// channel's sound for all (Mac D4 Jewels: Lingo mask at +0x1074 of each
 	// score state, the sound record at A5-0x1a96; T_SNDW01).
 	Common::Array<Window *> puppetHolders;
+	// D5: the scores whose puppetSound 0 waits for their next frame update
+	Common::Array<Window *> pendingStops;
 	bool newPuppet;
+	bool puppetOneFrame; // D4 puppetSound 22: released once the next update has played it
 	bool restartOnEnable; // was this puppet sound cut off by the soundEnabled?
 
 	// this indicate whether the sound is playing across the movie. Because the cast name may be the same while the actual sounds are changing.
@@ -177,7 +188,7 @@ struct SoundChannel {
 	uint32 lengthMs;
 
 	SoundChannel(): handle(), lastPlayedSound(SoundID()), lastPlayedWindow(nullptr), stopOnZero(true), fromLastMovie(false), volume(255), originalRate(-1),
-		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), puppetWindow(nullptr), newPuppet(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
+		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), puppetWindow(nullptr), newPuppet(false), puppetOneFrame(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
 		lastCuePointIndex(-1) {}
 };
 
@@ -229,8 +240,9 @@ public:
 
 	// window is the one whose score or Lingo asks; nullptr is the stage
 	bool isChannelPuppet(int soundChannel, Window *window = nullptr);
-	void setPuppetSound(SoundID soundId, int soundChannel);
+	void setPuppetSound(SoundID soundId, int soundChannel, bool oneFrame = false);
 	void disablePuppetSound(int soundChannel, Window *window = nullptr);
+	bool applyPendingStop(int soundChannel, Window *window);
 	void playPuppetSound(int soundChannel, Window *window = nullptr);
 	void forgetPuppets(Window *window);
 	void playChannelSound(CastMemberID memberID, int soundChannel);

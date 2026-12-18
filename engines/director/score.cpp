@@ -2307,6 +2307,13 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 		}
 	}
 
+	if (!puppetOnly) {
+		if (sound->applyPendingStop(1, _window) && !sound1.isNull())
+			sound1Changed = true;
+		if (sound->applyPendingStop(2, _window) && !sound2.isNull())
+			sound2Changed = true;
+	}
+
 	if (sound->isChannelPuppet(1, _window)) {
 		sound->playPuppetSound(1, _window);
 	} else if (!puppetOnly && sound1Changed) {

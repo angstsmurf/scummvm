@@ -24,6 +24,7 @@
 // License: GNU GPL v2 (see COPYING file for details)
 
 #include "audio/audiostream.h"
+#include "common/algorithm.h"
 #include "common/file.h"
 #include "common/macresman.h"
 #include "common/substream.h"
@@ -185,6 +186,9 @@ void DirectorSound::playSound(SoundID soundID, int soundChannel, bool forPuppet,
 	case kSoundExternal:
 		playExternalSound(soundID.u.external.menu, soundID.u.external.submenu, soundChannel);
 		break;
+	case kSoundNone:
+		stopSound(soundChannel);
+		break;
 	}
 }
 
@@ -230,6 +234,13 @@ void DirectorSound::forgetPuppets(Window *window) {
 	for (auto &it : _channels) {
 		if (isChannelPuppet(it._key, window))
 			disablePuppetSound(it._key, window);
+		Common::Array<Window *> &pending = it._value->pendingStops;
+		for (uint i = 0; i < pending.size(); i++) {
+			if (pending[i] == window) {
+				pending.remove_at(i);
+				break;
+			}
+		}
 	}
 }
 
@@ -724,7 +735,7 @@ bool DirectorSound::isChannelPuppet(int soundChannel, Window *window) {
 	return false;
 }
 
-void DirectorSound::setPuppetSound(SoundID soundId, int soundChannel) {
+void DirectorSound::setPuppetSound(SoundID soundId, int soundChannel, bool oneFrame) {
 	if (!assertChannel(soundChannel))
 		return;
 
@@ -732,13 +743,38 @@ void DirectorSound::setPuppetSound(SoundID soundId, int soundChannel) {
 	if (source == _window)
 		source = nullptr;
 	_channels[soundChannel]->restartOnEnable = false;
+	_channels[soundChannel]->puppetOneFrame = oneFrame;
 	if (soundId.isZero()) {
 		// If soundId is zero, kill the current sound and clear the puppet
 		// flag of this window only. Another window's score keeps the channel
 		// as a puppet, now silent, until its own puppetSound 0 (T_SNDW01).
+		// D5 also records the empty member in the score and clears the
+		// channel's global last-played record (Mac D5 Svea Rike FUN_10024740
+		// channel 0, FUN_1008db98). The score's next frame update then
+		// compares its empty channel with that record (FUN_1008dc94): it
+		// stops a sound some score has played since, even another window's
+		// puppet, but not one that puppetSound n, m started, which leaves the
+		// record alone (real Win D5 T_SNDW01 steps 7-12). D6 and D7 do the same
+		// (T_SNDM04).
 		stopSound(soundChannel);
+		if (g_director->getVersion() >= 500) {
+			Common::Array<Window *> &pending = _channels[soundChannel]->pendingStops;
+			Window *holder = puppetHolder(source);
+			if (Common::find(pending.begin(), pending.end(), holder) == pending.end())
+				pending.push_back(holder);
+			_channels[soundChannel]->lastPlayedSound = SoundID();
+			_channels[soundChannel]->lastPlayedWindow = nullptr;
+		}
 		disablePuppetSound(soundChannel, source);
 	} else {
+		// A new puppet sound replaces the score's pending stop
+		Common::Array<Window *> &pending = _channels[soundChannel]->pendingStops;
+		for (uint i = 0; i < pending.size(); i++) {
+			if (pending[i] == puppetHolder(source)) {
+				pending.remove_at(i);
+				break;
+			}
+		}
 		// soundId is non-zero, set the puppet sound value to that.
 		_channels[soundChannel]->newPuppet = true;
 		_channels[soundChannel]->puppet = soundId;
@@ -767,6 +803,31 @@ void DirectorSound::disablePuppetSound(int soundChannel, Window *window) {
 	_channels[soundChannel]->newPuppet = false;
 }
 
+// D5-D7: the frame update after a puppetSound 0 in this window's score stops
+// the channel if a score has played a sound in it since. Returns true when
+// there was such a puppetSound 0: puppetSound 0 also overwrites the score's
+// copy of its last sound (PPC D5 FUN_10024740, score +0x64c = ~member), so
+// the frame's sound counts as changed and plays again (D6 and D7 T_SNDM04
+// steps 9, 17 and 27).
+bool DirectorSound::applyPendingStop(int soundChannel, Window *window) {
+	if (!assertChannel(soundChannel))
+		return false;
+
+	Common::Array<Window *> &pending = _channels[soundChannel]->pendingStops;
+	Window *holder = puppetHolder(window);
+	for (uint i = 0; i < pending.size(); i++) {
+		if (pending[i] == holder) {
+			pending.remove_at(i);
+			if (!_channels[soundChannel]->lastPlayedSound.isZero()) {
+				stopSound(soundChannel);
+				_channels[soundChannel]->lastPlayedSound = SoundID();
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
 void DirectorSound::playPuppetSound(int soundChannel, Window *window) {
 	if (!assertChannel(soundChannel))
 		return;
@@ -779,6 +840,10 @@ void DirectorSound::playPuppetSound(int soundChannel, Window *window) {
 
 	_channels[soundChannel]->newPuppet = false;
 	playSound(_channels[soundChannel]->puppet, soundChannel, true, _channels[soundChannel]->puppetWindow);
+	if (_channels[soundChannel]->puppetOneFrame) {
+		_channels[soundChannel]->puppetOneFrame = false;
+		disablePuppetSound(soundChannel, window);
+	}
 }
 
 // The D4 two-argument puppetSound(channel, member): real Win D4 4.0.4 plays

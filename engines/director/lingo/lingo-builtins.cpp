@@ -3629,7 +3629,37 @@ void LB::b_puppetSound(int nargs) {
 	// So we'll just queue it to be played later.
 
 	if (nargs == 1) {
-		CastMemberID castMember = g_lingo->pop().asMemberID(kCastSound);
+		Datum arg = g_lingo->pop();
+		// D4 takes no member number here (Mac D4 LB_b_puppetSound, Jewels
+		// 0x4be94; Mac and Win 4.0.4 T_SNDM01/02): puppetSound n stops sound
+		// channel n at once (above 32: channel 1) and plays nothing. Only
+		// n >= 22 also makes channel 1 a puppet, with sound type n & 0xff
+		// and no member: silent until puppetSound 0, except type 0x16, which
+		// the next update releases after stopping the sound. A name or cast
+		// ref plays.
+		// D5-D7 do the same without the puppet: puppetSound 1 stops channel
+		// 1, puppetSound 22 or 23 leaves it playing and the score keeps it
+		// (real Win D5 T_SNDM01-03, Win D6 and D7 T_SNDM04).
+		// D3 has no one-number form: Mac D3.1.3 (L-Zone FUN_00027028) wants
+		// "puppetSound type, member" for any n other than 0 and stops with
+		// "comma required" otherwise.
+		if ((arg.type == INT || arg.type == FLOAT) && arg.asInt() != 0) {
+			int version = g_director->getVersion();
+			if (version >= 300 && version < 400) {
+				warning("b_puppetSound(): puppetSound %d needs a second argument in D3", arg.asInt());
+				return;
+			}
+			if (version >= 400) {
+				int n = arg.asInt();
+				if (n < 0)
+					return;
+				if (n >= 22 && version < 500)
+					sound->setPuppetSound(SoundID(kSoundNone, 0, 0), 1, (n & 0xff) == 0x16);
+				sound->stopSound(n > 32 ? 1 : n);
+				return;
+			}
+		}
+		CastMemberID castMember = arg.asMemberID(kCastSound);
 
 		// in D2 manual p206, puppetSound 0 will turn off the puppet status of sound
 		sound->setPuppetSound(castMember, 1);
@@ -3638,6 +3668,14 @@ void LB::b_puppetSound(int nargs) {
 			// in D2/3/3.1 interactivity manual, 2 args represent the menu and submenu sounds
 			int submenu = g_lingo->pop().asInt();
 			int menu = g_lingo->pop().asInt();
+
+			// D3 reads the two numbers as sound type and member (Mac D3.1.3
+			// L-Zone FUN_00027028): type 0x17 is a cast member, which plays
+			// as a puppet like puppetSound "name".
+			if (g_director->getVersion() >= 300 && menu == 0x17) {
+				sound->setPuppetSound(CastMemberID(submenu, DEFAULT_CAST_LIB), 1);
+				return;
+			}
 
 			if (menu < kMinSampledMenu || menu > kMaxSampledMenu)
 				warning("LB::puppetSound: menu number is not available");
@@ -3659,16 +3697,10 @@ void LB::b_puppetSound(int nargs) {
 			// FIXME: Figure out how to deal with multilib in D5+
 			CastMemberID castMember = arg2.asMemberID(kCastSound);
 			int channel = arg1.asInt();
-			if (g_director->getVersion() < 500) {
-				// Real Win D4 plays the sound at once without making the
-				// channel a puppet (T_PSND01)
-				sound->playChannelSound(castMember, channel);
-				return;
-			}
-			sound->setPuppetSound(castMember, channel);
-
-			// The two-argument form plays immediately
-			sound->playPuppetSound(channel);
+			// Real Win D4-D7 play the sound at once without making the
+			// channel a puppet: the score's next change stops it (T_PSND01,
+			// D5 T_SNDM01, D6 and D7 T_SNDM04)
+			sound->playChannelSound(castMember, channel);
 		}
 	}
 }
