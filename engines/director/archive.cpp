@@ -1175,10 +1175,14 @@ Common::SeekableReadStreamEndian *RIFXArchive::getResource(uint32 tag, uint16 id
 			return new Common::MemoryReadStreamEndian(_ilsData[id], res.uncompSize, bigEndian, DisposeAfterUse::NO);
 		} else {
 			// Only inflate resources whose Fcdr compression type is zlib; fontmap,
-			// null-compressed and SWA resources are stored verbatim.
-			bool zlib = res.size != res.uncompSize;
+			// null-compressed and SWA resources are stored verbatim. A zlib resource
+			// that did not shrink still has a zlib stream (JumpStart Web STXT 44/44),
+			// so the sizes are only a fallback when Fcdr does not name the type.
+			bool zlib;
 			if (res.compressionType < _fcdrZlibTypes.size())
-				zlib = zlib && _fcdrZlibTypes[res.compressionType];
+				zlib = _fcdrZlibTypes[res.compressionType];
+			else
+				zlib = res.size != res.uncompSize;
 
 			if (!zlib) {
 				auto rawStream = new Common::SeekableSubReadStream(_stream, _ilsBodyOffset + res.offset, _ilsBodyOffset + res.offset + res.size, DisposeAfterUse::NO);
