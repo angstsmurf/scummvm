@@ -70,7 +70,7 @@
  * ISS mSetFinderInfo, typeString, creatorString --Sets the finder info. Returns error code.
  * S mGetFinderInfo  --Gets the finder info.
  * S mFileName --Returns the name of the file.
- * S mNativeFileName --Returns the name of the file.
+ * S mNativeFileName --Returns the native (dos) name of the file.
  * I mDelete   --Delete the file and dispose of me.
  * I     mStatus  --Returns result code of the last file io activity
  * --
@@ -173,6 +173,7 @@ static const MethodProto xlibMethods[] = {
 	{ "writeChar",				FileIO::m_writeChar,		 1, 1,	200 },	// D2
 	{ "writeString",			FileIO::m_writeString,		 1, 1,	200 },	// D2
 	// Windows only?
+	{ "nativeFileName",			FileIO::m_nativeFileName,	 0, 0,	300 },	// D3
 	{ "setOverrideDrive",		FileIO::m_setOverrideDrive,	 1, 1,	300 },	// D3
 	// Xtra
 	{ "closeFile",				FileIO::m_closeFile,		 0, 0,	500 },	// D5
@@ -335,6 +336,21 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 	}
 
 	_filename = new Common::String(filename);
+
+	// The FileIO XObject gives back the path it was opened with, a bare
+	// name prefixed with the current folder (T_XOBJ03).
+	_gamePath = path;
+	if (!option.equalsIgnoreCase(mode)) {
+		// chosen in a file dialog: keep what the dialog gave
+	} else if (g_director->getPlatform() == Common::kPlatformWindows) {
+		_gamePath = origpath;
+		if (!(origpath.size() >= 2 && origpath[1] == ':') && !origpath.hasPrefix("\\"))
+			_gamePath = g_director->getCurrentAbsolutePath() + origpath;
+	} else {
+		_gamePath = origpath;
+		if (!origpath.contains(':'))
+			_gamePath = g_director->getCurrentAbsolutePath() + origpath;
+	}
 	return kErrorNone;
 }
 
@@ -360,6 +376,7 @@ void FileObject::clear() {
 		delete _filename;
 		_filename = nullptr;
 	}
+	_gamePath.clear();
 	if (_inStream) {
 		delete _inStream;
 		_inStream = nullptr;
@@ -722,7 +739,9 @@ void FileIO::m_getLength(int nargs) {
 void FileIO::m_fileName(int nargs) {
 	FileObject *me = static_cast<FileObject *>(g_lingo->_state->me.u.obj);
 
-	if (me->_filename) {
+	if (me->_filename && me->getObjType() == kXObj && !me->_gamePath.empty()) {
+		g_lingo->push(Datum(me->_gamePath));
+	} else if (me->_filename) {
 		Common::String prefix = savePrefix();
 		Common::String res = *me->_filename;
 		if (res.hasPrefix(prefix)) {
@@ -734,6 +753,11 @@ void FileIO::m_fileName(int nargs) {
 		warning("FileIO: No file open");
 		g_lingo->push(Datum(kErrorFileNotOpen));
 	}
+}
+
+// Windows only: the same path as mFileName in the real XObject (T_XOBJ03)
+void FileIO::m_nativeFileName(int nargs) {
+	m_fileName(nargs);
 }
 
 void FileIO::m_error(int nargs) {

@@ -54,6 +54,7 @@ enum FileIOError {
 class FileObject : public Object<FileObject> {
 public:
 	Common::String *_filename;
+	Common::String _gamePath;	// the path as the game names it, for the XObject's mFileName
 	Common::SeekableReadStream *_inStream;
 	Common::MemoryWriteStreamDynamic *_outStream;
 	FileIOError _lastError;
@@ -84,6 +85,7 @@ namespace FileIO {
 	void m_dispose(int nargs);
 	void m_error(int nargs);
 	void m_fileName(int nargs);
+	void m_nativeFileName(int nargs);
 	void m_getFinderInfo(int nargs);
 	void m_getLength(int nargs);
 	void m_getPosition(int nargs);
