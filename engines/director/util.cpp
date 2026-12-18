@@ -482,11 +482,14 @@ Common::String rectifyRelativePath(const Common::String &path, const Common::Pat
 	Common::StringArray components = base.splitComponents();
 	uint32 idx = 0;
 
-	// If a path is provided that begins with @, it will be relative to the top level, not the base.
-	if ((path.size() > 0) && (path[0] == '@')) {
+	// "@" is the current movie's folder, which is the base here: real
+	// Win D4 resolves "@\X" next to the movie (T_PATH01), and Cosmology
+	// of Kyoto dies with go("KARADA", "@::ROKUDOU:TENSEI") from
+	// CK_DATA\MAP04, which must reach CK_DATA\ROKUDOU and its SHARED.DXR.
+	// Going up past the game root is ignored, so "@::" at the top
+	// level still resolves to "@:".
+	if ((path.size() > 0) && (path[0] == '@'))
 		idx++;
-		components.clear();
-	}
 
 	while (idx < path.size()) {
 		uint32 start = idx;
