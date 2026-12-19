@@ -67,9 +67,8 @@ void QuitDialogXFCN::close(ObjectType type) {
 void QuitDialogXFCN::m_quitDialog(int nargs) {
 	g_lingo->dropStack(nargs);
 
-	g_director->_wm->clearHandlingWidgets();
 	GUI::MessageDialog dialog(Common::U32String("Are you sure you want to quit?"), Common::U32String("OK"), Common::U32String("Cancel"));
-	int result = runModalDialog(dialog);
+	int result = runMessageDialog(dialog);
 
 	g_lingo->push(Datum(result == GUI::kMessageOK ? "OK" : "Cancel"));
 }

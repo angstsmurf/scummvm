@@ -21,7 +21,15 @@
 
 #include "common/system.h"
 
+#include "gui/dialog.h"
+#include "gui/gui-manager.h"
+#include "gui/message.h"
+#include "gui/ThemeEval.h"
+#include "gui/widget.h"
+#include "gui/widgets/edittext.h"
+
 #include "director/director.h"
+#include "director/util.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/lingo-utils.h"
@@ -34,6 +42,7 @@
  * AMBER: Journeys Beyond
  * Total Distortion
  * Backpacker
+ * Gus and the CyberBuds: Sing, Play & Paint
  *
  *************************************/
 
@@ -54,6 +63,10 @@
  * SSSSS  mAnswer, query, btnL, btnM, btnR        -- alert type dialog box with variable number of buttons
  * IS     mSpaceOnVol, volumeName     -- return the number of free bytes on volume
  * IS     mDeleteGroup, groupName     -- delete program group under Windows
+ *
+ * -- Only in the Mac version:
+ * S      mSystemFolder                 -- get the path to the system folder
+ * S      mPrefsFolder                  -- get the path to the preferences folder
  * ----
  * -- Copyright 1994 Sanctuary Woods --
  * --    written by Bob McKay and Brian Parkinson
@@ -89,6 +102,7 @@ static const MethodProto xlibMethods[] = {
 	{ "copyFile",				MiscX::m_copyFile,			2,	2,	400 },	// D4
 	{ "folderExists",			MiscX::m_folderExists,		1,	1,	400 },	// D4
 	{ "insureFolder",			MiscX::m_insureFolder,		1,	1,	400 },	// D4
+	{ "systemFolder",			MiscX::m_systemFolder,		0,	0,	400 },	// D4
 	{ "prefsFolder",			MiscX::m_prefsFolder,		0,	0,	400 },	// D4
 	{ "deleteFolder",			MiscX::m_deleteFolder,		1,	1,	400 },	// D4
 	{ "fileList",				MiscX::m_fileList,			1,	1,	400 },	// D4
@@ -98,6 +112,86 @@ static const MethodProto xlibMethods[] = {
 	{ "deleteGroup",			MiscX::m_deleteGroup,		1,	1,	400 },	// D4
 	{ nullptr, nullptr, 0, 0, 0 }
 };
+
+namespace {
+
+enum {
+	kAskOkCmd = 'AsOK',
+	kAskCancelCmd = 'AsCn'
+};
+
+class AskDialog : public GUI::Dialog {
+public:
+	AskDialog(const Common::U32String &query, const Common::U32String &text, const Common::U32String &ok, const Common::U32String &cancel);
+
+	void reflowLayout() override;
+	void handleCommand(GUI::CommandSender *sender, uint32 cmd, uint32 data) override;
+
+	const Common::U32String &getText() const { return _edit->getEditString(); }
+
+private:
+	GUI::StaticTextWidget *_query;
+	GUI::EditTextWidget *_edit;
+	GUI::ButtonWidget *_ok;
+	GUI::ButtonWidget *_cancel;
+};
+
+AskDialog::AskDialog(const Common::U32String &query, const Common::U32String &text, const Common::U32String &ok, const Common::U32String &cancel)
+	: GUI::Dialog(0, 0, 1, 1) {
+	_query = new GUI::StaticTextWidget(this, 0, 0, 1, 1, query, Graphics::kTextAlignLeft);
+	_edit = new GUI::EditTextWidget(this, 0, 0, 1, 1, text, Common::U32String(), 0, kAskOkCmd);
+	_ok = new GUI::ButtonWidget(this, 0, 0, 1, 1, ok, Common::U32String(), kAskOkCmd, Common::ASCII_RETURN);
+	_cancel = new GUI::ButtonWidget(this, 0, 0, 1, 1, cancel, Common::U32String(), kAskCancelCmd, Common::ASCII_ESCAPE);
+}
+
+void AskDialog::reflowLayout() {
+	const int margin = 10;
+	int16 screenW, screenH;
+	const Common::Rect safeArea = g_system->getSafeOverlayArea(&screenW, &screenH);
+	const int buttonW = g_gui.xmlEval()->getVar("Globals.Button.Width", 0);
+	const int buttonH = g_gui.xmlEval()->getVar("Globals.Button.Height", 0);
+	const int lineH = g_gui.getFontHeight() + 4;
+
+	_w = MAX(g_gui.getStringWidth(_query->getLabel()), 2 * buttonW + margin) + 2 * margin;
+	_w = MIN<int>(_w, safeArea.width());
+	_h = 2 * lineH + buttonH + 4 * margin;
+	_x = (screenW - _w) / 2;
+	_y = (screenH - _h) / 2;
+	safeArea.constrain(_x, _y, _w, _h);
+
+	int y = margin;
+	_query->setPos(margin, y);
+	_query->setSize(_w - 2 * margin, lineH);
+	y += lineH + margin;
+	_edit->setPos(margin, y);
+	_edit->setSize(_w - 2 * margin, lineH);
+	y += lineH + margin;
+	_ok->setPos(_w / 2 - margin / 2 - buttonW, y);
+	_ok->setSize(buttonW, buttonH);
+	_cancel->setPos(_w / 2 + margin / 2, y);
+	_cancel->setSize(buttonW, buttonH);
+
+	GUI::Dialog::reflowLayout();
+	setFocusWidget(_edit);
+}
+
+void AskDialog::handleCommand(GUI::CommandSender *sender, uint32 cmd, uint32 data) {
+	switch (cmd) {
+	case kAskOkCmd:
+		setResult(1);
+		close();
+		break;
+	case kAskCancelCmd:
+		setResult(0);
+		close();
+		break;
+	default:
+		GUI::Dialog::handleCommand(sender, cmd, data);
+		break;
+	}
+}
+
+} // End of anonymous namespace
 
 MiscXObject::MiscXObject(ObjectType ObjectType) :Object<MiscXObject>("MiscX") {
 	_objType = ObjectType;
@@ -127,8 +221,22 @@ void MiscX::m_new(int nargs) {
 }
 
 XOBJSTUBNR(MiscX::m_dispose)
-XOBJSTUB(MiscX::m_bootName, "")
-XOBJSTUB(MiscX::m_windowsDirectory, "")
+
+void MiscX::m_bootName(int nargs) {
+	g_lingo->dropStack(nargs);
+	g_lingo->push(Datum(g_director->getPlatform() == Common::kPlatformWindows ? "C:\\" : "Macintosh HD"));
+}
+
+void MiscX::m_windowsDirectory(int nargs) {
+	g_lingo->dropStack(nargs);
+	g_lingo->push(Datum("C:\\WINDOWS\\"));
+}
+
+void MiscX::m_systemFolder(int nargs) {
+	g_lingo->dropStack(nargs);
+	g_lingo->push(Datum("Macintosh HD:System Folder:"));
+}
+
 XOBJSTUB(MiscX::m_fileExists, 0)
 XOBJSTUB(MiscX::m_copyFile, 0)
 XOBJSTUB(MiscX::m_folderExists, 0)
@@ -136,9 +244,67 @@ XOBJSTUB(MiscX::m_insureFolder, 0)
 XOBJSTUB(MiscX::m_prefsFolder, "")
 XOBJSTUBNR(MiscX::m_deleteFolder)
 XOBJSTUB(MiscX::m_fileList, "")
-XOBJSTUB(MiscX::m_ask, "")
-XOBJSTUB(MiscX::m_answer, "")
-XOBJSTUB(MiscX::m_spaceOnVol, 0)
+
+void MiscX::m_ask(int nargs) {
+	if (nargs != 4) {
+		warning("MiscX::m_ask: expected 4 arguments, got %d", nargs);
+		g_lingo->dropStack(nargs);
+		g_lingo->push(Datum(""));
+		return;
+	}
+	Common::String cancel = g_lingo->pop().asString();
+	Common::String ok = g_lingo->pop().asString();
+	Common::String text = g_lingo->pop().asString();
+	Common::String query = g_lingo->pop().asString();
+
+	AskDialog dialog(query.decode(Common::kUtf8), text.decode(Common::kUtf8), ok.decode(Common::kUtf8), cancel.decode(Common::kUtf8));
+	// The text of the Cancel button tells the movie that the user cancelled
+	if (runMessageDialog(dialog) == 1)
+		g_lingo->push(Datum(dialog.getText().encode(Common::kUtf8)));
+	else
+		g_lingo->push(Datum(cancel));
+}
+
+void MiscX::m_answer(int nargs) {
+	if (nargs != 4) {
+		warning("MiscX::m_answer: expected 4 arguments, got %d", nargs);
+		g_lingo->dropStack(nargs);
+		g_lingo->push(Datum(""));
+		return;
+	}
+	Common::String labels[3];
+	for (int i = 2; i >= 0; i--)
+		labels[i] = g_lingo->pop().asString();
+	Common::String query = g_lingo->pop().asString();
+
+	// Unused buttons on the left have empty labels
+	Common::StringArray used;
+	for (int i = 0; i < 3; i++) {
+		if (!labels[i].empty())
+			used.push_back(labels[i]);
+	}
+	if (used.empty())
+		used.push_back("OK");
+
+	Common::U32StringArray others;
+	for (uint i = 1; i < used.size(); i++)
+		others.push_back(used[i].decode(Common::kUtf8));
+
+	GUI::MessageDialog dialog(query.decode(Common::kUtf8), used[0].decode(Common::kUtf8), others);
+	int result = runMessageDialog(dialog);
+
+	uint button = 0;
+	if (result >= GUI::kMessageAlt && result < GUI::kMessageAlt + (int)others.size())
+		button = result - GUI::kMessageAlt + 1;
+	g_lingo->push(Datum(used[button]));
+}
+
+void MiscX::m_spaceOnVol(int nargs) {
+	g_lingo->dropStack(nargs);
+	// Movies check this before saving. Say 100 MB, which is plenty for them.
+	g_lingo->push(Datum(100 * 1024 * 1024));
+}
+
 XOBJSTUB(MiscX::m_deleteGroup, 0)
 
 }

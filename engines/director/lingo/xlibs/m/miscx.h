@@ -45,6 +45,7 @@ void m_fileExists(int nargs);
 void m_copyFile(int nargs);
 void m_folderExists(int nargs);
 void m_insureFolder(int nargs);
+void m_systemFolder(int nargs);
 void m_prefsFolder(int nargs);
 void m_deleteFolder(int nargs);
 void m_fileList(int nargs);

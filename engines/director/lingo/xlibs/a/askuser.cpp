@@ -124,9 +124,8 @@ void AskUser::m_ask(int nargs) {
 		defaultButton = Common::U32String("OK");
 	}
 
-	g_director->_wm->clearHandlingWidgets();
 	GUI::MessageDialog dialog(Common::U32String(text.u.s->c_str()), defaultButton, altButtons);
-	int result = runModalDialog(dialog);
+	int result = runMessageDialog(dialog);
 
 	if (result == GUI::kMessageOK) {
 		g_lingo->push(Datum(Common::String(defaultButton)));

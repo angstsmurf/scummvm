@@ -71,6 +71,7 @@ Common::StringArray listOwnSavefiles(const Common::String &pattern);
 
 // Run a ScummVM dialog, with its input in the event recording
 int runModalDialog(GUI::Dialog &dialog);
+int runMessageDialog(GUI::Dialog &dialog);
 
 bool hasExtension(Common::String filename);
 

@@ -1123,6 +1123,19 @@ int runModalDialog(GUI::Dialog &dialog) {
 	return result;
 }
 
+// A dialog that a Lingo handler opens, such as an alert. The widgets get a
+// mouseUp, so that none stays pressed. The movie must not see it: it would run
+// the mouseUp handler that opened the dialog again.
+int runMessageDialog(GUI::Dialog &dialog) {
+	Movie *movie = g_director->getCurrentMovie();
+	bool inGuiMessageBox = movie->_inGuiMessageBox;
+	movie->_inGuiMessageBox = true;
+	g_director->_wm->clearHandlingWidgets();
+	int result = runModalDialog(dialog);
+	movie->_inGuiMessageBox = inGuiMessageBox;
+	return result;
+}
+
 
 bool hasExtension(Common::String filename) {
 	uint len = filename.size();
