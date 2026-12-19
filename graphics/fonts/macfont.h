@@ -50,6 +50,10 @@ public:
 	uint16 getFontFamilyId() { return _ffFamID; }
 	Common::Array<AsscEntry> *getAssocTable() { return &_ffAssocEntries; }
 
+	// Pixels a style adds to each character: 1 is bold. The table holds
+	// fractions of the font size in 4.12 fixed point
+	int getStyleExtraWidth(uint index, int size) const { return ((int16)_ffProperty[index] * size + 0x800) >> 12; }
+
 private:
 	Common::String _name;
 

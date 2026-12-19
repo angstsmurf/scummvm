@@ -566,6 +566,11 @@ MacFONTFont *MacFONTFont::scaleFont(const MacFONTFont *src, int newSize, int sla
 
 	data._surfHeight = data._fRectHeight;
 
+	// The family can ask for more than the one pixel that bold always adds
+	int boldExtra = 0;
+	if ((slant & kMacFontBold) && data._family)
+		boldExtra = MAX(data._family->getStyleExtraWidth(1, newSize) - 1, 0);
+
 	// Determine width of the bit image table
 	int newBitmapWidth = 0;
 
@@ -621,6 +626,7 @@ MacFONTFont *MacFONTFont::scaleFont(const MacFONTFont *src, int newSize, int sla
 		if (slant & kMacFontBold) {
 			memset(dstGray, 0, dstGraySize * sizeof(int));
 			makeBold(&srcSurf, dstGray, glyph, data._fRectHeight);
+			glyph->width += boldExtra;
 
 			for (uint16 y = 0; y < data._fRectHeight; y++) {
 				int *srcPtr = &dstGray[y * glyph->bitmapWidth];

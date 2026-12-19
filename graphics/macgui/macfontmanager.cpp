@@ -935,6 +935,18 @@ Common::String MacFontManager::getFontName(uint16 id) {
 void MacFontManager::generateFontSubstitute(MacFont &macFont) {
 	Common::String name;
 
+	// The Font Manager styles the plain bitmap when the size exists, and only
+	// turns to TrueType for other sizes
+	if (macFont.getSlant() != kMacFontRegular) {
+		name = getFontName(macFont.getId(), macFont.getSize(), kMacFontRegular);
+
+		if (_fontRegistry.contains(name) && !_fontRegistry[name]->isGenerated()) {
+			generateFONTFont(macFont, *_fontRegistry[name]);
+
+			return;
+		}
+	}
+
 #ifdef USE_FREETYPE2
 	if (!(_mode & MacGUIConstants::kWMModeForceMacFonts)) {
 		// Check if we have TTF data for this font.
@@ -945,17 +957,6 @@ void MacFontManager::generateFontSubstitute(MacFont &macFont) {
 		}
 	}
 #endif
-
-	// Try to see if we have regular font
-	if (macFont.getSlant() != kMacFontRegular) {
-		name = getFontName(macFont.getId(), macFont.getSize(), kMacFontRegular);
-
-		if (_fontRegistry.contains(name) && !_fontRegistry[name]->isGenerated()) {
-			generateFONTFont(macFont, *_fontRegistry[name]);
-
-			return;
-		}
-	}
 
 	// Now try twice size
 	name = getFontName(macFont.getId(), macFont.getSize() * 2, macFont.getSlant());
