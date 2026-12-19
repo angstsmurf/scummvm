@@ -719,6 +719,13 @@ void Cast::loadFontMapV4(Common::SeekableReadStreamEndian &stream) {
 			if (winFont != -1)
 				entry->fontSizeMap = xinfo->sizeMap;
 		}
+		// Without such a map, Windows puts Arial in the place of a Mac font
+		// it does not know: `number of chars` in Lingo Workshop has Geneva
+		// and New York, and real Windows D4 draws both in Arial
+		if (winFont == -1 && platform == Common::kPlatformMacintosh && _macFontsToWin.empty() &&
+				_vm->getPlatform() == Common::kPlatformWindows && _version < kFileVer500 &&
+				(name == "Geneva" || name == "New York" || name == "Chicago"))
+			winFont = registerWinFont("Arial");
 		if (winFont != -1) {
 			entry->toFont = winFont;
 		} else if ((platform == Common::kPlatformWindows || _vm->getPlatform() == Common::kPlatformWindows) &&
