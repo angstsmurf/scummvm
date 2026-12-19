@@ -68,6 +68,7 @@ public:
 	bool isChanged() const { return _isChanged; }
 	void markChanged() { _isChanged = true; }
 	void setUnloaded(bool unloaded) { _unloaded = unloaded; }
+	bool isUnloaded() const { return _unloaded; }
 	// Changed at runtime, or created at runtime with no original data
 	bool needsSaving() const { return _isChanged || _index == -1; }
 	void setModified(bool modified);
@@ -177,7 +178,7 @@ protected:
 	bool _modified;
 	bool _isChanged;
 	bool _needsReload;
-	bool _unloaded = false; // by Lingo; only "the loaded" shows it
+	bool _unloaded = false; // by Lingo; only "the loaded" and "the freeBytes" show it
 };
 
 struct EditInfo {

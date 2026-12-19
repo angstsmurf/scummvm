@@ -681,7 +681,20 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		break;
 	case kTheFreeBlock:
 	case kTheFreeBytes:
-		d = 32 * 1024 * 1024;	// Let's have 32 Mbytes
+		{
+			// Let's have 32 Mbytes, and what Lingo has unloaded on top of that,
+			// so that movies showing the number see it change
+			int freeBytes = 32 * 1024 * 1024;
+			for (auto &cast : *movie->getCasts()) {
+				if (!cast._value->_loadedCast)
+					continue;
+				for (auto &member : *cast._value->_loadedCast) {
+					if (member._value && member._value->isUnloaded())
+						freeBytes += member._value->getField(kTheSize).asInt();
+				}
+			}
+			d = freeBytes;
+		}
 		break;
 	case kTheFullColorPermit:
 		d = 1;					// We always allow it in ScummVM
