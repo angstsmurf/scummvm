@@ -204,7 +204,11 @@ public:
 	void insertChar(byte c, int *row, int *col);
 
 	void getChunkPosFromIndex(int index, uint &lineNum, uint &chunkNum, uint &offset);
-	void getRowCol(int x, int y, int *sx, int *sy, int *row, int *col, int *chunk_ = nullptr);
+	/**
+	 * @param nearest Pick the closest gap between two characters, as a click
+	 *                does, rather than the left side of the character at x.
+	 */
+	void getRowCol(int x, int y, int *sx, int *sy, int *row, int *col, int *chunk_ = nullptr, bool nearest = false);
 	/**
 	 * Gives the position of a character: its left edge on the baseline of its
 	 * line. index counts from 0 in the plain text, a paragraph end being one
@@ -219,6 +223,11 @@ public:
 
 	Common::U32String getSelection(bool formatted = false, bool newlines = true);
 	uint getSelectionIndex(bool start);
+
+	bool isTrackingClick() const override { return _trackingClick; }
+	// The selection as it was before the click that is being tracked
+	const Common::U32String &getSelectionBeforeClick() const { return _selectionBeforeClick; }
+	uint getSelectionIndexBeforeClick(bool start) const { return start ? _selStartBeforeClick : _selEndBeforeClick; }
 	void clearSelection();
 	Common::U32String cutSelection();
 	const SelectedText *getSelectedText() { return &_selectedText; }
@@ -326,6 +335,10 @@ private:
 	bool _inTextSelection;
 	uint32 _lastClickTime = 0;
 	Common::Point _lastClickPos;
+	bool _trackingClick = false;
+	Common::U32String _selectionBeforeClick;
+	uint _selStartBeforeClick = 0;
+	uint _selEndBeforeClick = 0;
 	SelectedText _selectedText;
 	bool _selectionIsDirty;
 

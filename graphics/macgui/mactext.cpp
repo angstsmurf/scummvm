@@ -889,6 +889,7 @@ void MacText::setActive(bool active) {
 		stopCursorTimer();
 		_cursorState = false;
 		_inTextSelection = false;
+		_trackingClick = false;
 	}
 
 	// after we change the status of active, we need to do a refresh to clear the stuff we don't need
@@ -1441,6 +1442,11 @@ uint MacText::getSelectionIndex(bool start) {
 	if (!_inTextSelection && (_selectedText.startY < 0 && _selectedText.endY < 0))
 		return getCursorIndex();
 
+	// The selection may have been dragged backwards
+	if (_selectedText.endY >= 0 && (_selectedText.startRow > _selectedText.endRow ||
+			(_selectedText.startRow == _selectedText.endRow && _selectedText.startCol > _selectedText.endCol)))
+		start = !start;
+
 	if (start) {
 		for (int row = 0; row < _selectedText.startRow; row++)
 			pos += _canvas.getLineSpan(row);
@@ -1784,7 +1790,11 @@ bool MacText::processEvent(Common::Event &event) {
 
 	if (event.type == Common::EVENT_LBUTTONDOWN) {
 		bool active = _active;
+		_selectionBeforeClick = getSelection(false, true);
+		_selStartBeforeClick = getSelectionIndex(true);
+		_selEndBeforeClick = getSelectionIndex(false);
 		_wm->setActiveWidget(this);
+		_trackingClick = true;
 		if (active == true) {
 			// inactive -> active switching, we don't start marking the selection, because we have initial selection
 			uint32 now = g_system->getMillis();
@@ -1811,6 +1821,7 @@ bool MacText::processEvent(Common::Event &event) {
 
 		return true;
 	} else if (event.type == Common::EVENT_LBUTTONUP) {
+		_trackingClick = false;
 		if (_inTextSelection) {
 			_inTextSelection = false;
 
@@ -1827,7 +1838,7 @@ bool MacText::processEvent(Common::Event &event) {
 				int x = event.mouse.x - getDimensions().left - offset.x;
 				int y = event.mouse.y - getDimensions().top + _scrollPos - offset.y;
 
-				getRowCol(x, y, nullptr, nullptr, &_cursorRow, &_cursorCol);
+				getRowCol(x, y, nullptr, nullptr, &_cursorRow, &_cursorCol, nullptr, true);
 				updateCursorPos();
 				if (cursorTimerOwner == this)
 					restartCursorTimer();
@@ -1884,7 +1895,7 @@ void MacText::startMarking(int x, int y) {
 
 	y += _scrollPos;
 
-	getRowCol(x, y, &_selectedText.startX, &_selectedText.startY, &_selectedText.startRow, &_selectedText.startCol);
+	getRowCol(x, y, &_selectedText.startX, &_selectedText.startY, &_selectedText.startRow, &_selectedText.startCol, nullptr, true);
 
 	_selectedText.endY = -1;
 
@@ -1936,7 +1947,7 @@ void MacText::updateTextSelection(int x, int y) {
 
 	y += _scrollPos;
 
-	getRowCol(x, y, &_selectedText.endX, &_selectedText.endY, &_selectedText.endRow, &_selectedText.endCol);
+	getRowCol(x, y, &_selectedText.endX, &_selectedText.endY, &_selectedText.endRow, &_selectedText.endCol, nullptr, true);
 
 	debug(3, "s: %d,%d (%d, %d) e: %d,%d (%d, %d)", _selectedText.startX, _selectedText.startY,
 			_selectedText.startRow, _selectedText.startCol, _selectedText.endX,
@@ -2181,7 +2192,7 @@ Common::Array<MacTextLink> MacText::getLinks() {
 	return links;
 }
 
-void MacText::getRowCol(int x, int y, int *sx, int *sy, int *row, int *col, int *chunk_) {
+void MacText::getRowCol(int x, int y, int *sx, int *sy, int *row, int *col, int *chunk_, bool nearest) {
 	int nsx = 0, nsy = 0, nrow = 0, ncol = 0;
 
 	if (y > _canvas._textMaxHeight) {
@@ -2235,14 +2246,20 @@ void MacText::getRowCol(int x, int y, int *sx, int *sy, int *row, int *col, int 
 		ncol = mcol;
 		nsx = pwidth;
 
+		int nextw = -1;
 		for (int i = str.size(); i >= 0; i--) {
 			int strw = getStringWidth(_canvas._text[nrow].chunks[chunk], str);
 			if (strw + pwidth + alignOffset <= x) {
+				if (nearest && nextw >= 0 && (x - pwidth - alignOffset) * 2 >= strw + nextw) {
+					strw = nextw;
+					i++;
+				}
 				ncol = pmcol + i;
 				nsx = strw + pwidth;
 				break;
 			}
 
+			nextw = strw;
 			str.deleteLastChar();
 		}
 	}

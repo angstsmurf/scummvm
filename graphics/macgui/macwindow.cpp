@@ -646,7 +646,7 @@ bool MacWindow::processEvent(Common::Event &event) {
 
 	switch (event.type) {
 	case Common::EVENT_MOUSEMOVE:
-		if (_wm->_mouseDown && _wm->_hoveredWidget && !_wm->_hoveredWidget->_dims.contains(event.mouse.x - _innerDims.left, event.mouse.y - _innerDims.top)) {
+		if (_wm->_mouseDown && _wm->_hoveredWidget && !_wm->_hoveredWidget->isTrackingClick() && !_wm->_hoveredWidget->_dims.contains(event.mouse.x - _innerDims.left, event.mouse.y - _innerDims.top)) {
 			_wm->_hoveredWidget->setActive(false);
 			// since we de-active the hoveredWidget, so we need to check whether it's the activeWidget of wm
 			if (_wm->getActiveWidget() == _wm->_hoveredWidget)
@@ -766,6 +766,12 @@ bool MacWindow::processEvent(Common::Event &event) {
 	}
 
 	MacWidget *w = findEventHandler(event, -_dims.left + _innerDims.left, -_dims.top + _innerDims.top);
+	if (event.type == Common::EVENT_MOUSEMOVE || event.type == Common::EVENT_LBUTTONUP) {
+		// A widget that tracks a click gets the mouse until the release
+		MacWidget *active = _wm->getActiveWidget();
+		if (active && active->_parent == this && active->isTrackingClick())
+			w = active;
+	}
 	if (w && w != this) {
 		_wm->_hoveredWidget = w;
 

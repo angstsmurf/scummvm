@@ -70,6 +70,12 @@ public:
 	virtual bool hasAllFocus() { return _active; }
 	virtual bool isEditable() { return _editable; }
 
+	/**
+	 * Whether the mouse button went down in the widget and the widget follows
+	 * the mouse until the release, wherever it goes.
+	 */
+	virtual bool isTrackingClick() const { return false; }
+
 	virtual void setColors(uint32 fg, uint32 bg);
 	virtual void setBorderColor(uint32 color) {
 		_borderColor = color;
