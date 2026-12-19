@@ -42,6 +42,8 @@ class Sprite;
 class Cursor;
 class Score;
 
+bool hasTextCastMember(Sprite *sprite);
+
 class Channel {
 public:
 	Channel(Score *sc, Sprite *sp, int priority = 0);

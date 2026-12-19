@@ -1305,6 +1305,12 @@ void Score::updateSprites(RenderMode mode, bool withClean) {
 			// Otherwise (e.g. while paused) still rebuild the widget of a
 			// modified member, such as a text member whose text Lingo set
 			// (The Apartment, PopUp Menus).
+			// An earlier channel showing the same text has already cleared
+			// the modified state. Set it again, or this channel keeps its
+			// old widget (T_TINK03).
+			if (memberModified[i] && hasTextCastMember(currentSprite) &&
+					(currentSprite->_puppet || (nextSprite && nextSprite->_castId == currentSprite->_castId)))
+				currentSprite->_cast->setModified(true);
 			if (withClean)
 				channel->setClean(nextSprite);
 			else if (memberModified[i])
