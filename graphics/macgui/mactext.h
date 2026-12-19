@@ -111,8 +111,9 @@ public:
 	void setTextColor(uint32 color, uint32 line);
 	void setTextColor(uint32 color, uint32 start, uint32 end);
 	// Look up the colours given as RGB in the text again, after the palette
-	// has changed. Returns true if any of them did.
-	bool refreshTextColors();
+	// has changed, and set the background to its new match. Returns true if
+	// any of them changed.
+	bool refreshTextColors(uint32 bgcolor);
 
 	void appendText(const Common::U32String &str, int fontId = kMacFontSystem, int fontSize = 12, int fontSlant = kMacFontRegular, bool skipAdd = false);
 	void appendText(const Common::U32String &str, int fontId = kMacFontSystem, int fontSize = 12, int fontSlant = kMacFontRegular, uint16 r = 0, uint16 g = 0, uint16 b = 0, bool skipAdd = false);

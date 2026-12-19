@@ -1405,6 +1405,25 @@ void Channel::sizeSpriteFromWidget() {
 	_sprite->_height = _widget->_dims.height();
 }
 
+// T_TEXT09: Windows D4 matches the RGB colours of a text to the palette when
+// it draws it. A palette change alone leaves the text on stage with its old
+// colour indices, and only the areas redrawn after it get new ones. Colours
+// that Lingo set keep their index.
+void Channel::matchTextColors() {
+	if (!_widget || !_score || !_sprite->_cast || !g_director->_wm->_pixelformat.isCLUT8())
+		return;
+	if (_sprite->_cast->_type != kCastText && _sprite->_cast->_type != kCastButton)
+		return;
+
+	CastMemberID palette = _score->getCurrentPalette();
+	if (_textPalette == palette)
+		return;
+
+	_textPalette = palette;
+	if (((Graphics::MacText *)_widget)->refreshTextColors(_sprite->_cast->getBackColor()))
+		_widget->draw();
+}
+
 bool Channel::updateWidget() {
 	if (_sprite->_cast && (_sprite->_cast->_type == kCastDigitalVideo) && _sprite->_cast->isModified()) {
 		replaceWidget();
@@ -1419,22 +1438,6 @@ bool Channel::updateWidget() {
 			movie->_currentKeyDownCastID = _sprite->_castId;
 			movie->_currentKeyDownSpriteScriptID = _sprite->_scriptId;
 			movie->_currentKeyDownSpriteImmediate = _sprite->_immediate;
-		}
-	}
-
-	// QuickDraw looks up the RGB colours of a text when it draws it, so they
-	// follow the palette, while colours that Lingo set keep their index.
-	// Backpacker 1 changes the palette under its airport signs. Color cycling
-	// and fades keep the palette ID, and the text goes along with them.
-	if (_widget && _score && _sprite->_cast && (_sprite->_cast->_type == kCastText || _sprite->_cast->_type == kCastButton) &&
-			g_director->_wm->_pixelformat.isCLUT8()) {
-		CastMemberID palette = _score->getCurrentPalette();
-		if (_textPalette != palette) {
-			_textPalette = palette;
-			if (((Graphics::MacText *)_widget)->refreshTextColors()) {
-				_widget->draw();
-				return true;
-			}
 		}
 	}
 

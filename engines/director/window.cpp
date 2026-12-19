@@ -552,6 +552,7 @@ void Window::inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::Mana
 	Common::Rect srcRect = channel->getBbox();
 	destRect.clip(srcRect);
 
+	channel->matchTextColors();
 	DirectorPlotData pd = channel->getPlotData();
 	pd.destRect = destRect;
 	pd.dst = blitTo;

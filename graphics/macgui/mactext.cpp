@@ -518,7 +518,7 @@ static bool lookupRunColor(MacWindowManager *wm, MacFontRun &run) {
 	if (!run.fgcolorFromRGB)
 		return false;
 
-	uint32 color = wm->findBestColor(run.palinfo1 & 0xff, run.palinfo2 & 0xff, run.palinfo3 & 0xff);
+	uint32 color = wm->findBestColor(run.palinfo1 >> 8, run.palinfo2 >> 8, run.palinfo3 >> 8);
 	if (color == run.fgcolor)
 		return false;
 
@@ -526,8 +526,15 @@ static bool lookupRunColor(MacWindowManager *wm, MacFontRun &run) {
 	return true;
 }
 
-bool MacText::refreshTextColors() {
+bool MacText::refreshTextColors(uint32 bgcolor) {
 	bool changed = false;
+
+	if (_canvas._tbgcolor != bgcolor) {
+		_bgcolor = bgcolor;
+		_canvas._tbgcolor = bgcolor;
+		_cursorSurface2->clear(bgcolor);
+		changed = true;
+	}
 
 	if (_defaultFormatting.fgcolorFromRGB && _canvas._tfgcolor == _defaultFormatting.fgcolor &&
 			lookupRunColor(_wm, _defaultFormatting)) {
@@ -697,7 +704,10 @@ int MacText::getTextSize(int start, int end) {
 }
 
 uint32 MacText::getTextColor(int start, int end) {
-	return getTextChunks(start, end).fgcolor;
+	// Match it to the current palette, the text may not be drawn with it yet
+	MacFontRun run = getTextChunks(start, end);
+	lookupRunColor(_wm, run);
+	return run.fgcolor;
 }
 
 int MacText::getTextFont(int start, int end) {

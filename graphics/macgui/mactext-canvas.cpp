@@ -427,9 +427,10 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 					s = readHex(&palinfo2, s, 4);
 					s = readHex(&palinfo3, s, 4);
 
-					chunk.palinfo1 = palinfo1;
-					chunk.palinfo2 = palinfo2;
-					chunk.palinfo3 = palinfo3;
+					// 8-bit values here, while a run keeps 16-bit ones
+					chunk.palinfo1 = (palinfo1 & 0xff) * 0x101;
+					chunk.palinfo2 = (palinfo2 & 0xff) * 0x101;
+					chunk.palinfo3 = (palinfo3 & 0xff) * 0x101;
 					chunk.fgcolor  = _wm->findBestColor(palinfo1 & 0xff, palinfo2 & 0xff, palinfo3 & 0xff);
 					chunk.fgcolorFromRGB = true;
 

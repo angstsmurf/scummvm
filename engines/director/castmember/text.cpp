@@ -306,7 +306,7 @@ void TextCastMember::setBackColor(uint32 bgCol) {
 
 uint32 TextCastMember::getBackColor() {
 	if (!_bgColorSet)
-		_bgcolor = g_director->_wm->findBestColor(_bgpalinfo1 & 0xff, _bgpalinfo2 & 0xff, _bgpalinfo3 & 0xff);
+		_bgcolor = g_director->_wm->findBestColor(_bgpalinfo1 >> 8, _bgpalinfo2 >> 8, _bgpalinfo3 >> 8);
 	return _bgcolor;
 }
 
@@ -814,7 +814,7 @@ void TextCastMember::updateFromWidget(Graphics::MacWidget *widget, bool spriteEd
 		_ptext = content;
 
 		// This string will be formatted with the default formatting
-		Common::String format = Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", _fontId, _textSlant, _fontSize, _fgpalinfo1, _fgpalinfo2, _fgpalinfo2);
+		Common::String format = Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", _fontId, _textSlant, _fontSize, _fgpalinfo1, _fgpalinfo2, _fgpalinfo3);
 		_ftext = format;
 		_ftext += _ptext;
 	}
