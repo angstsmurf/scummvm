@@ -181,6 +181,9 @@ public:
 	CastMemberID _currentMouseDownSpriteScriptID;
 	bool _currentMouseDownSpriteImmediate;
 	bool _mouseDownInMovie;
+	bool _mouseDownKept;       // the mouseDownScript did not pass the mouseDown on
+	bool _mouseDownWent;       // a mouseDown handler went to another frame
+	uint16 _mouseDownFrame;
 	bool _mouseDownInField;
 	CastMemberID _currentKeyDownCastID;
 	CastMemberID _currentKeyDownSpriteScriptID;

@@ -158,11 +158,30 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 	if (event.channelId == 0) {
 		event.channelId = spriteId;
 	}
+	bool pressedMember = false;
+	if (_vm->getVersion() >= 400 && _vm->getVersion() < 500 &&
+			(event.eventHandlerSourceType == kSpriteHandler || event.eventHandlerSourceType == kCastHandler)) {
+		// A mouseDown that the mouseDownScript keeps with dontPassEvent leaves
+		// the mouseUp to the frame and movie scripts in D4 (T_MUPT03). The text
+		// box in Gus' Sing, Play & Paint is closed that way, and a cast script
+		// must not see the release.
+		if (event.event == kEventMouseUp && _mouseDownKept)
+			return;
+		// The sprite and the member of a mouseDown are those at the press,
+		// whatever the mouseDownScript and the sprite script do to them
+		if (event.event == kEventMouseDown && _mouseDownFrame == _score->getCurrentFrameNum()) {
+			event.channelId = _currentMouseDownChannelId;
+			pressedMember = true;
+		}
+	}
 
 	// mouseDown/mouseUp events will have one of each of the source types queued.
 	// run these steps at the very beginning (i.e. before the first source type).
 	if (event.eventHandlerSourceType == kPrimaryHandler) {
 		if ((event.event == kEventMouseDown) || (event.event == kEventRightMouseDown)) {
+			_mouseDownKept = false;
+			_mouseDownWent = false;
+			_mouseDownFrame = _score->getCurrentFrameNum();
 			if (!event.channelId && _isBeepOn) {
 				g_lingo->func_beep(1);
 			}
@@ -331,7 +350,7 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 	case kCastHandler:
 		{
 			// Cast script
-			// A strange quirk; if we're in a mouseDown event, Director will test
+			// A strange quirk; if we're in a mouseDown event, Director 5 and 6 test
 			// at runtime to find out whatever is under the mouse and use that.
 			// If we're in a mouseUp event, Director will use whatever was
 			// discovered -at the very beginning- of the mouseDown event chain.
@@ -358,15 +377,20 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 			}
 			if ((event.event == kEventKeyUp) || (event.event == kEventKeyDown))
 				targetCast = _currentKeyDownCastID;
-			// D7 takes the member under the mouse at mouseUp as well
-			bool currentMember = _vm->getVersion() >= 700 &&
+			// D4 and D7 take the member under the mouse at mouseUp as well
+			// (T_MUPT03). When a mouseDown handler went to another frame, D4
+			// keeps the one that was pressed (T_EVNT06, T_EVNT08).
+			bool currentMember = (_vm->getVersion() >= 700 ||
+					(_vm->getVersion() >= 400 && _vm->getVersion() < 500 && !_mouseDownWent)) &&
 				(event.event == kEventMouseUp || event.event == kEventRightMouseUp);
 			if ((event.event == kEventMouseDown) || (event.event == kEventRightMouseDown) ||
 				(event.event == kEventMouseEnter) || (event.event == kEventMouseLeave) || currentMember) {
 				if (!event.channelId)
 					return;
-				Sprite *sprite = _score->getSpriteById(event.channelId);
-				targetCast = sprite->_castId;
+				if (!pressedMember) {
+					Sprite *sprite = _score->getSpriteById(event.channelId);
+					targetCast = sprite->_castId;
+				}
 			}
 
 			ScriptContext *script = getScriptContext(kCastScript, targetCast);
@@ -993,6 +1017,10 @@ void Lingo::processEvents(Common::Queue<LingoEvent> &queue, bool isInputEvent) {
 		);
 		bool completed = processEvent(el.event, el.scriptType, el.scriptId, el.channelId, el.scriptInstance);
 		movie->_lastEventId[el.event] = el.eventId;
+		if (inputEvent == kEventMouseDown && el.eventHandlerSourceType == kPrimaryHandler)
+			movie->_mouseDownKept = !_passEvent;
+		if (inputEvent == kEventMouseDown && !completed)
+			movie->_mouseDownWent = true;
 		// Record it under the mouse event too, so the cast script, which
 		// does not pass the event on in D2-3, is swallowed after it.
 		if (inputEvent != el.event)

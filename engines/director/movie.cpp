@@ -69,6 +69,9 @@ Movie::Movie(Window *window) {
 	_currentMouseDownChannelId = 0;
 	_mouseDownWasInButton = false;
 	_mouseDownInMovie = false;
+	_mouseDownKept = false;
+	_mouseDownWent = false;
+	_mouseDownFrame = 0;
 	_mouseDownInField = false;
 	_lastEnteredChannelId = 0;
 	_currentHoveredSpriteId = 0;
