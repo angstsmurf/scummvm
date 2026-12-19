@@ -69,6 +69,8 @@ public:
 	Score(Movie *movie, bool haveInteractivity);
 	~Score();
 
+	uint32 getIdleSleep() const;
+
 	Movie *getMovie() const { return _movie; }
 
 	void loadFrames(Common::SeekableReadStreamEndian &stream, uint16 version, bool loadSprites = false);

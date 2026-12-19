@@ -511,7 +511,14 @@ Common::Error DirectorEngine::run() {
 			}
 		}
 
-		g_director->delayMillis(10);
+		uint32 idleSleep = 10;
+		if (_stage->getCurrentMovie())
+			idleSleep = _stage->getCurrentMovie()->getScore()->getIdleSleep();
+		for (auto &it : _windowList) {
+			if (it->getCurrentMovie())
+				idleSleep = MIN(idleSleep, it->getCurrentMovie()->getScore()->getIdleSleep());
+		}
+		g_director->delayMillis(idleSleep);
 #ifdef USE_IMGUI
 		// For performance reasons, disable the renderer callback if the ImGui debug flag isn't set
 		if (debugChannelSet(-1, kDebugImGui) != drawImGui) {

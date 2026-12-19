@@ -614,6 +614,20 @@ bool Score::isWaitingForNextFrame() {
 	return keepWaiting;
 }
 
+// How long the main loop can sleep before this score needs attention again. It
+// must not sleep past the time of the next frame: Director keeps its tempo
+// almost exactly (60 frames at 60 fps take 65 ticks in D4).
+uint32 Score::getIdleSleep() const {
+	const uint32 kMaxSleep = 10;
+	if (_playState != kPlayStarted || _window->_playbackPaused || _nextFrameDelay ||
+			_waitForChannel || _waitForClick || _waitForVideoChannel)
+		return kMaxSleep;
+
+	// Not recorded, as it only decides how long to sleep
+	int32 left = (int32)(_nextFrameTime - g_system->getMillis(true));
+	return CLIP<int32>(left, 1, kMaxSleep);
+}
+
 void Score::updateCurrentFrame() {
 	_framePaletteHold = kNotHeld;
 	uint32 nextFrameNumberToLoad = _curFrameNumber;
