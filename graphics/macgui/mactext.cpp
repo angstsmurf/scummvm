@@ -35,10 +35,14 @@ enum {
 
 	kCursorMaxHeight = 100,
 
-	kDoubleClickTime = 500 // ms
+	kDoubleClickTime = 500, // ms
+	kCursorBlinkTime = 533 // ms. 32 ticks, the Mac's default caret time
 };
 
 static void cursorTimerHandler(void *refCon);
+
+// The active editable text, which is the one whose insertion point blinks
+static MacText *cursorTimerOwner = nullptr;
 
 #define DEBUG 0
 
@@ -302,7 +306,8 @@ MacText::~MacText() {
 	if (_wm->getActiveWidget() == this)
 		_wm->setActiveWidget(nullptr);
 
-	g_system->getTimerManager()->removeTimerProc(&cursorTimerHandler);
+	// Leaves the timer of another text alone
+	stopCursorTimer();
 
 	_borderSurface.free();
 	_borderMaskSurface.free();
@@ -460,6 +465,7 @@ void MacText::setColors(uint32 fg, uint32 bg) {
 	_canvas._tfgcolor = fg;
 	// also set the cursor color
 	_cursorSurface->clear(_canvas._tfgcolor);
+	_cursorSurface2->clear(_canvas._tbgcolor);
 	for (uint i = 0; i < _canvas._text.size(); i++)
 		setTextColor(fg, i);
 
@@ -858,9 +864,8 @@ void MacText::setActive(bool active) {
 
 	MacWidget::setActive(active);
 
-	g_system->getTimerManager()->removeTimerProc(&cursorTimerHandler);
 	if (_active && _editable) {
-		g_system->getTimerManager()->installTimerProc(&cursorTimerHandler, 200000, this, "macEditableText");
+		restartCursorTimer();
 
 		if (_autoSelect) {
 			// inactive -> active, we reset the selection
@@ -870,6 +875,7 @@ void MacText::setActive(bool active) {
 	} else {
 		// clear the selection and cursor
 		_selectedText.endY = -1;
+		stopCursorTimer();
 		_cursorState = false;
 		_inTextSelection = false;
 	}
@@ -1620,6 +1626,9 @@ bool MacText::processEvent(Common::Event &event) {
 			}
 		}
 
+		if (cursorTimerOwner == this)
+			restartCursorTimer();
+
 		switch (event.kbd.keycode) {
 		case Common::KEYCODE_BACKSPACE:
 			// if we have the selectedText, then we delete it
@@ -1809,6 +1818,8 @@ bool MacText::processEvent(Common::Event &event) {
 
 				getRowCol(x, y, nullptr, nullptr, &_cursorRow, &_cursorCol);
 				updateCursorPos();
+				if (cursorTimerOwner == this)
+					restartCursorTimer();
 			} else {
 				if (_menu) {
 					_menu->enableCommand("Edit", "Copy", true);
@@ -2580,6 +2591,24 @@ void MacText::addNewLine(int *row, int *col) {
 
 //////////////////
 // Cursor stuff
+
+// The insertion point is hidden for one blink after a key or a click, as in
+// TextEdit and the D4 Windows projector
+void MacText::restartCursorTimer() {
+	g_system->getTimerManager()->removeTimerProc(&cursorTimerHandler);
+	cursorTimerOwner = this;
+	_cursorState = false;
+	_cursorDirty = true;
+	g_system->getTimerManager()->installTimerProc(&cursorTimerHandler, kCursorBlinkTime * 1000, this, "macEditableText");
+}
+
+void MacText::stopCursorTimer() {
+	if (cursorTimerOwner != this)
+		return;
+	g_system->getTimerManager()->removeTimerProc(&cursorTimerHandler);
+	cursorTimerOwner = nullptr;
+}
+
 static void cursorTimerHandler(void *refCon) {
 	MacText *w = (MacText *)refCon;
 

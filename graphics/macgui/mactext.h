@@ -74,6 +74,8 @@ public:
 	void setAutoSelect(bool enable) { _autoSelect = enable; }
 
 	void render();
+	void restartCursorTimer();
+	void stopCursorTimer();
 	void undrawCursor();
 	void drawStep(ManagedSurface *g, ManagedSurface *src,  ManagedSurface *border, int x, int y, int w, int h, int xoff, int yoff, uint32 transcolor, uint32 btcolor);
 	void draw(ManagedSurface *g, int x, int y, int w, int h, int xoff, int yoff);
