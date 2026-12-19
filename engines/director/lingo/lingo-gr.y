@@ -200,7 +200,7 @@ static void checkEnd(Common::String *token, Common::String *expect, bool require
 %type<node> stmt stmt_insideif stmtoneliner
 %type<node> proc asgn definevars
 %type<node> ifstmt ifelsestmt loop tell when
-%type<nodelist> cmdargs frameargs stmtlist nonemptystmtlist stmtlist_insideif nonemptystmtlist_insideif
+%type<nodelist> cmdargs cmdarglist frameargs stmtlist nonemptystmtlist stmtlist_insideif nonemptystmtlist_insideif
 %type<node> stmtlistline stmtlistline_insideif
 
 // EXPRESSION
@@ -494,21 +494,8 @@ cmdargs: /* empty */									{
 		NodeList *args = new NodeList;
 		args->push_back($expr);
 		$$ = args; }
-	| expr ',' nonemptyexprlist[args] trailingcomma		{
-		// This matches `cmd arg, ...)
-		$args->insert_at(0, $expr);
-		$$ = $args; }
-	| expr expr_nounarymath trailingcomma				{
-		// This matches `cmd arg arg`
-		NodeList *args = new NodeList;
-		args->push_back($expr);
-		args->push_back($expr_nounarymath);
-		$$ = args; }
-	| expr expr_nounarymath ',' nonemptyexprlist[args] trailingcomma	{
-		// This matches `cmd arg arg, ...`
-		$args->insert_at(0, $expr_nounarymath);
-		$args->insert_at(0, $expr);
-		$$ = $args; }
+	| cmdarglist trailingcomma
+	// This matches `cmd arg, arg ...` and `cmd arg arg ...`
 	| '(' ')'							{
 		// This matches `cmd()`
 		$$ = new NodeList; }
@@ -532,6 +519,27 @@ cmdargs: /* empty */									{
 		$args->insert_at(0, $expr_nounarymath);
 		$args->insert_at(0, $method);
 		$$ = $args; }
+	;
+
+// The comma between command arguments may be left out, anywhere in the
+// list: Win D3 passes `qq 3,1260. "QT-stop"` as 3, 1260.0 and "QT-stop"
+// (Gadget, 22_sigma-kasha)
+cmdarglist: expr[a] ',' expr[b]			{
+		NodeList *args = new NodeList;
+		args->push_back($a);
+		args->push_back($b);
+		$$ = args; }
+	| expr[a] expr_nounarymath[b]			{
+		NodeList *args = new NodeList;
+		args->push_back($a);
+		args->push_back($b);
+		$$ = args; }
+	| cmdarglist[prev] ',' expr[item]		{
+		$prev->push_back($item);
+		$$ = $prev; }
+	| cmdarglist[prev] expr_nounarymath[item]	{
+		$prev->push_back($item);
+		$$ = $prev; }
 	;
 
 trailingcomma: /* empty */ | ',' ;

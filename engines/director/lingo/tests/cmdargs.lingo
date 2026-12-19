@@ -1,0 +1,15 @@
+-- Win D3 passes arguments the comma between them was left out of
+global gArgs
+qq 3,1260. "QT-stop"
+scummvmAssertEqual(gArgs, [3, 1260.0, "QT-stop"])
+qq 4 77, "abc"
+scummvmAssertEqual(gArgs, [4, 77, "abc"])
+qq 5, 6 7
+scummvmAssertEqual(gArgs, [5, 6, 7])
+qq 8, 9 - 1, 10
+scummvmAssertEqual(gArgs, [8, 8, 10])
+
+--
+macro qq a, b, c
+global gArgs
+set gArgs = [a, b, c]
