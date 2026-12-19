@@ -433,6 +433,9 @@ struct DirectorPlotData {
 
 	Graphics::ManagedSurface *srf = nullptr;
 	Graphics::ManagedSurface *srfMask = nullptr;
+	// A text field: srfMask has its glyphs, fieldBoxMask the boxes around its text
+	Graphics::ManagedSurface *fieldBoxMask = nullptr;
+	int fieldShadow = 0;
 	// Mask ink with a deeper mask: the share of the destination per colour component
 	const Graphics::Surface *maskColor = nullptr;
 	MacShape *ms = nullptr;
@@ -456,6 +459,7 @@ struct DirectorPlotData {
 	uint32 preprocessColor(uint32 src);
 	void inkBlitShape(Common::Rect &srcRect);
 	void inkBlitSurface(Common::Rect &srcRect, const Graphics::Surface *mask);
+	void inkBlitField(const Common::Rect &srcRect);
 
 	DirectorPlotData(DirectorEngine *d_, SpriteType s, InkType i, int a, uint32 b, uint32 f) : d(d_), sprite(s), ink(i), alpha(a), backColor(b), foreColor(f) {
 		colorWhite = d->_wm->_colorWhite;

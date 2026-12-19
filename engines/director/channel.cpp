@@ -231,23 +231,20 @@ DirectorPlotData Channel::getPlotData() {
 	// A D2/D3 text member on a button sprite is drawn as a button, which
 	// keeps its frame like a button member does.
 	if (_sprite->_cast && _sprite->_cast->_type == kCastText && !isButtonSprite(_sprite->_spriteType)) {
-		// kInkTypeCopy -- no mask, default rendering
+		// The masks have to come from this channel's own widget: another
+		// channel may show the same member in another size
+		TextCastMember *text = (TextCastMember *)_sprite->_cast;
+		Graphics::MacText *widget = _widget ? (Graphics::MacText *)_widget : text->getWidget();
 
-		if (_sprite->_ink == kInkTypeMatte || _sprite->_ink == kInkTypeNotCopy
-			|| _sprite->_ink == kInkTypeNotTrans || _sprite->_ink == kInkTypeNotReverse
-			|| _sprite->_ink == kInkTypeNotGhost || _sprite->_ink == kInkTypeAdd
-			|| _sprite->_ink == kInkTypeAddPin || _sprite->_ink == kInkTypeSub
-			|| _sprite->_ink == kInkTypeSubPin || _sprite->_ink == kInkTypeLight
-			|| _sprite->_ink == kInkTypeBlend) {
-			Graphics::MacText *widget = ((TextCastMember *)_sprite->_cast)->getWidget();
-			if (widget)
-				pd.srfMask = widget->getCharBoxMask();
-		} else if (_sprite->_ink == kInkTypeTransparent || _sprite->_ink == kInkTypeBackgndTrans
-				|| _sprite->_ink == kInkTypeReverse || _sprite->_ink == kInkTypeGhost
-				|| _sprite->_ink == kInkTypeMask || _sprite->_ink == kInkTypeDark) {
-			Graphics::MacText *widget = ((TextCastMember *)_sprite->_cast)->getWidget();
-			if (widget)
-				pd.srfMask = widget->getGlyphMask();
+		// A margin makes the field draw its whole box with most inks
+		if (text->_gutterSize && ink != kInkTypeTransparent && ink != kInkTypeReverse &&
+				ink != kInkTypeGhost && ink != kInkTypeBackgndTrans)
+			pd.ink = kInkTypeCopy;
+
+		if (widget && pd.ink != kInkTypeCopy) {
+			pd.srfMask = widget->getGlyphMask();
+			pd.fieldBoxMask = widget->getCharBoxMask();
+			pd.fieldShadow = text->_boxShadow;
 		}
 	}
 

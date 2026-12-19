@@ -410,6 +410,9 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 
 	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, widgetText(_ftext), macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), getInterLinear(), _borderSize, _gutterSize, _boxShadow, _textShadow, !growsWithText(), _textType == kTextTypeScrolling);
 	widget->setFixedLineHeight(getFixedLineHeight());
+	widget->setWindowsLayout(g_director->getPlatform() == Common::kPlatformWindows);
+	// Window::inkBlitFrom() draws the insertion point
+	widget->setCursorOnDestination(true);
 	widget->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
 	// The default border colour is a palette index
 	if (g_director->_wm->_pixelformat.bytesPerPixel != 1)
@@ -980,6 +983,7 @@ Graphics::MacText *TextCastMember::layOutText() {
 	Graphics::MacText *text = new Graphics::MacText(widgetText(_ftext), g_director->_wm, &macFont, getForeColor(), getBackColor(),
 		_initialRect.width(), getAlignment(), getInterLinear());
 	text->setFixedLineHeight(getFixedLineHeight());
+	text->setWindowsLayout(g_director->getPlatform() == Common::kPlatformWindows);
 	return text;
 }
 

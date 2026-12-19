@@ -24,6 +24,7 @@
 #include "graphics/macgamma.h"
 #include "graphics/paletteman.h"
 #include "graphics/macgui/macwindowmanager.h"
+#include "graphics/macgui/mactext.h"
 
 #include "director/director.h"
 #include "director/cast.h"
@@ -1931,6 +1932,101 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 			}
 		}
 		ms = shape;
+	}
+}
+
+// Draws a text field with any ink but Copy. The ink applies to the text only:
+// the box shadow, the border and the scroll bar are always drawn as they are.
+// Measured in Director 4 and 5 for Windows; the Mac players from version 3 to 6
+// have the same order of drawing and hand the ink to QuickDraw as text mode.
+void DirectorPlotData::inkBlitField(const Common::Rect &srcRect) {
+	if (!srf || !srfMask || !fieldBoxMask)
+		return;
+
+	Common::Rect area(destRect);
+	area.clip(Common::Rect(srcRect.left, srcRect.top,
+		srcRect.left + MIN<int>(srf->w, MIN<int>(srfMask->w, fieldBoxMask->w)),
+		srcRect.top + MIN<int>(srf->h, MIN<int>(srfMask->h, fieldBoxMask->h))));
+	area.clip(dst->getBounds());
+	if (area.isEmpty())
+		return;
+
+	const bool clut8 = d->_wm->_pixelformat.bytesPerPixel == 1;
+	const uint32 invert = clut8 ? 0xff : d->_wm->_pixelformat.ARGBToColor(0, 0xff, 0xff, 0xff);
+	const bool blended = alpha || blendMode;
+	// The Windows players use these inks on a black and white image of the
+	// text, whatever its colors are
+	const bool blackAndWhite = d->getPlatform() == Common::kPlatformWindows && !alpha;
+	Graphics::Primitives *primitives = d->getInkPrimitives();
+
+	applyColor = false;
+
+	for (int y = area.top; y < area.bottom; y++) {
+		const int sy = y - srcRect.top;
+		for (int x = area.left; x < area.right; x++) {
+			const int sx = x - srcRect.left;
+			const byte glyphMask = *(const byte *)srfMask->getBasePtr(sx, sy);
+			const uint32 src = srf->getPixel(sx, sy);
+
+			if (glyphMask == Graphics::MacText::kMaskFrame) {
+				dst->setPixel(x, y, src);
+				continue;
+			}
+
+			// The shadow is a whole black box behind the field, and shows
+			// where the field is see-through
+			if (fieldShadow && sx >= fieldShadow && sy >= fieldShadow)
+				dst->setPixel(x, y, colorBlack);
+
+			const bool glyph = glyphMask != 0;
+			const bool box = glyph || *(const byte *)fieldBoxMask->getBasePtr(sx, sy) != 0;
+			if (!box)
+				continue;
+
+			if (blended && ink != kInkTypeBlend) {
+				if (glyph || ink == kInkTypeMatte)
+					primitives->drawPoint(x, y, src, this);
+				continue;
+			}
+
+			switch (ink) {
+			case kInkTypeTransparent:
+			case kInkTypeBackgndTrans:
+			case kInkTypeMask:
+				if (glyph)
+					dst->setPixel(x, y, src);
+				break;
+			case kInkTypeReverse:
+				if (glyph)
+					dst->setPixel(x, y, dst->getPixel(x, y) ^ invert);
+				break;
+			case kInkTypeGhost:
+				if (glyph)
+					dst->setPixel(x, y, backColor);
+				break;
+			case kInkTypeNotCopy:
+				dst->setPixel(x, y, glyph ? backColor : foreColor);
+				break;
+			case kInkTypeNotTrans:
+				if (!glyph)
+					dst->setPixel(x, y, foreColor);
+				break;
+			case kInkTypeNotReverse:
+				if (!glyph)
+					dst->setPixel(x, y, dst->getPixel(x, y) ^ invert);
+				break;
+			case kInkTypeNotGhost:
+				if (!glyph)
+					dst->setPixel(x, y, backColor);
+				break;
+			case kInkTypeMatte:
+				dst->setPixel(x, y, src);
+				break;
+			default:
+				primitives->drawPoint(x, y, blackAndWhite ? (glyph ? colorBlack : colorWhite) : src, this);
+				break;
+			}
+		}
 	}
 }
 

@@ -574,12 +574,29 @@ void Window::inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::Mana
 	} else if (pd.srf) {
 		const Graphics::Surface *mask = channel->getMask();
 		pd.maskColor = channel->getMaskColor();
-		pd.inkBlitSurface(srcRect, mask);
+		if (pd.fieldBoxMask)
+			pd.inkBlitField(srcRect);
+		else
+			pd.inkBlitSurface(srcRect, mask);
 
 		// Director inverts the stage under a pressed button, so a sprite that
 		// shows through a transparent button is inverted with it.
 		if (channel->_widget && (castType == kCastButton || (castType == kCastText && isButtonSprite(channel->_sprite->_spriteType))))
 			((Graphics::MacButton *)channel->_widget)->invertPressed(blitTo, destRect, Common::Point(srcRect.left, srcRect.top));
+
+		// The insertion point of a field is inverted on the stage too, so it
+		// shows with any ink, whatever the colors of the field are
+		Common::Rect caret;
+		if (channel->_widget && castType == kCastText && !isButtonSprite(channel->_sprite->_spriteType) &&
+				((Graphics::MacText *)channel->_widget)->getVisibleCursorRect(caret)) {
+			caret.translate(srcRect.left, srcRect.top);
+			caret.clip(destRect);
+			caret.clip(blitTo->getBounds());
+			const uint32 flip = blitTo->format.bytesPerPixel == 1 ? 0xff : blitTo->format.ARGBToColor(0, 0xff, 0xff, 0xff);
+			for (int y = caret.top; y < caret.bottom; y++)
+				for (int x = caret.left; x < caret.right; x++)
+					blitTo->setPixel(x, y, blitTo->getPixel(x, y) ^ flip);
+		}
 	} else {
 		if (debugChannelSet(4, kDebugImages)) {
 			warning("Window::inkBlitFrom(): No source surface: spriteType: %d (%s), castType: %d (%s), castId: %s",
