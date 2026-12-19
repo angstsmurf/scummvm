@@ -2154,7 +2154,10 @@ uint16 Score::getSpriteIdByMemberId(CastMemberID id) {
 Common::Rect Score::getChannelDirtyRectBounds() {
 	// if we've just started a new movie, we need to redraw everything.
 	if (_window->_newMovieFirstDraw) {
-		return _window->_window->getInnerDimensions();
+		// Relative to the window, like the sprite rects
+		Common::Rect stage = _window->_window->getInnerDimensions();
+		stage.moveTo(0, 0);
+		return stage;
 	}
 	Common::Array<Common::Rect> dirtyRects;
 	for (auto &it : _channels) {

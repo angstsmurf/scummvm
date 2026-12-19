@@ -140,6 +140,15 @@ void Window::exitTransition(TransParams &t, Graphics::ManagedSurface *nextFrame,
 	stepTransition(t, t.steps);
 }
 
+// Waits until the given step, counted from 1, is over. The original schedules the
+// steps from the start of the transition, so slow steps don't make it longer.
+void Window::waitForTransitionStep(TransParams &t, uint step) {
+	uint32 due = t.startTime + step * t.duration / t.steps;
+	int diff = MAX<int>(0, (int)(due - g_system->getMillis()));
+	debugC(6, kDebugImages, "Window::waitForTransitionStep(): delaying for %d", diff);
+	g_director->delayMillis(diff);
+}
+
 void Window::stepTransition(TransParams &t, int step) {
 	_window->setDirty(true);
 
@@ -267,6 +276,11 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 
 		clipRect = score->getChannelDirtyRectBounds();
 
+		// With nothing changed, the transition covers the whole stage and still
+		// takes its full duration (checked in Win D4)
+		if (clipRect.isEmpty())
+			clipRect = Common::Rect(innerDims.width(), innerDims.height());
+
 		// Some transitions depend upon an even clipRect size
 		if (clipRect.width() % 2 == 1)
 			clipRect.right += 1;
@@ -347,7 +361,6 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 	}
 
 	for (uint16 i = 1; i < t.steps + 1; i++) {
-		uint32 startTime = g_system->getMillis();
 		bool stop = false;
 		rto = clipRect;
 		rfrom = clipRect;
@@ -643,10 +656,7 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 				stepTransition(t, i);
 		}
 
-		uint32 endTime = g_system->getMillis();
-		int diff = MAX(0, (int)t.stepDuration - (int)(endTime - startTime));
-		debugC(6, kDebugImages, "Window::playTransition(): delaying for %d", diff);
-		g_director->delayMillis(diff);
+		waitForTransitionStep(t, i);
 
 		g_lingo->executePerFrameHook(t.frame, i, false);
 	}
@@ -781,7 +791,6 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 
 	int bitIndex = -1;
 	for (int i = 0; i < t.steps; i++) {
-		uint32 startTime = g_system->getMillis();
 		int bitEndIndex = (bitSteps - 1) * (i + 1) / t.steps;
 
 		while (bitIndex < bitEndIndex) {
@@ -854,10 +863,7 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 			break;
 		}
 
-		uint32 endTime = g_system->getMillis();
-		int diff = MAX(0, (int)t.stepDuration - (int)(endTime - startTime));
-		debugC(6, kDebugImages, "Window::dissolveTrans(): delaying for %d", diff);
-		g_director->delayMillis(diff);
+		waitForTransitionStep(t, i + 1);
 	}
 }
 
@@ -934,7 +940,6 @@ void Window::dissolvePatternsTrans(TransParams &t, Common::Rect &clipRect, Graph
 
 	for (int i = 0; i < t.steps; i++) {
 		int patternIndex = (patternSteps - 1) * (i + 1) / t.steps;
-		uint32 startTime = g_system->getMillis();
 		for (int y = clipRect.top; y < clipRect.bottom; y++) {
 			byte pat = dissolvePatterns[patternIndex][y % 8];
 			if (g_director->_pixelformat.bytesPerPixel == 1) {
@@ -994,10 +999,7 @@ void Window::dissolvePatternsTrans(TransParams &t, Common::Rect &clipRect, Graph
 			break;
 		}
 
-		uint32 endTime = g_system->getMillis();
-		int diff = MAX(0, (int)t.stepDuration - (int)(endTime - startTime));
-		debugC(6, kDebugImages, "Window::dissolvePatternsTrans(): delaying for %d", diff);
-		g_director->delayMillis(diff);
+		waitForTransitionStep(t, i + 1);
 	}
 }
 
@@ -1012,7 +1014,6 @@ void Window::transMultiPass(TransParams &t, Common::Rect &clipRect, Graphics::Ma
 	rects.reserve(128);
 
 	for (uint16 i = 0; i < t.steps; i++) {
-		uint32 startTime = g_system->getMillis();
 
 		bool stop = false;
 		rto = clipRect;
@@ -1169,10 +1170,7 @@ void Window::transMultiPass(TransParams &t, Common::Rect &clipRect, Graphics::Ma
 
 		g_lingo->executePerFrameHook(t.frame, i, false);
 
-		uint32 endTime = g_system->getMillis();
-		int diff = MAX(0, (int)t.stepDuration - (int)(endTime - startTime));
-		debugC(6, kDebugImages, "Window::transMultiPass(): delaying for %d", diff);
-		g_director->delayMillis(diff);
+		waitForTransitionStep(t, i + 1);
 
 		if (checkTransitionAbort(t)) {
 			exitTransition(t, nextFrame, clipRect);
@@ -1204,7 +1202,6 @@ void Window::transZoom(TransParams &t, Common::Rect &clipRect, Graphics::Managed
 	Graphics::Primitives *primitives = g_director->getInkPrimitives();
 
 	for (int i = 1; i <= (int)t.steps; i++) {
-		uint32 startTime = g_system->getMillis();
 
 		// FIXME: figure out the bounding box of the drawn bits
 		composeSurface->copyRectToSurface(*currentFrame, clipRect.left, clipRect.top, clipRect);
@@ -1244,10 +1241,7 @@ void Window::transZoom(TransParams &t, Common::Rect &clipRect, Graphics::Managed
 
 		stepTransition(t, i);
 
-		uint32 endTime = g_system->getMillis();
-		int diff = MAX(0, (int)t.stepDuration - (int)(endTime - startTime));
-		debugC(6, kDebugImages, "Window::transZoom(): delaying for %d", diff);
-		g_director->delayMillis(diff);
+		waitForTransitionStep(t, i);
 
 		g_lingo->executePerFrameHook(t.frame, i, false);
 	}
@@ -1345,9 +1339,6 @@ void Window::initTransParams(TransParams &t, Common::Rect &clipRect) {
 		break;
 
 	case kTransDirDissolve:
-		if (t.type == kTransDissolvePixelsFast ||
-			t.type == kTransDissolveBitsFast)
-			t.duration = MIN<uint16>(250, t.duration);	// Smallest possible delay
 		t.steps = MIN<int>(MAX_STEPS(MAX<uint>(250, t.duration)), 64);
 		break;
 
