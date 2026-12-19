@@ -189,6 +189,7 @@ public:
 	StartMovie getStartMovie() const;
 	void parseOptions();
 	Graphics::MacWindowManager *getMacWindowManager() const { return _wm; }
+	bool isTrackingFieldClick() const;
 	Lingo *getLingo() const { return _lingo; }
 	Window *getStage() const { return _stage; }
 	Window *getCurrentWindow() const { return _currentWindow; }

@@ -632,8 +632,12 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		// sprite skips it on mouseUp.
 		if (event == kEventMouseDown)
 			_mouseDownInMovie = true;
-		if (event == kEventMouseUp && _vm->getVersion() >= 400 && _vm->getVersion() < 500 &&
-				!_mouseDownInMovie) {
+		//
+		// The same goes for the release of a press in an editable field, in D4
+		// and D5 (T_SEL01).
+		if (event == kEventMouseUp && _vm->getVersion() < 600 &&
+				((_vm->getVersion() < 500 && !_mouseDownInMovie) || _mouseDownInField)) {
+			_mouseDownInField = false;
 			queue.push(LingoEvent(event, eventId, kFrameHandler, false, pos));
 			queue.push(LingoEvent(event, eventId, kMovieHandler, false, pos));
 			return;

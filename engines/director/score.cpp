@@ -445,6 +445,13 @@ void Score::step() {
 		return;
 	bool hasJump = (_nextFrame != 0) || _window->hasPendingMovieSwitch();
 
+	if (!hasJump && !_window->frozenLingoStateCount() && _movie->_inputEventQueue.empty() &&
+			g_director->isTrackingFieldClick()) {
+		// Only draw the selection
+		redrawActiveField();
+		return;
+	}
+
 	if (_haveInteractivity && !hasJump) {
 		_movie->applyPendingDrag();
 		if (!_window->frozenLingoStateCount())

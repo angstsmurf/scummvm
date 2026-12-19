@@ -69,6 +69,7 @@ Movie::Movie(Window *window) {
 	_currentMouseDownChannelId = 0;
 	_mouseDownWasInButton = false;
 	_mouseDownInMovie = false;
+	_mouseDownInField = false;
 	_lastEnteredChannelId = 0;
 	_currentHoveredSpriteId = 0;
 
@@ -87,8 +88,9 @@ Movie::Movie(Window *window) {
 	_score = new Score(this, true);
 
 	// -1 selects the whole text of the field that gets the focus.
-	// Director 7 starts with the insertion point before the text.
-	_selEnd = _selStart = g_director->getVersion() >= 700 ? 0 : -1;
+	// Director 5 and 7 start with the insertion point before the text
+	// (T_SEL01 in D5-unit).
+	_selEnd = _selStart = g_director->getVersion() >= 500 ? 0 : -1;
 
 	_checkBoxType = 0;
 	_checkBoxAccess = 0;

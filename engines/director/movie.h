@@ -178,6 +178,7 @@ public:
 	CastMemberID _currentMouseDownSpriteScriptID;
 	bool _currentMouseDownSpriteImmediate;
 	bool _mouseDownInMovie;
+	bool _mouseDownInField;
 	CastMemberID _currentKeyDownCastID;
 	CastMemberID _currentKeyDownSpriteScriptID;
 	bool _currentKeyDownSpriteImmediate;

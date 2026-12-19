@@ -153,6 +153,18 @@ void DirectorEngine::processEventQUIT() {
 	}
 }
 
+// Until D5, the mouse button going down in an editable field starts a loop
+// that follows the mouse until the release (T_SEL01 in D4-unit and D5-unit).
+// The movies stand still meanwhile, once the mouseDown handlers are done, and
+// Lingo sees the old selection until the loop ends. D6 and later were not
+// checked.
+bool DirectorEngine::isTrackingFieldClick() const {
+	if (getVersion() >= 600)
+		return false;
+	Graphics::MacWidget *widget = _wm->getActiveWidget();
+	return widget && widget->isEditable() && widget->isTrackingClick();
+}
+
 bool DirectorEngine::pollModalEvent(Common::Event &event, bool &quit) {
 	if (!pollEvent(event))
 		return false;
@@ -341,6 +353,8 @@ bool Movie::processSysEvent(Common::Event &event) {
 			_lastClickPos = pos;
 			if (_timeOutMouse)
 				_lastTimeOut = _lastEventTime;
+
+			_mouseDownInField = _vm->isTrackingFieldClick();
 
 			LEvent ev = kEventMouseDown;
 			// In D5 and up, right mouse clicks don't trigger the mouseDown handler.
