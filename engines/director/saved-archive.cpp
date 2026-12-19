@@ -32,7 +32,7 @@ namespace Director {
 
 SavedArchive::SavedArchive(const Common::String &target) {
 	_target = target;
-	Common::StringArray saveFileList = g_engine->getSaveFileManager()->listSavefiles(target + "-*");
+	Common::StringArray saveFileList = listOwnSavefiles(target + "-*");
 
 	debugC(3, kDebugLoading, "DirectorEngine:: loadSaveFiles: Loading save files");
 	for (auto &saveFileName : saveFileList) {

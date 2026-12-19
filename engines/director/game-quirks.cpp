@@ -597,10 +597,9 @@ void DirectorEngine::gameQuirks(const char *target, Common::Platform platform) {
 		if (f->platform == Common::kPlatformUnknown || f->platform == platform)
 			if (!strcmp(f->target, target)) {
 				// Inject files from the save game storage into the path
-				Common::SaveFileManager *saves = g_system->getSavefileManager();
 				// As save games are name-mangled by FileIO, demangle them here
 				Common::String prefix = savePrefix() + '*';
-				for (auto &it : saves->listSavefiles(prefix.c_str())) {
+				for (auto &it : listOwnSavefiles(prefix)) {
 					Common::String demangled = f->path + it.substr(prefix.size() - 1);
 					if (demangled.hasSuffixIgnoreCase(".txt")) {
 						demangled = demangled.substr(0, demangled.size() - 4);

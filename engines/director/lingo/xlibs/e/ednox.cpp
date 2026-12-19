@@ -171,14 +171,13 @@ void Ednox::m_drawbkgndx(int nargs) {
 }
 
 void Ednox::m_getdocumentname(int nargs) {
-	Common::SaveFileManager *saves = g_system->getSavefileManager();
 	Common::String prefix = savePrefix();
 	g_lingo->printSTUBWithArglist("Ednox::m_getdocumentname", nargs);
 	ARGNUMCHECK(2);
 	Common::String hExt = g_lingo->pop().asString();
 	Common::String hDir = g_lingo->pop().asString();
 	Common::String result;
-	Common::StringArray existing = saves->listSavefiles(Common::String::format("%s*", prefix.c_str()));
+	Common::StringArray existing = listOwnSavefiles(prefix + "*");
 	bool first = true;
 	for (auto &it : existing) {
 		if (first)

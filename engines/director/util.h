@@ -65,6 +65,9 @@ Common::Path findAudioPath(const Common::String &path, bool currentFolder = true
 Common::String getFileNameFromModal(bool save, const Common::String &suggested, const Common::String &title, const char *ext = "txt");
 bool confirmOverwrite(const Common::String &saveName);
 Common::String savePrefix();
+// The save files of this target that match pattern, without those of another
+// target whose name starts with this one's (darkeye-win-1 for darkeye-win)
+Common::StringArray listOwnSavefiles(const Common::String &pattern);
 
 // Run a ScummVM dialog, with its input in the event recording
 int runModalDialog(GUI::Dialog &dialog);

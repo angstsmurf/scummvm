@@ -20,6 +20,7 @@
  */
 
 #include "common/archive.h"
+#include "common/config-manager.h"
 #include "common/file.h"
 #include "common/keyboard.h"
 #include "common/macresman.h"
@@ -1078,6 +1079,35 @@ bool confirmOverwrite(const Common::String &saveName) {
 
 Common::String savePrefix() {
 	return g_director->getTargetName() + '-';
+}
+
+Common::StringArray listOwnSavefiles(const Common::String &pattern) {
+	Common::StringArray files = g_system->getSavefileManager()->listSavefiles(pattern);
+	Common::String prefix = savePrefix();
+
+	// Targets added again get a numbered name ("darkeye-win-1"), and their
+	// saves start with this target's prefix too
+	Common::StringArray others;
+	for (auto &it : ConfMan.getGameDomains()) {
+		if (it._key.size() > prefix.size() && it._key.hasPrefixIgnoreCase(prefix))
+			others.push_back(it._key + '-');
+	}
+	if (others.empty())
+		return files;
+
+	Common::StringArray result;
+	for (auto &file : files) {
+		bool other = false;
+		for (auto &o : others) {
+			if (file.hasPrefixIgnoreCase(o)) {
+				other = true;
+				break;
+			}
+		}
+		if (!other)
+			result.push_back(file);
+	}
+	return result;
 }
 
 int runModalDialog(GUI::Dialog &dialog) {
