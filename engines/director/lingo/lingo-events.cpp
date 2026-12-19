@@ -167,10 +167,8 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 
 			if (event.channelId > 0) {
 				if (_score->_channels[event.channelId]->_sprite->shouldHilite()) {
-					_currentHiliteChannelId = event.channelId;
+					setHiliteChannel(event.channelId);
 					g_director->_wm->_hilitingWidget = true;
-					g_director->getCurrentWindow()->setDirty(true);
-					_score->_channels[_currentHiliteChannelId]->setDirty();
 				}
 
 				CastMember *cast = getCastMember(_score->_channels[event.channelId]->_sprite->_castId);
@@ -201,10 +199,7 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 			}
 
 		} else if ((event.event == kEventMouseUp) || (event.event == kEventRightMouseUp)) {
-			if (_currentHiliteChannelId && _score->_channels[_currentHiliteChannelId]) {
-				g_director->getCurrentWindow()->setDirty(true);
-				_score->_channels[_currentHiliteChannelId]->setDirty();
-			}
+			setHiliteChannel(0);
 			g_director->_wm->_hilitingWidget = false;
 
 			// If this is a button cast member, and the last mouse down event was in a button
@@ -217,7 +212,6 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 				if (cast && cast->_type == kCastButton)
 					cast->_hilite = !cast->_hilite;
 			}
-			_currentHiliteChannelId = 0;
 			_mouseDownWasInButton = false;
 			g_director->loadSlowdownCooloff();
 		}

@@ -1166,6 +1166,8 @@ void Score::renderFrame(uint16 frameId, RenderMode mode, bool sound1Changed, boo
 			renderPaletteCycle(mode);
 	}
 
+	_movie->trackHiliteAfterDraw();
+
 	playQueuedSound(); // this is currently only used in FPlayXObj
 
 	if (_cursorDirty) {

@@ -215,6 +215,62 @@ void Movie::applyPendingDrag() {
 	_hasPendingDrag = false;
 }
 
+// Up to D5, the highlight of a pressed sprite isn't part of the picture of
+// the stage. Pressing the sprite inverts its area on the screen, and so do
+// moving off it, moving back and releasing the button. Anything that redraws
+// the area in between, like a transition or a change to the sprite, draws it
+// without the highlight, and the next inversion then leaves the sprite
+// inverted until it is redrawn again. Measured in Win D4 (T_HILT02) and
+// Win D5 (T_HILT03). D6 and later aren't checked.
+static bool hiliteInvertsScreen() {
+	return g_director->getVersion() < 600;
+}
+
+void Movie::setHiliteChannel(uint16 channelId) {
+	if (channelId == _currentHiliteChannelId)
+		return;
+
+	const uint16 changed[] = { _currentHiliteChannelId, channelId };
+	for (uint16 id : changed) {
+		if (!id || id >= _score->_channels.size())
+			continue;
+		if (hiliteInvertsScreen()) {
+			_window->invertHilite(_score->_channels[id]);
+		} else {
+			_window->setDirty(true);
+			_score->_channels[id]->setDirty();
+		}
+	}
+	_currentHiliteChannelId = channelId;
+}
+
+// Bitmaps and shapes are highlighted here, other cast members by their widget
+void Movie::trackHilite(const Common::Point &pos, uint16 spriteId) {
+	uint16 channelId = _currentHiliteChannelId;
+
+	// If we are moving out of bounds, then we don't hilite it anymore
+	if (channelId && (channelId >= _score->_channels.size() || _score->_channels[channelId]->isMouseIn(pos) != kCollisionYes))
+		channelId = 0;
+
+	// For the list style button, we still have a chance to trigger events through the button.
+	const Graphics::MacWindowManager *wm = g_director->_wm;
+	if (!(wm->_mode & Graphics::kWMModeButtonDialogStyle) && wm->_mouseDown && wm->_hilitingWidget) {
+		if (spriteId > 0 && _score->_channels[spriteId]->_sprite->shouldHilite())
+			channelId = spriteId;
+	}
+
+	setHiliteChannel(channelId);
+}
+
+// A sprite can also move under a mouse that stays where it is
+void Movie::trackHiliteAfterDraw() {
+	if (!hiliteInvertsScreen() || _isEmbedded || !g_director->_wm->_mouseDown || !g_director->_wm->_hilitingWidget)
+		return;
+
+	const Common::Point pos = _window->getMousePos();
+	trackHilite(pos, g_director->getVersion() < 400 ? _score->getActiveSpriteIDFromPos(pos) : _score->getMouseSpriteIDFromPos(pos));
+}
+
 bool Movie::processSysEvent(Common::Event &event) {
 	// When in GUI message box is being shown, movie may record clicking on the message box as a movie event
 	// Make sure that these events (mouseUp, mouseDown) are not recorded in the movie
@@ -268,22 +324,7 @@ bool Movie::processSysEvent(Common::Event &event) {
 			sc->renderCursor(pos);
 		}
 
-		// hiliteChannelId is specified for BitMap castmember, so we deal with them separately with other castmember
-		// if we are moving out of bounds, then we don't hilite it anymore
-		if (_currentHiliteChannelId && (sc->_channels[_currentHiliteChannelId]->isMouseIn(pos) != kCollisionYes)) {
-			g_director->getCurrentWindow()->setDirty(true);
-			sc->_channels[_currentHiliteChannelId]->setDirty();
-			_currentHiliteChannelId = 0;
-		}
-
-		// for the list style button, we still have chance to trigger events though button.
-		if (!(g_director->_wm->_mode & Graphics::kWMModeButtonDialogStyle) && g_director->_wm->_mouseDown && g_director->_wm->_hilitingWidget) {
-			if (spriteId > 0 && sc->_channels[spriteId]->_sprite->shouldHilite()) {
-				_currentHiliteChannelId = spriteId;
-				g_director->getCurrentWindow()->setDirty(true);
-				sc->_channels[_currentHiliteChannelId]->setDirty();
-			}
-		}
+		trackHilite(pos, spriteId);
 
 		if (_currentDraggedChannel) {
 			if (_currentDraggedChannel->_sprite->_moveable) {

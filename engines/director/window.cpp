@@ -141,6 +141,14 @@ void Window::invertChannel(Channel *channel, const Common::Rect &destRect) {
 	}
 }
 
+// Invert the sprite on the screen, sprites above it included
+void Window::invertHilite(Channel *channel) {
+	if (!channel->_sprite->shouldHilite())
+		return;
+	invertChannel(channel, _window->getSurface()->getBounds());
+	_window->setContentDirty(true);
+}
+
 void Window::drawFrameCounter(Graphics::ManagedSurface *blitTo) {
 	const Graphics::Font *font = FontMan.getFontByUsage(Graphics::FontManager::kConsoleFont);
 	Common::String msg = Common::String::format("Frame: %d", g_director->getCurrentMovie()->getScore()->getCurrentFrameNum());
@@ -316,7 +324,10 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 
 	Score *score = _currentMovie->getScore();
 
-	Channel *hiliteChannel = score->getChannelById(_currentMovie->_currentHiliteChannelId);
+	// Up to D5 the highlight is only on the screen, see Movie::setHiliteChannel()
+	Channel *hiliteChannel = nullptr;
+	if (g_director->getVersion() >= 600)
+		hiliteChannel = score->getChannelById(_currentMovie->_currentHiliteChannelId);
 
 	if (_resetScreen) {
 		_resetScreen = false;

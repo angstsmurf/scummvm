@@ -135,6 +135,7 @@ public:
 	void renderChannel(Channel *channel, const Common::Rect &rect, Graphics::ManagedSurface *blitTo = nullptr, bool invert = false);
 	void renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blitTo, Channel *trailChannel, Channel *invertedChannel);
 	void invertChannel(Channel *channel, const Common::Rect &destRect);
+	void invertHilite(Channel *channel);
 
 	bool needsAppliedColor(DirectorPlotData *pd);
 	void setStageColor(uint32 stageColor, bool forceReset = false);

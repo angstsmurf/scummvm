@@ -142,6 +142,9 @@ public:
 
 	// lingo/lingo-events.cpp
 	bool processSysEvent(Common::Event &event);
+	void setHiliteChannel(uint16 channelId);
+	void trackHilite(const Common::Point &pos, uint16 spriteId);
+	void trackHiliteAfterDraw();
 	void broadcastEvent(LEvent event);
 
 	// lingo/lingo-events.cpp
