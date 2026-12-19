@@ -192,7 +192,9 @@ static bool renderScriptNavBar(ScriptData &data) {
 // Renders all handlers in the context, scrolling to the selected one.
 static void renderScriptContext(ScriptData &data, const Movie *movie) {
 	ImGuiScript &current = data._scripts[data._current];
-	ScriptContext *context = getScriptContext(current.id);
+	// The movie may be gone, and the same ID in another one is a different script
+	const bool sameMovie = movie && movieId(movie) == current.moviePath;
+	ScriptContext *context = sameMovie ? getScriptContext(current.id) : nullptr;
 	// per-store flag, so two script windows cannot steal each other's scroll
 	bool scrollTo = data._scrollToCurrent;
 	data._scrollToCurrent = false;
@@ -216,6 +218,50 @@ static void renderScriptContext(ScriptData &data, const Movie *movie) {
 	}
 }
 
+void renderMemberScript(CastMember *member) {
+	const Movie *movie = g_director->getCurrentMovie();
+	Cast *cast = member->getCast();
+	ScriptContext *ctx = getScriptContext(CastMemberID(member->getID(), cast->_castLibID));
+	const CastMemberInfo *info = member->getInfo();
+	const bool hasText = info && !info->script.empty();
+	if (!movie || (!ctx && !hasText))
+		return;
+
+	if (!ImGui::BeginTabItem("Script"))
+		return;
+
+	ScriptData &data = _state->_castDetails._script;
+	// The context is replaced when the script's text changes
+	const Common::String key = Common::String::format("%d %d %p ", member->getID(), cast->_castLibID, (void *)ctx) + movieId(movie);
+	if (key != _state->_castDetails._scriptKey) {
+		_state->_castDetails._scriptKey = key;
+		data._scripts.clear();
+		data._current = 0;
+		if (ctx) {
+			const int castLibID = getCastLibIDForContext(ctx);
+			for (auto &handler : ctx->_functionHandlers)
+				data._scripts.push_back(buildImGuiHandlerScript(ctx, castLibID, handler._key, movieId(movie)));
+		}
+	}
+
+	if (renderScriptNavBar(data)) {
+		ImGui::Separator();
+		ImGui::BeginChild("##memberscript", ImGui::GetContentRegionAvail());
+		renderScriptContext(data, movie);
+		ImGui::EndChild();
+	} else if (hasText) {
+		Common::String text = info->script;
+		text.replace('\r', '\n');
+		ImGui::BeginChild("##memberscript", ImGui::GetContentRegionAvail());
+		ImGui::TextUnformatted(text.c_str());
+		ImGui::EndChild();
+	} else {
+		ImGui::TextDisabled("(no handlers)");
+	}
+
+	ImGui::EndTabItem();
+}
+
 void showScriptsWindow() {
 	ScriptData &data = _state->_openScripts;
 	if (!_state->_w.scripts || !data._showScript || data._scripts.empty())
@@ -225,11 +271,15 @@ void showScriptsWindow() {
 	ImGui::SetNextWindowSize(ImVec2(480, 540), ImGuiCond_FirstUseEver);
 
 	if (ImGui::Begin("Scripts", &_state->_w.scripts)) {
-		ScriptContext *ctx = getScriptContext(data._scripts[data._current].id);
+		const Common::String moviePath = data._scripts[data._current].moviePath;
+		Window *window = findWindowByName(moviePath);
+		CurrentWindowScope scope(window);
+		ScriptContext *ctx = window ? getScriptContext(data._scripts[data._current].id) : nullptr;
 
 		if (ctx)
-			ImGui::Text("%s", ctx->asString().c_str());
-
+			ImGui::TextUnformatted(ctx->asString().c_str());
+		else if (!window)
+			ImGui::TextDisabled("From a movie that is no longer open: %s", moviePath.c_str());
 
 		if (renderScriptNavBar(data)) {
 			ImGui::Separator();
@@ -407,6 +457,8 @@ void showFuncList() {
 			ImGui::End();
 			return;
 		}
+
+		CurrentWindowScope scope(selectedWindow);
 
 		_state->_functions._nameFilter.Draw();
 		ImGui::Separator();

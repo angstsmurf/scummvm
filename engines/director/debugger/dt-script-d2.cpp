@@ -520,7 +520,7 @@ public:
 
 			ScriptContext *context = resolveHandlerContext(obj, _script.id, *node->name);
 			if (context) {
-				ImGuiScript script = buildImGuiHandlerScript(context, _script.id.castLib, *node->name, _script.moviePath);
+				ImGuiScript script = buildImGuiHandlerScript(context, getCastLibIDForContext(context), *node->name, _script.moviePath);
 				// Open the definition in the window that hosts this script view
 				if (_state->_dbg._hostExecutionContext)
 					setScriptToDisplay(script);

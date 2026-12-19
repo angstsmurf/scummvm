@@ -134,21 +134,13 @@ ImGuiScript toImGuiScript(ScriptType scriptType, CastMemberID id, const Common::
 
 	result.propertyNames = script->propertyNames;
 	result.isMethod = script->isFactory();
+	// The script may be shown after its movie is gone, so don't keep the handler
+	result.isFirstHandler = !script->handlers.empty() && handler == &script->handlers[0];
 	return result;
 }
 
-ScriptContext *getScriptContext(CastMemberID id) {
-	const Director::Movie *movie = g_director->getCurrentMovie();
-	if (!movie)
-		return nullptr;
-	const Cast *cast;
-
-	if (id.castLib == SHARED_CAST_LIB)
-		cast = movie->getSharedCast();
-	else
-		cast = movie->getCasts()->getValOrDefault(id.castLib, nullptr);
-
-	if (!cast)
+static ScriptContext *getScriptContext(const Cast *cast, CastMemberID id) {
+	if (!cast || !cast->_lingoArchive)
 		return nullptr;
 
 	ScriptContext *ctx = cast->_lingoArchive->findScriptContext(id.member);
@@ -162,6 +154,20 @@ ScriptContext *getScriptContext(CastMemberID id) {
 			return entry._value;
 	}
 	return nullptr;
+}
+
+ScriptContext *getScriptContext(CastMemberID id) {
+	const Director::Movie *movie = g_director->getCurrentMovie();
+	if (!movie)
+		return nullptr;
+
+	if (id.castLib != SHARED_CAST_LIB) {
+		ScriptContext *ctx = getScriptContext(movie->getCasts()->getValOrDefault(id.castLib, nullptr), id);
+		if (ctx)
+			return ctx;
+	}
+	// Scores refer to shared cast members by the movie's own cast library
+	return getScriptContext(movie->getSharedCast(), id);
 }
 
 ScriptContext *getScriptContext(uint32 nameIndex, CastMemberID id, Common::String handlerName) {
@@ -267,6 +273,13 @@ ScriptContext *resolveHandlerContext(int32 nameIndex, const CastMemberID &refId,
 
 	if (ScriptContext *ctx = findHandlerContext(cast, handlerName))
 		return ctx;
+
+	for (auto &it : *movie->getCasts()) {
+		if (it._value == cast)
+			continue;
+		if (ScriptContext *ctx = findHandlerContext(it._value, handlerName))
+			return ctx;
+	}
 
 	Cast *shared = movie->getSharedCast();
 	if (shared && shared != cast) {
@@ -1039,11 +1052,11 @@ static void invalidateStaleCaches() {
 	Common::String signature;
 	Movie *stageMovie = g_director->getStage()->getCurrentMovie();
 	if (stageMovie)
-		signature = stageMovie->getArchive()->getPathName().toString();
+		signature = Common::String::format("%p ", (void *)stageMovie) + stageMovie->getArchive()->getPathName().toString();
 	for (auto window : *g_director->getWindowList()) {
 		Movie *movie = window->getCurrentMovie();
 		if (movie) {
-			signature += '|';
+			signature += Common::String::format("|%p ", (void *)movie);
 			signature += movie->getArchive()->getPathName().toString();
 		}
 	}
@@ -1205,6 +1218,7 @@ void onImGuiRender() {
 		ImGui::EndMainMenuBar();
 	}
 
+	_state->_drawing = true;
 	showExecutionContext();
 	showScriptsWindow();
 	showQuickOpen();
@@ -1226,6 +1240,7 @@ void onImGuiRender() {
 	showWatchedVars();
 	showProfiler();
 	_state->_logger->draw("Logger", &_state->_w.logger);
+	_state->_drawing = false;
 }
 
 void onImGuiCleanup() {

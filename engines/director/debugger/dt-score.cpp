@@ -1174,6 +1174,7 @@ void showScore() {
 			return;
 		}
 
+		CurrentWindowScope scope(selectedWindow);
 		buildContinuationData(selectedWindow);
 		Movie *movie = selectedWindow->getCurrentMovie();
 		Score *score = movie->getScore();
@@ -1239,6 +1240,7 @@ void showChannels() {
 			ImGui::End();
 			return;
 		}
+		CurrentWindowScope scope(selectedWindow);
 		const Frame &frame = *score->_currentFrame;
 
 		CastMemberID defaultPalette = selectedWindow->getCurrentMovie()->_defaultPalette;

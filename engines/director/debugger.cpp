@@ -1422,44 +1422,17 @@ void Debugger::propWriteHook(const Common::String &name) {
 	}
 }
 
-void Debugger::varReadHook(const Common::String &name) {
-	if (name.empty())
-		return;
-	if (_bpCheckVarRead) {
-		for (auto &it : g_lingo->getBreakpoints()) {
-			if (it.type == kBreakpointVariable && it.varRead && it.varName.equalsIgnoreCase(name)) {
-				debugPrintf("Hit a breakpoint:\n");
-				debugPrintf("%s\n", it.format().c_str());
-				cmdScriptFrame(0, nullptr);
-				attach();
-				g_system->updateScreen();
-				break;
-			}
-		}
-	}
-}
-
-void Debugger::varWriteHook(const Common::String &name) {
-	if (name.empty())
-		return;
-	if (_bpCheckVarWrite) {
-		for (auto &it : g_lingo->getBreakpoints()) {
-			if (it.type == kBreakpointVariable && it.varWrite && it.varName.equalsIgnoreCase(name)) {
-				debugPrintf("Hit a breakpoint:\n");
-				debugPrintf("%s\n", it.format().c_str());
-				cmdScriptFrame(0, nullptr);
-				attach();
-				g_system->updateScreen();
-				break;
-			}
-		}
-	}
-
+// Logs an access to a variable on the debugger's watch list
+static void logWatchedVar(const Common::String &name, bool write) {
 #ifdef USE_IMGUI
 	if (!DT::_state || !DT::_state->_variables.contains(name))
 		return;
 
+	if (!write && !DT::_state->_watchReads)
+		return;
+
 	DT::ImGuiState::WatchLogEntry entry;
+	entry.write = write;
 	entry.varName = name;
 
 	entry.value = "(unknown)";
@@ -1486,11 +1459,55 @@ void Debugger::varWriteHook(const Common::String &name) {
 	if (DT::_state->_watchLog.size() > 100)
 		DT::_state->_watchLog.remove_at(0);
 
-	debug("Var write: '%s' = %s  [%s]",
+	debug("Var %s: '%s' = %s  [%s]",
+		write ? "write" : "read",
 		entry.varName.c_str(),
 		entry.value.c_str(),
 		entry.scriptRef.c_str());
 #endif
+}
+
+void Debugger::varReadHook(const Common::String &name) {
+	if (name.empty())
+		return;
+#ifdef USE_IMGUI
+	// The debugger windows read variables every time they are drawn
+	if (DT::_state && DT::_state->_drawing)
+		return;
+#endif
+	if (_bpCheckVarRead) {
+		for (auto &it : g_lingo->getBreakpoints()) {
+			if (it.type == kBreakpointVariable && it.varRead && it.varName.equalsIgnoreCase(name)) {
+				debugPrintf("Hit a breakpoint:\n");
+				debugPrintf("%s\n", it.format().c_str());
+				cmdScriptFrame(0, nullptr);
+				attach();
+				g_system->updateScreen();
+				break;
+			}
+		}
+	}
+
+	logWatchedVar(name, false);
+}
+
+void Debugger::varWriteHook(const Common::String &name) {
+	if (name.empty())
+		return;
+	if (_bpCheckVarWrite) {
+		for (auto &it : g_lingo->getBreakpoints()) {
+			if (it.type == kBreakpointVariable && it.varWrite && it.varName.equalsIgnoreCase(name)) {
+				debugPrintf("Hit a breakpoint:\n");
+				debugPrintf("%s\n", it.format().c_str());
+				cmdScriptFrame(0, nullptr);
+				attach();
+				g_system->updateScreen();
+				break;
+			}
+		}
+	}
+
+	logWatchedVar(name, true);
 }
 
 void Debugger::entityReadHook(int entity, int field) {

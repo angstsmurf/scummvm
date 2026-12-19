@@ -1365,6 +1365,7 @@ void showCastDetails() {
 			return;
 		}
 
+		CurrentWindowScope scope(sourceWindow);
 		CastType memberType = member->_type;
 
 		// Columns to display details on the right of the bitmap
@@ -1399,6 +1400,8 @@ void showCastDetails() {
 			drawBaseCMprops(member);
 
 			drawCMTypeProps(member);
+
+			renderMemberScript(member);
 
 			drawCastProps(member->getCast());
 

@@ -67,6 +67,7 @@ typedef struct ImGuiScript {
 	uint pc = 0;
 
 	bool isMethod = false;
+	bool isFirstHandler = false;
 	bool isGenericEvent = false;
 	Common::StringArray argumentNames;
 	Common::StringArray propertyNames;
@@ -243,6 +244,7 @@ struct CastRowEntry {
 typedef struct ImGuiState {
 
 	struct WatchLogEntry {
+		bool write = true;
 		Common::String varName;
 		Common::String value;
 		Common::String scriptRef;
@@ -288,6 +290,8 @@ typedef struct ImGuiState {
 		// name of the window whose movie owns the member
 		Common::String _window;
 		Common::HashMap<CastMemberID, int> _filmLoopCurrentFrame;
+		ScriptData _script;			// the handlers of the member's script
+		Common::String _scriptKey;	// the script they were taken from
 	} _castDetails;
 
 	struct {
@@ -372,6 +376,8 @@ typedef struct ImGuiState {
 	Common::String _movieSignature;
 
 	Common::Array<WatchLogEntry> _watchLog;
+	bool _watchReads = false;	// log reads as well as writes
+	bool _drawing = false;		// the debugger windows are being drawn
 
 	Common::String _scoreWindow;
 	Common::String _channelsWindow;
@@ -413,6 +419,20 @@ typedef struct ImGuiState {
 	Common::Array<QuickOpenItem> _quickOpenItems;
 	bool _quickOpenGathered = false;
 } ImGuiState;
+
+// Makes a window the current one while in scope, so that scripts and cast members
+// are looked up in its movie. A null window changes nothing.
+class CurrentWindowScope {
+public:
+	CurrentWindowScope(Window *window) : _previous(g_director->getCurrentWindow()) {
+		if (window)
+			g_director->setCurrentWindow(window);
+	}
+	~CurrentWindowScope() { g_director->setCurrentWindow(_previous); }
+
+private:
+	Window *_previous;
+};
 
 // debugtools.cpp
 const LingoDec::Handler *getHandler(const Cast *cast, CastMemberID id, const Common::String &handlerId);
@@ -465,6 +485,9 @@ void initShortcuts();       // load defaults into _state->_shortcuts
 void resetShortcuts();      // restore defaults
 void showHelp();            // the Help window (shortcuts + tips)
 bool actionTriggered(DebuggerAction act);   // Shortcut() honouring the current binding
+
+// dt-scripts.cpp
+void renderMemberScript(CastMember *member);	// a tab with the script of a cast member
 
 // dt-lists.cpp
 void showVars();
