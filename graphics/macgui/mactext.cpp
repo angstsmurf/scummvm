@@ -1189,7 +1189,7 @@ bool MacText::draw(bool forceRedraw) {
 	Common::Point offset(calculateOffset());
 
 	// if we are drawing the selection text or we are selecting, then we don't draw the cursor
-	if (!((_inTextSelection || _selectedText.endY != -1) && _active)) {
+	if (!_cursorOnDestination && !((_inTextSelection || _selectedText.endY != -1) && _active)) {
 		if (!_cursorState)
 			_composeSurface->blitFrom(*_cursorSurface2, *_cursorRect, Common::Point(_cursorX + offset.x, _cursorY + offset.y));
 		else
@@ -2645,8 +2645,22 @@ void MacText::updateCursorPos() {
 	_cursorDirty = true;
 }
 
+bool MacText::getVisibleCursorRect(Common::Rect &rect) {
+	if (!_active || !_editable || !_cursorState || _inTextSelection || _selectedText.endY != -1)
+		return false;
+
+	Common::Point offset(calculateOffset());
+	rect = Common::Rect(*_cursorRect);
+	rect.translate(_cursorX + offset.x, _cursorY + offset.y);
+	rect.clip(Common::Rect(_dims.width(), _dims.height()));
+	return !rect.isEmpty();
+}
+
 void MacText::undrawCursor() {
 	_cursorDirty = true;
+
+	if (_cursorOnDestination)
+		return;
 
 	Common::Point offset(calculateOffset());
 	_composeSurface->blitFrom(*_cursorSurface2, *_cursorRect, Common::Point(_cursorX + offset.x, _cursorY + offset.y));

@@ -77,6 +77,17 @@ public:
 	void restartCursorTimer();
 	void stopCursorTimer();
 	void undrawCursor();
+	/**
+	 * Leave the insertion point out of the widget's own surface. The owner
+	 * then inverts getVisibleCursorRect() wherever it draws the text, as Mac
+	 * TextEdit and Windows do.
+	 */
+	void setCursorOnDestination(bool enable) { _cursorOnDestination = enable; }
+	/**
+	 * @param rect Where the insertion point is, relative to the widget
+	 * @return false if it isn't to be seen now
+	 */
+	bool getVisibleCursorRect(Common::Rect &rect);
 	void drawStep(ManagedSurface *g, ManagedSurface *src,  ManagedSurface *border, int x, int y, int w, int h, int xoff, int yoff, uint32 transcolor, uint32 btcolor);
 	void draw(ManagedSurface *g, int x, int y, int w, int h, int xoff, int yoff);
 	bool draw(ManagedSurface *g, bool forceRedraw = false) override;
@@ -268,6 +279,7 @@ public:
 	int _cursorRow, _cursorCol;
 
 	bool _cursorDirty;
+	bool _cursorOnDestination = false;
 	Common::Rect *_cursorRect;
 	bool _cursorOff;
 	bool _selectable;
