@@ -338,6 +338,15 @@ void Lingo::pushContext(const Symbol funcSym, bool allowRetVal, Datum defaultRet
 
 	callstack.push_back(fp);
 
+	// A handler that calls itself without end runs real D4 out of memory
+	// after some 30000 levels, and then the player dies. Give up before that
+	// rather than eat all memory: a The Dark Eye object whose ancestor was
+	// disposed calls mRecordClick(ancestor) on every click and so itself.
+	if (callstack.size() > kMaxCallDepth && !_abort) {
+		warning("BUILDBOT: Lingo::pushContext(): more than %d nested calls in %s, aborting", kMaxCallDepth, funcSym.name ? funcSym.name->c_str() : "<anonymous>");
+		_abort = true;
+	}
+
 	if (debugChannelSet(2, kDebugLingoExec)) {
 		printCallStack(0);
 	}

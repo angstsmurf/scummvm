@@ -277,6 +277,9 @@ typedef Common::HashMap<Common::String, AbstractObject *, Common::IgnoreCase_Has
 typedef Common::HashMap<Common::String, const TheEntity *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> TheEntityHash;
 typedef Common::HashMap<Common::String, const TheEntityField *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> TheEntityFieldHash;
 
+// Most nested Lingo handler calls before execution gives up
+enum { kMaxCallDepth = 30000 };
+
 struct CFrame {	/* proc/func call stack frame */
 	Symbol			sp;					/* symbol table entry */
 	int				retPC;				/* where to resume after return */
