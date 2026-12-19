@@ -75,6 +75,7 @@ struct FontMapEntry {
 	uint16 toFont;
 	bool remapChars;
 	FontSizeMap sizeMap;
+	FontSizeMap fontSizeMap;	// for a Mac font drawn in a Windows one
 
 	FontMapEntry() : toFont(0), remapChars(false) {}
 };
@@ -204,7 +205,8 @@ public:
 
 	CharMap _macCharsToWin;
 	CharMap _winCharsToMac;
-	FontXPlatformMap _fontXPlatformMap;
+	FontXPlatformMap _fontXPlatformMap;	// Windows fonts to Mac fonts
+	FontXPlatformMap _macFontsToWin;
 	FontMap _fontMap;
 
 	bool _isProtected;

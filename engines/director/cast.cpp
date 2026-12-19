@@ -121,6 +121,9 @@ Cast::~Cast() {
 	for (auto &it : _fontXPlatformMap)
 		delete it._value;
 
+	for (auto &it : _macFontsToWin)
+		delete it._value;
+
 	for (auto &it : _fontMap)
 		delete it._value;
 

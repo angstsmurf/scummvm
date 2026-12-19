@@ -146,6 +146,8 @@ void FontStyle::read(Common::ReadStreamEndian &stream, Cast *cast) {
 		if (info->sizeMap.contains(originalHeight)) {
 			height = info->sizeMap[height];
 		}
+		if (info->fontSizeMap.contains(fontSize))
+			fontSize = info->fontSizeMap[fontSize];
 	}
 
 	debugC(3, kDebugLoading, "FontStyle::read(): formatStartOffset: %d, height: %d -> %d ascent: %d, fontId: %d -> %d, textSlant: %d, fontSize: %d, r: %x g: %x b: %x",

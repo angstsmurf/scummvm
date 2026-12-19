@@ -710,6 +710,15 @@ void Cast::loadFontMapV4(Common::SeekableReadStreamEndian &stream) {
 		// Mac IDs (VinceWorld's retina.dir has Arial as Mac font 2001), and
 		// draws them in that same Windows font: map those too
 		int winFont = registerWinFont(name);
+		// The Windows player draws the Mac fonts of a movie made on a Mac in
+		// the Windows fonts of the movie's cross-platform map: BackPacker's
+		// airport signs are in Helvetica, and come out in Arial
+		if (winFont == -1 && platform == Common::kPlatformMacintosh && _macFontsToWin.contains(name)) {
+			FontXPlatformInfo *xinfo = _macFontsToWin[name];
+			winFont = registerWinFont(xinfo->toFont);
+			if (winFont != -1)
+				entry->fontSizeMap = xinfo->sizeMap;
+		}
 		if (winFont != -1) {
 			entry->toFont = winFont;
 		} else if ((platform == Common::kPlatformWindows || _vm->getPlatform() == Common::kPlatformWindows) &&
@@ -1072,8 +1081,8 @@ bool Cast::readFXmpLine(Common::SeekableReadStreamEndian &stream) {
 			tok = readFXmpToken(stream);
 		}
 
-		// TODO: We should fill _fontXPlatformMap with mappings matching the current platform.
-		// We only have Mac fonts right now, though, so we'll always use the Win => Mac mappings.
+		// A Windows font we have no stand-in for is drawn in the Mac font
+		// of the Win => Mac mappings, on both platforms.
 		// We only handle one fontmap per fromFont (happens in Clone Ranger)
 		if (fromPlatform == Common::kPlatformWindows) {
 			if (_fontXPlatformMap.contains(fromFont)) {
@@ -1087,6 +1096,9 @@ bool Cast::readFXmpLine(Common::SeekableReadStreamEndian &stream) {
 					debugC(4, kDebugLoading, "  Mapping size %d to %d", it._key, it._value);
 				}
 			}
+		} else if (!_macFontsToWin.contains(fromFont)) {
+			_macFontsToWin[fromFont] = info;
+			debugC(3, kDebugLoading, "Cast::readFXmpLine: Mapping Mac font '%s' to Win font '%s'", fromFont.c_str(), info->toFont.c_str());
 		} else {
 			delete info;
 		}
