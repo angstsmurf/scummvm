@@ -19,6 +19,8 @@
  *
  */
 
+#include "common/util.h"
+
 #include "director/director.h"
 #include "director/debugger/dt-internal.h"
 
@@ -70,6 +72,14 @@ void showProperty(const Common::String &title,
 				  const Common::String &fmt,
 				  Args... args) {
 	showProperty(title, nullptr, fmt, args...);
+}
+
+// Director 8 and later store cast member dates as seconds since 1970 in the
+// author's local time, so they are shown without any time zone conversion.
+static Common::String formatCastMemberDate(uint32 seconds) {
+	const TimeDate td = Common::DateTime::int64ToTimeDate(seconds);
+	return Common::String::format("%04d-%02d-%02d %02d:%02d:%02d",
+		td.tm_year + 1900, td.tm_mon + 1, td.tm_mday, td.tm_hour, td.tm_min, td.tm_sec);
 }
 
 void showPropertyBool(const Common::String &title, bool value) {
@@ -598,14 +608,14 @@ void drawBaseCMprops(CastMember *member) {
 				}
 
 				if (info && info->creationTime != 0) {
-					showProperty("creationDate", "%u", info->creationTime);
+					showProperty("creationDate", "%s", formatCastMemberDate(info->creationTime).c_str());
 				} else {
 					ImVec4 disabledColor = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
 					showProperty("creationDate", &disabledColor, "N/A");
 				}
 
 				if (info && info->modifiedTime != 0) {
-					showProperty("modifiedDate", "%u", info->modifiedTime);
+					showProperty("modifiedDate", "%s", formatCastMemberDate(info->modifiedTime).c_str());
 				} else {
 					ImVec4 disabledColor = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
 					showProperty("modifiedDate", &disabledColor, "N/A");

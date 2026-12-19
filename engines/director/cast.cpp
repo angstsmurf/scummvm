@@ -1200,7 +1200,7 @@ void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId
 			if (_version < kFileVer500)
 				castInfo.strings[4].writeString(ci->fileType);
 			else
-				castInfo.strings[4].writeString(ci->propInit);
+				castInfo.strings[4].writeString(ci->propInit, false);
 			break;
 
 		case 5:
@@ -1298,8 +1298,7 @@ void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId
 			break;
 
 		case 19:
-			castInfo.strings[19].data = (byte *)malloc(castInfo.strings[19].len);
-			castInfo.strings[19].writeString(ci->modifiedBy);
+			castInfo.strings[19].writeString(ci->modifiedBy, false);
 			break;
 
 		case 20:
@@ -1418,7 +1417,7 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		if (_version < kFileVer500)
 			return ci->fileType.size() ? ci->fileType.size() + 1 : 0;			// pascal string
 		else
-			return ci->propInit.size() ? ci->propInit.size() + 1 : 0;			// pascal string
+			return ci->propInit.size() ? ci->propInit.size() + 1 : 0;			// C string with its terminator
 
 	case 5:
 		// Need a better check to see if the script edit info is valid
@@ -1479,7 +1478,7 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		return 4;
 
 	case 19:
-		return ci->modifiedBy.size();
+		return ci->modifiedBy.size() ? ci->modifiedBy.size() + 1 : 0;		// C string with its terminator
 
 	case 20:
 		return ci->comments.size();
@@ -2139,7 +2138,7 @@ void Cast::loadCastInfo(Common::SeekableReadStreamEndian &stream, uint16 id) {
 		dumpS = Common::String::format("comments: '%s', ", ci->comments.c_str()) + dumpS;
 		// fallthrough
 	case 19:
-		ci->modifiedBy = castInfo.strings[19].readString();
+		ci->modifiedBy = castInfo.strings[19].readString(false); // C string
 		dumpS = Common::String::format("modifiedBy: '%s', ", ci->modifiedBy.c_str()) + dumpS;
 		// fallthrough
 	case 18:
@@ -2274,7 +2273,7 @@ void Cast::loadCastInfo(Common::SeekableReadStreamEndian &stream, uint16 id) {
 			dumpS = Common::String::format("fileType: '%s', ", ci->fileType.c_str()) + dumpS;
 
 		} else {
-			ci->propInit = castInfo.strings[4].readString();
+			ci->propInit = castInfo.strings[4].readString(false); // C string
 
 			dumpS = Common::String::format("propInit: '%s', ", ci->propInit.c_str()) + dumpS;
 		}

@@ -999,6 +999,10 @@ void InfoEntry::writeString(Common::String string, bool pascal) {
 
 	uint16 start = pascal ? 1 : 0;
 	memcpy(data + start, string.c_str(), string.size());
+
+	// Some C strings are stored with their terminator
+	if (!pascal && len > string.size())
+		data[string.size()] = 0;
 }
 
 } // End of namespace Director
