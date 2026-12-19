@@ -470,8 +470,9 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 
 	// The Mac draws a blended Background Transparent sprite in QuickDraw's
 	// transparent blend mode: every pixel of the background colour is left
-	// out, enclosed ones too (Mac D4 player)
-	if (_sprite->_ink == kInkTypeBackgndTrans && g_director->hasMacArithmeticInks())
+	// out, enclosed ones too (Mac D4 player). Windows D4 and D5 do the same.
+	if (_sprite->_ink == kInkTypeBackgndTrans &&
+			(g_director->hasMacArithmeticInks() || g_director->hasWindowsD4Inks()))
 		needsMatte = false;
 
 	// The Mac D3 player blends the whole rectangle, white included. The D2

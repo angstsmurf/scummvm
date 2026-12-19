@@ -1361,6 +1361,8 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 	}
 
 	if (sizeof(T) == 1 && p->alpha && p->d->hasWinBlend()) {
+		if (p->ink == kInkTypeBackgndTrans && !p->srfMask && !p->oneBitImage && src == p->backColor)
+			return;
 		*dst = p->d->applyWinBlend(src, *dst, p->alpha);
 		return;
 	}
