@@ -264,6 +264,12 @@ DirectorPlotData Channel::getPlotData() {
 		pd.alphaMask = ((BitmapCastMember *)_sprite->_cast)->getAlphaMask(getBbox());
 	}
 
+	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap && ((BitmapCastMember *)_sprite->_cast)->_bitsPerPixel == 8) {
+		Common::Rect bbox(getBbox());
+		pd.stretched = bbox.width() != _sprite->_cast->_initialRect.width() ||
+			bbox.height() != _sprite->_cast->_initialRect.height();
+	}
+
 	pd.srfMask = nullptr;
 	// A D2/D3 text member on a button sprite is drawn as a button, which
 	// keeps its frame like a button member does.
@@ -471,6 +477,17 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 	if (_sprite->_ink == kInkTypeBlend && g_director->getVersion() >= 300 && g_director->getVersion() < 400 &&
 			g_director->hasMacArithmeticInks())
 		needsMatte = false;
+
+	// Windows D4 and D5 leave out the matte of these inks when the sprite has
+	// its stretch flag set, even at the bitmap's own size: the outer white is
+	// drawn like the rest. D5 does so for a blended sprite of any ink too.
+	if (_sprite->_stretch && g_director->hasWindowsD4Inks()) {
+		bool blended = (_sprite->_thickness & kTHasBlend) && _sprite->_blendAmount > 0;
+		if (_sprite->_ink == kInkTypeNotCopy || _sprite->_ink == kInkTypeNotTrans ||
+				_sprite->_ink == kInkTypeNotReverse || _sprite->_ink == kInkTypeNotGhost ||
+				_sprite->_ink == kInkTypeBlend || (blended && g_director->getVersion() >= 500))
+			needsMatte = false;
+	}
 
 	// A blended Mask ink sprite keeps its mask (seen in D7)
 	if (_sprite->_ink == kInkTypeMask && g_director->getVersion() >= 700)

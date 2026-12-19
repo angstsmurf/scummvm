@@ -931,6 +931,14 @@ bool DirectorEngine::hasMacArithmeticInks() const {
 	return _pixelformat.bytesPerPixel == 1 && getPlatform() == Common::kPlatformMacintosh && _currentPaletteLength >= 2;
 }
 
+/**
+ * Whether inks work on 8-bit indices the way the Windows D4 and D5 players do it.
+ */
+bool DirectorEngine::hasWindowsD4Inks() const {
+	return _pixelformat.bytesPerPixel == 1 && getPlatform() == Common::kPlatformWindows &&
+		getVersion() >= 400 && getVersion() < 600;
+}
+
 // Takes palette indices, as the window manager's copy of the palette may be
 // gamma corrected, and QuickDraw calculates with the original colours.
 byte DirectorEngine::applyMacArithmeticInk(InkType ink, byte src, byte dst) {
@@ -1330,7 +1338,11 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		// If there's a blend factor set, it's dealt with in the alpha handling block.
 		// Otherwise, treat it like a Matte image.
 	case kInkTypeCopy: {
-		if (p->applyColor) {
+		if (p->applyColor && sizeof(T) == 1 && p->ink == kInkTypeMatte && p->stretched && p->d->hasWindowsD4Inks()) {
+			// Stretching an 8-bit bitmap, Windows D4 and D5 ignore the
+			// foreground colour and XOR the index with the background one
+			*dst = src ^ p->backColor;
+		} else if (p->applyColor) {
 			*dst = (src == p->colorBlack) ? p->foreColor : ((src == p->colorWhite) ? p->backColor : *dst);
 		} else {
 			*dst = src;
@@ -1338,7 +1350,10 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		break;
 	}
 	case kInkTypeNotCopy:
-		if (p->applyColor) {
+		if (p->ms && sizeof(T) == 1 && p->d->hasWindowsD4Inks()) {
+			// Shapes come colourized: swap the two colours
+			*dst = (src == p->ms->foreColor) ? p->ms->backColor : p->ms->foreColor;
+		} else if (p->applyColor) {
 			if (sizeof(T) == 1) {
 				*dst = (src == p->colorBlack) ? p->backColor : ((src == p->colorWhite) ? p->foreColor : src);
 			} else if (sizeof(T) == 4) {
@@ -1413,7 +1428,11 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		}
 		break;
 	case kInkTypeGhost:
-		if (p->oneBitImage || p->applyColor) {
+		if (p->ms && sizeof(T) == 1 && p->d->hasWindowsD4Inks()) {
+			// Shapes come colourized: the pattern's set bits draw in the
+			// background colour
+			*dst = (src == p->ms->foreColor) ? p->ms->backColor : *dst;
+		} else if (p->oneBitImage || p->applyColor) {
 			*dst = (src == p->colorBlack) ? p->backColor : *dst;
 		} else {
 			if (sizeof(T) == 1) {

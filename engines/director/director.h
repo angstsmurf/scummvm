@@ -244,6 +244,7 @@ public:
 	uint32 findBlendColor(byte r, byte g, byte b);
 	uint32 findBlendColor(byte r, byte g, byte b, const byte *pal, int count, bool truncate = false);
 	bool hasMacArithmeticInks() const;
+	bool hasWindowsD4Inks() const;
 	byte applyMacArithmeticInk(InkType ink, byte src, byte dst);
 	byte applyMacBlend(byte src, byte dst, byte blend);
 	byte applyImlBlend(byte src, byte dst, byte blend);
@@ -451,6 +452,8 @@ struct DirectorPlotData {
 
 	SpriteType sprite = kInactiveSprite;
 	bool oneBitImage = false;
+	// An 8-bit bitmap drawn at another size than its own
+	bool stretched = false;
 	InkType ink = kInkTypeCopy;
 	uint32 colorWhite;
 	uint32 colorBlack;
