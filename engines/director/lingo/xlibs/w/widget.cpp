@@ -23,7 +23,10 @@
 #include "common/savefile.h"
 #include "common/system.h"
 
+#include "gui/message.h"
+
 #include "director/director.h"
+#include "director/util.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/lingo-utils.h"
@@ -33,6 +36,7 @@
  *
  * USED IN:
  * Alice: An Interactive Museum
+ * Gadget: Invention, Travel & Adventure (Win)
  * Yellow Brick Road
  *
  **************************************************/
@@ -155,7 +159,18 @@ XOBJSTUB(WidgetXObj::m_status, 0)
 XOBJSTUB(WidgetXObj::m_error, "")
 XOBJSTUB(WidgetXObj::m_lastError, "")
 XOBJSTUB(WidgetXObj::m_add, 0)
-XOBJSTUB(WidgetXObj::m_askQuit, 0)
+// Gadget's Quit menu item quits when this returns 1. WIDGET.DLL shows
+// MessageBox(MB_OKCANCEL | MB_ICONEXCLAMATION) with Shift-JIS text that
+// reads "Quitting GADGET.", and returns 1 for OK and 0 for Cancel. The
+// Mac XFCN QuitDialog asks the same in English.
+void WidgetXObj::m_askQuit(int nargs) {
+	g_lingo->dropStack(nargs);
+
+	g_director->_wm->clearHandlingWidgets();
+	GUI::MessageDialog dialog(Common::U32String("Are you sure you want to quit?"), Common::U32String("OK"), Common::U32String("Cancel"));
+	g_lingo->push(Datum(runModalDialog(dialog) == GUI::kMessageOK ? 1 : 0));
+}
+
 XOBJSTUB(WidgetXObj::m_first, "")
 
 void WidgetXObj::m_lipSync(int nargs) {

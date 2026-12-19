@@ -133,6 +133,7 @@
 #include "director/lingo/xlibs/q/qtmovie.h"
 #include "director/lingo/xlibs/q/qtversionxfcn.h"
 #include "director/lingo/xlibs/q/qtvr.h"
+#include "director/lingo/xlibs/q/quitdialogxfcn.h"
 #include "director/lingo/xlibs/q/quicktime.h"
 #include "director/lingo/xlibs/r/registercomponent.h"
 #include "director/lingo/xlibs/r/remixxcmd.h"
@@ -409,6 +410,7 @@ static const struct XLibProto {
 	XLIBDEF(QTVersionXFCN,			kXObj,					300),	// D3
 	XLIBDEF(QtvrxtraXtra,		kXtraObj,		500),	// D5
 	XLIBDEF(Quicktime,			kXObj,			300),	// D3
+	XLIBDEF(QuitDialogXFCN,		kXObj,			300),	// D3
 	XLIBDEF(RearWindowXObj,		kXObj,			300),	// D3
 	XLIBDEF(RegisterComponent,	kXObj,			400),	// D4
 	XLIBDEF(RegistryReaderXtra,			kXtraObj,					500),	// D5
