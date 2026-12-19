@@ -96,6 +96,9 @@ public:
 	void drawToPoint(ManagedSurface *g, Common::Point dstPoint);
 
 	ManagedSurface *getRawSurface() { return _canvas._surface; }
+	// The masks are 0xff where the text draws, and kMaskFrame on the border,
+	// the box shadow and the scroll bar
+	enum { kMaskFrame = 0x80 };
 	ManagedSurface *getGlyphMask() { return _glyphMaskSurface; }
 	ManagedSurface *getCharBoxMask() { return _charBoxMaskSurface; }
 
@@ -107,6 +110,9 @@ public:
 	 * glyphs keep their size, so lines may overlap. 0 turns it off.
 	 */
 	void setFixedLineHeight(int height);
+	// Lay the text out like Windows: it starts at the very edge of the box,
+	// and the character boxes are as high as the line
+	void setWindowsLayout(bool windows);
 	void setMaxWidth(int maxWidth);
 	void setDefaultFormatting(uint16 fontId, byte textSlant, uint16 fontSize,
 														uint16 palinfo1, uint16 palinfo2, uint16 palinfo3);

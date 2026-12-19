@@ -381,7 +381,7 @@ void MacText::resizeScrollBar(int w, int h) {
 	_borderMaskSurface.create(w, h, Graphics::PixelFormat::createFormatCLUT8());
 	_borderMaskSurface.clear(0);
 
-	_scrollBorder.blitBorderInto(_borderMaskSurface, kWindowBorderScrollbar | kWindowBorderActive, true, 0xff);
+	_scrollBorder.blitBorderInto(_borderMaskSurface, kWindowBorderScrollbar | kWindowBorderActive, true, kMaskFrame);
 }
 
 // this func returns the fg color of the first character we met in text
@@ -790,6 +790,17 @@ void MacText::setFixedLineHeight(int height) {
 	_canvas._fixedLineHeight = height;
 
 	recalcDims();
+	_fullRefresh = true;
+	render();
+	_contentIsDirty = true;
+}
+
+void MacText::setWindowsLayout(bool windows) {
+	if (_canvas._windowsLayout == windows)
+		return;
+
+	_canvas._windowsLayout = windows;
+
 	_fullRefresh = true;
 	render();
 	_contentIsDirty = true;
@@ -1220,11 +1231,11 @@ bool MacText::draw(bool forceRedraw) {
 		if (!mask || mask->w != _composeSurface->w || mask->h != _composeSurface->h)
 			continue;
 		for (int bb = 0; bb < _shadow; bb++) {
-			mask->hLine(_shadow, mask->h - _shadow + bb, mask->w, 0xff);
-			mask->vLine(mask->w - _shadow + bb, _shadow, mask->h - _shadow, 0xff);
+			mask->hLine(_shadow, mask->h - _shadow + bb, mask->w, kMaskFrame);
+			mask->vLine(mask->w - _shadow + bb, _shadow, mask->h - _shadow, kMaskFrame);
 		}
 		for (int bb = 0; bb < _border; bb++)
-			mask->frameRect(Common::Rect(bb, bb, mask->w - _shadow - bb, mask->h - _shadow - bb), 0xff);
+			mask->frameRect(Common::Rect(bb, bb, mask->w - _shadow - bb, mask->h - _shadow - bb), kMaskFrame);
 	}
 
 	if (_selectedText.endY != -1)

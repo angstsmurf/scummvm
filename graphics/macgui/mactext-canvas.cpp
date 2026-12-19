@@ -731,7 +731,9 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 		}
 
 		int xOffset = getAlignOffset(i) + _text[i].indent + _text[i].firstLineIndent;
-		xOffset++;
+		// Mac TextEdit starts the text one pixel into its rect
+		if (!_windowsLayout)
+			xOffset++;
 
 		int start = 0, end = _text[i].chunks.size();
 		if (_wm->_language == Common::HE_ISR) {
@@ -818,6 +820,14 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 					}
 				}
 				Common::Rect bbox(x1, _text[i].y + yOffset, x2, _text[i].y + yOffset + _text[i].chunks[j].font->getFontHeight());
+				// Windows fills the whole height of the line, and a pixel
+				// more at both ends (measured in Director 4)
+				if (_windowsLayout) {
+					bbox.left = MAX(0, x1 - 1);
+					bbox.right = x2 + 1;
+					bbox.top = _text[i].y;
+					bbox.bottom = _text[i].y + MAX<int>(_text[i].height, yOffset + _text[i].chunks[j].font->getFontHeight());
+				}
 				surface->fillRect(bbox, 0xff);
 			}
 		}
