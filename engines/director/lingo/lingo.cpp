@@ -1872,7 +1872,8 @@ int Lingo::getInt(uint pc) {
 	return (int)READ_UINT32(&((*_state->script)[pc]));
 }
 
-void Lingo::varAssign(const Datum &var, const Datum &value) {
+// partial is set when value is the old text of var with a part of it changed
+void Lingo::varAssign(const Datum &var, const Datum &value, bool partial) {
 	switch (var.type) {
 	case VARREF:
 		{
@@ -1936,7 +1937,7 @@ void Lingo::varAssign(const Datum &var, const Datum &value) {
 			}
 			switch (member->_type) {
 			case kCastText:
-				((TextCastMember *)member)->setRawText(value.asString());
+				((TextCastMember *)member)->setRawText(value.asString(), partial);
 				movie->markModified(*var.u.cast);
 				break;
 			default:
@@ -1984,7 +1985,7 @@ void Lingo::varAssign(const Datum &var, const Datum &value) {
 				}
 				res += value.asString();
 			}
-			varAssign(var.u.cref->source, res.encode(Common::kUtf8));
+			varAssign(var.u.cref->source, res.encode(Common::kUtf8), true);
 		}
 		break;
 	default:

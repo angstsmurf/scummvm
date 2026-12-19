@@ -142,7 +142,8 @@ public:
 
 	Common::U32String getText();
 	Common::String getRawText();
-	void setRawText(const Common::String &text);
+	void setRawText(const Common::String &text, bool keepStyles = false);
+	bool replaceStyledText(const Common::U32String &oldText, const Common::U32String &newText);
 	void setTextRunsColor(uint32 color);
 	void redrawSpritesNow();
 

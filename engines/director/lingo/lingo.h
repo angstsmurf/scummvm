@@ -465,7 +465,7 @@ public:
 	void pushContext(const Symbol funcSym, bool allowRetVal, Datum defaultRetVal, int paramCount, int nargs);
 	void popContext(bool aborting = false);
 	void cleanLocalVars();
-	void varAssign(const Datum &var, const Datum &value);
+	void varAssign(const Datum &var, const Datum &value, bool partial = false);
 	Datum varFetch(const Datum &var, bool silent = false);
 	Common::U32String evalChunkRef(const Datum &var);
 	Datum findVarV4(int varType, const Datum &id, bool noCastLib = false, bool plainId = false);

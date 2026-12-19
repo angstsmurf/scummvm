@@ -1003,7 +1003,7 @@ void LC::c_putbefore() {
 	Datum b = g_lingo->varFetch(var);
 
 	Datum res(a.asString() + b.asString());
-	g_lingo->varAssign(var, res);
+	g_lingo->varAssign(var, res, true);
 }
 
 void LC::c_putafter() {
@@ -1012,7 +1012,7 @@ void LC::c_putafter() {
 	Datum b = g_lingo->varFetch(var);
 
 	Datum res(b.asString() + a.asString());
-	g_lingo->varAssign(var, res);
+	g_lingo->varAssign(var, res, true);
 }
 
 void LC::c_concat() {

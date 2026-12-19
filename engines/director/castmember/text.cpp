@@ -599,18 +599,82 @@ void TextCastMember::importRTE(byte *text) {
 	//child2 is positional?
 }
 
-void TextCastMember::setRawText(const Common::String &text) {
+// T_TEXT09: in real Windows D4, text that "put" adds to a field or puts into
+// a part of it takes the style of the character at that place, or of the last
+// one at the end. The rest of the text keeps its styles. Returns false if the
+// formatted text isn't the old text.
+bool TextCastMember::replaceStyledText(const Common::U32String &oldText, const Common::U32String &newText) {
+	static const uint kFormatSize = 24;	// see setTextRunsColor()
+
+	Common::Array<Common::U32String> formats;
+	Common::Array<uint> styles;	// for each character, an index into formats
+	for (uint i = 0; i < _ftext.size(); i++) {
+		uint32 c = _ftext[i];
+		if (c == '\001' && i + 1 < _ftext.size()) {
+			if (_ftext[i + 1] == '\016') {
+				if (i + kFormatSize > _ftext.size())
+					return false;
+				formats.push_back(_ftext.substr(i, kFormatSize));
+				i += kFormatSize - 1;
+				continue;
+			}
+			i++;	// an escaped \001
+		}
+		uint pos = styles.size();
+		if (c == '\n')
+			c = '\r';
+		if (formats.empty() || pos >= oldText.size() || c != oldText[pos])
+			return false;
+		styles.push_back(formats.size() - 1);
+	}
+	if (styles.empty() || styles.size() != oldText.size())
+		return false;
+
+	// What changed is between the common start and the common end
+	uint shorter = MIN(oldText.size(), newText.size());
+	uint start = 0;
+	while (start < shorter && oldText[start] == newText[start])
+		start++;
+	uint end = 0;
+	while (end < shorter - start && oldText[oldText.size() - 1 - end] == newText[newText.size() - 1 - end])
+		end++;
+	uint insertedStyle = styles[MIN<uint>(start, styles.size() - 1)];
+
+	Common::U32String result;
+	int current = -1;
+	for (uint i = 0; i < newText.size(); i++) {
+		uint style = insertedStyle;
+		if (i < start)
+			style = styles[i];
+		else if (i >= newText.size() - end)
+			style = styles[oldText.size() - (newText.size() - i)];
+		if ((int)style != current) {
+			result += formats[style];
+			current = style;
+		}
+		if (newText[i] == '\001')
+			result += '\001';
+		result += newText[i];
+	}
+	_ftext = result;
+	return true;
+}
+
+void TextCastMember::setRawText(const Common::String &text, bool keepStyles) {
 	// Do nothing if text did not change
 	if (_ptext.equals(Common::U32String(text)))
 		return;
 
+	Common::U32String oldText = _ptext;
 	_ptext = Common::U32String(text);
 	// Keep the raw text in the field's native encoding, as loaded from STXT
 	_rtext = _ptext.encode(detectFontEncoding(_cast->_platform, _fontId));
 
-	// If text has changed, use the cached formatting from first STXT in this castmember.
-	Common::U32String formatting = Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", _fontId, _textSlant, _fontSize, _fgpalinfo1, _fgpalinfo2, _fgpalinfo3);
-	_ftext = formatting + _ptext;
+	if (!keepStyles || _ptext.empty() || !replaceStyledText(oldText, _ptext)) {
+		// All of a new text gets the cached style, which is that of the last run in the STXT
+		Common::U32String formatting = Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", _fontId, _textSlant, _fontSize, _fgpalinfo1, _fgpalinfo2, _fgpalinfo3);
+		_ftext = formatting + _ptext;
+	}
 	setModified(true);
 
 	Graphics::MacText *target = getWidget();

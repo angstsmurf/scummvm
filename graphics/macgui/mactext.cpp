@@ -725,6 +725,17 @@ MacFontRun MacText::getTextChunks(int start, int end) {
 	if (start > end)
 		SWAP(start, end);
 
+	// The newline at the end of a line has the style of that line
+	for (int i = 0, index = start; i < (int)_canvas._text.size(); i++) {
+		int span = _canvas.getLineSpan(i);
+		if (index < span) {
+			if (index > 0 && index == _canvas.getLineCharWidth(i))
+				start--;
+			break;
+		}
+		index -= span;
+	}
+
 	uint startRow, startCol;
 	uint offset;
 
