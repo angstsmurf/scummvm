@@ -76,6 +76,13 @@ Stxt::Stxt(Cast *cast, Common::SeekableReadStreamEndian &textStream) : _cast(cas
 		uint16 currentFont = _style.fontId;
 		_style.read(textStream, _cast);
 
+		// Windows D4 and D5 ignore the run of an empty text: whatever is
+		// put into the field later is plain black 12 point Geneva (Arial on
+		// Windows). Mac D4 does the same in `number of chars` in Lingo
+		// Workshop. D6 uses the run (T_FLDE01).
+		if (!strLen && cast->_version >= kFileVer400 && cast->_version < kFileVer600)
+			_style.setDefault(_cast);
+
 		assert(prevPos <= _style.formatStartOffset);  // If this is triggered, we have to implement sorting
 
 		Common::String textPart;
@@ -152,6 +159,14 @@ void FontStyle::read(Common::ReadStreamEndian &stream, Cast *cast) {
 
 	debugC(3, kDebugLoading, "FontStyle::read(): formatStartOffset: %d, height: %d -> %d ascent: %d, fontId: %d -> %d, textSlant: %d, fontSize: %d, r: %x g: %x b: %x",
 			formatStartOffset, originalHeight, height, ascent, originalFontId, fontId, textSlant, fontSize, r, g, b);
+}
+
+// The style of a text that has none of its own
+void FontStyle::setDefault(Cast *cast) {
+	*this = FontStyle();
+	fontId = cast->getFontIdByName(g_director->getPlatform() == Common::kPlatformWindows ? "Arial" : "Geneva");
+	height = 16;
+	ascent = 12;
 }
 
 void FontStyle::write(Common::SeekableWriteStream *writeStream) {

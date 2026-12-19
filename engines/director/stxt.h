@@ -45,6 +45,7 @@ struct FontStyle {
 
 	FontStyle();
 	void read(Common::ReadStreamEndian &textStream, Cast *cast);
+	void setDefault(Cast *cast);
 	void write(Common::SeekableWriteStream *writeStream);
 };
 
