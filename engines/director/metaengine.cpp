@@ -101,9 +101,20 @@ public:
 		return "director";
 	}
 
+	Common::Error createInstance(OSystem *syst, Engine **engine, const DetectedGame &gameDescriptor, const void *meDescriptor) override;
 	Common::Error createInstance(OSystem *syst, Engine **engine, const Director::DirectorGameDescription *desc) const override;
 	virtual const ADExtraGuiOptionsMap *getAdvancedExtraGuiOptions() const override { return Director::optionsList; }
 };
+
+Common::Error DirectorMetaEngine::createInstance(OSystem *syst, Engine **engine, const DetectedGame &gameDescriptor, const void *meDescriptor) {
+	// Nearly all Director games are marked as unstable. Start them without
+	// the warning about unsupported games
+	DetectedGame game(gameDescriptor);
+	if (game.gameSupportLevel == kUnstableGame)
+		game.gameSupportLevel = kStableGame;
+
+	return AdvancedMetaEngineBase::createInstance(syst, engine, game, meDescriptor);
+}
 
 Common::Error DirectorMetaEngine::createInstance(OSystem *syst, Engine **engine, const Director::DirectorGameDescription *desc) const {
 	*engine = new Director::DirectorEngine(syst,desc);
