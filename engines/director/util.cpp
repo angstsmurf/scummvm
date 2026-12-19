@@ -1479,7 +1479,7 @@ bool isButtonSprite(SpriteType spriteType) {
 Common::CodePage getEncoding(Common::Platform platform, Common::Language language) {
 	switch (language) {
 	case Common::JA_JPN:
-		return Common::kWindows932; // Shift JIS
+		return (platform == Common::kPlatformWindows) ? Common::kWindows932 : Common::kMacJapanese; // Shift JIS
 	default:
 		break;
 	}
@@ -1487,7 +1487,7 @@ Common::CodePage getEncoding(Common::Platform platform, Common::Language languag
 	// request for a double-byte interpreter, assume this means
 	// the text cast members contain Shift-JIS.
 	if (!g_lingo->_romanLingo)
-		return Common::kWindows932; // Shift JIS
+		return (platform == Common::kPlatformWindows) ? Common::kWindows932 : Common::kMacJapanese; // Shift JIS
 
 	return (platform == Common::kPlatformWindows)
 				? Common::kWindows1252

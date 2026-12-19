@@ -52,6 +52,7 @@ enum CodePage {
 	kDos862,
 	kDos866,
 	kJohab,
+	kMacJapanese,
 	kASCII,
 
 	kLatin1 = kISO8859_1,

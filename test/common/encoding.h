@@ -146,6 +146,25 @@ public:
 #endif
 	}
 
+	void test_mac_japanese() {
+#if TEST_CJK
+		// The single byte ellipsis, then katakana, a circled 1, an ideograph, a
+		// vertical comma, and two characters in one
+		const byte mac[] = { 0xff, 'a', 0xfd, 0x83, 0x58, 0x85, 0x40, 0x88, 0xea, 0xeb, 0x41, 0x85, 0xad, 0 };
+		const Common::u32char_type_t utf32[] = { 0x2026, 'a', 0xa9, 0x30b9, 0x2460, 0x4e00, 0x3001, 'X', 'V', 0 };
+		const byte encoded[] = { 0x81, 0x63, 'a', 0xfd, 0x83, 0x58, 0x85, 0x40, 0x88, 0xea, 0x81, 0x41, 'X', 'V', 0 };
+
+		Common::U32String ustr((const char *)mac, Common::kMacJapanese);
+		TS_ASSERT_EQUALS(ustr, Common::U32String(utf32));
+		TS_ASSERT_EQUALS(ustr.encode(Common::kMacJapanese), Common::String((const char *)encoded));
+
+		// Characters that are in the Windows table twice
+		const Common::u32char_type_t twice[] = { 0x2261, 0x2160, 0x7e8a, 0 };
+		const byte windows[] = { 0x81, 0xdf, 0x87, 0x54, 0xfa, 0x5c, 0 };
+		TS_ASSERT_EQUALS(Common::U32String(twice).encode(Common::kWindows932), Common::String((const char *)windows));
+#endif
+	}
+
 	void test_conversion_unicode_machine_endian() {
 		//  |dolar|   cent    |     euro       |
 		unsigned char utf8[] = {0x24, 0xC2, 0xA2, 0xE2, 0x82, 0xAC, 0};

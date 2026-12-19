@@ -421,7 +421,7 @@ void MacFontManager::loadMacFont(Common::MacResManager *fontFile, const Common::
 			info->name = fontFamily->getName();
 			if (id >= 0x4000) {
 				info->lang = Common::JA_JPN;
-				info->encoding = Common::kWindows932;
+				info->encoding = Common::kMacJapanese;
 			} else {
 				info->encoding = Common::kMacRoman;
 			}
@@ -733,7 +733,7 @@ int MacFontManager::registerFontName(Common::String name, int preferredId) {
 	if ((preferredId >= 0x4000 && preferredId < 0x8000) ||
 			(preferredId >= 0x8000 && _language == Common::JA_JPN)) {
 		info->lang = Common::JA_JPN;
-		info->encoding = Common::kWindows932; // default to Shift JIS
+		info->encoding = (preferredId >= 0x8000) ? Common::kWindows932 : Common::kMacJapanese; // default to Shift JIS
 	} else {
 		info->encoding = Common::kMacRoman;
 	}
