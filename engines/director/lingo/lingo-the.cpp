@@ -535,6 +535,8 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 	case kTheActiveWindow:
 		{
 			Window *win = (Window *)g_director->_wm->getWindow(g_director->_wm->getActiveWindow());
+			if (g_director->_wm->getActiveWindow() == -1)
+				win = g_director->getStage();
 			if (win) {
 				d = Datum(win);
 			} else {

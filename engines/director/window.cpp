@@ -76,6 +76,8 @@ Window::Window(int id, bool scrollable, bool resizable, bool editable, Graphics:
 
 	_windowType = -1;
 	_isModal = false;
+	_wasShown = false;
+	_inOpenClose = false;
 	_skipFrameAdvance = false;
 	_resetScreen = false;
 	_playbackPaused = false;
@@ -646,15 +648,59 @@ void Window::setVisible(bool visible, bool silent) {
 	if (!visible && _isModal)
 		setModal(false);
 
-	const bool reopened = visible && !_window->isVisible() && _wm->getActiveWindow() == getId();
+	const bool changed = visible != _window->isVisible();
+
+	// D5 tells the window's movie at once, before Lingo goes on: scripts often
+	// forget the window right after closing it. D4 tells it neither
+	// (T_WEVT01).
+	if (changed && !silent && !_isStage && !_inOpenClose && _currentMovie && _vm->getVersion() >= 500) {
+		_inOpenClose = true;
+		sendEventNow(visible ? kEventOpenWindow : kEventCloseWindow);
+		_inOpenClose = false;
+	}
+
 	_window->setVisible(visible);
 
-	if (visible)
-		_wm->setActiveWindow(getId());
+	if (!visible) {
+		// No other window becomes active instead
+		if (!_isStage && _wm->getActiveWindow() == getId())
+			_wm->deactivateWindow();
+		return;
+	}
 
-	// A window stays the window manager's active one while it's hidden
-	if (reopened)
-		sendWindowEvent(kEventActivateWindow);
+	// A window that was closed opens again where it was, behind the others,
+	// and is only active if it's the frontmost (T_WEVT02 in the Windows D4
+	// and D5 projectors)
+	const bool inPlace = changed && _wasShown && !_isStage && _vm->getVersion() < 600 && _vm->getFrontWindow() != this;
+	_wasShown = true;
+	if (!inPlace)
+		_wm->setActiveWindow(getId());
+}
+
+void Window::moveToFront() {
+	ensureMovieIsLoaded();
+
+	// This opens a closed window too
+	if (_window->isVisible())
+		_wm->setActiveWindow(getId());
+	else
+		setVisible(true);
+}
+
+void Window::moveToBack() {
+	if (_isStage)
+		return;
+
+	const bool wasActive = _wm->getActiveWindow() == getId();
+	_wm->moveWindowToBack(getId());
+	if (!wasActive)
+		return;
+
+	Window *front = _vm->getFrontWindow();
+	if (front && front != this && front->_window->isVisible())
+		_wm->setActiveWindow(front->getId());
+	else
+		_wm->deactivateWindow();
 }
 
 void Window::ensureMovieIsLoaded() {

@@ -567,9 +567,9 @@ bool Window::processWMEvent(Graphics::WindowClick click, Common::Event &event) {
 	switch (click) {
 	case Graphics::kBorderCloseButton:
 		if (_currentMovie && event.type == Common::EVENT_LBUTTONUP) {
-			_currentMovie->processEvent(kEventCloseWindow, 0);
-			if (_currentMovie && _vm->getVersion() >= 400)
-				_currentMovie->processEvent(kEventDeactivateWindow, 0);
+			// From D5 on, hiding the window sends closeWindow
+			if (_vm->getVersion() < 500)
+				sendEventNow(kEventCloseWindow, !g_lingo->isHandlerRunning());
 			setVisible(false);
 
 			flag = true;
@@ -582,7 +582,8 @@ bool Window::processWMEvent(Graphics::WindowClick click, Common::Event &event) {
 		break;
 
 	case Graphics::kBorderDeactivate:
-		sendWindowEvent(kEventDeactivateWindow);
+		// Also sent to a window that was just closed
+		sendWindowEvent(kEventDeactivateWindow, true);
 		flag = true;
 		break;
 
@@ -626,18 +627,55 @@ bool Window::processWMEvent(Graphics::WindowClick click, Common::Event &event) {
 }
 
 void Window::sendWindowEvent(LEvent event, bool evenIfHidden) {
-	// Built-in window events introduced in D4, which sends openWindow never,
-	// and closeWindow only for the close box.
+	// Built-in window events introduced in D4.
 	// Could fire if lower-version has a similarly named event.
-	if (_vm->getVersion() < 400 || (_vm->getVersion() < 500 && (event == kEventOpenWindow || event == kEventCloseWindow)))
+	if (_vm->getVersion() < 400)
 		return;
 
 	if (_currentMovie && (_window->isVisible() || evenIfHidden) && !_isStage) {
 		// We cannot call processEvent here directly because it might
 		// be called from within another event processing (like 'on startMovie'	)
 		// which would mess up the Lingo state.
-		_currentMovie->queueInputEvent(event, 0, Common::Point(-1, -1));
+		_vm->queueWindowEvent(this, event);
 	}
+}
+
+// Run the window's handler for an event before returning, also in the middle
+// of a handler of another window
+void Window::sendEventNow(LEvent event, bool isInputEvent) {
+	if (!_currentMovie)
+		return;
+
+	Common::Queue<LingoEvent> queue;
+	_currentMovie->queueEvent(queue, event);
+
+	Window *prevWindow = _vm->getCurrentWindow();
+	prevWindow->incRefCount();
+	incRefCount();
+
+	// The handler gets a Lingo state of its own. A "tell" or a call back into
+	// the window of the handler that opened or closed this one would freeze
+	// that handler if its state stayed in the window (T_WEVT03).
+	LingoState *prevState = prevWindow->_lingoState;
+	const bool prevPassEvent = g_lingo->_passEvent;
+	const bool prevGoDoesntFreeze = g_lingo->_goDoesntFreeze;
+	prevWindow->_lingoState = new LingoState;
+	// A "go" in an event sent by Lingo waits for the handler to end
+	g_lingo->_goDoesntFreeze = !isInputEvent;
+
+	_vm->setCurrentWindow(this);
+	g_lingo->switchStateFromWindow();
+	g_lingo->processEvents(queue, isInputEvent);
+
+	delete prevWindow->_lingoState;
+	prevWindow->_lingoState = prevState;
+	g_lingo->_passEvent = prevPassEvent;
+	g_lingo->_goDoesntFreeze = prevGoDoesntFreeze;
+	_vm->setCurrentWindow(prevWindow);
+	g_lingo->switchStateFromWindow();
+
+	prevWindow->decRefCount();
+	decRefCount();
 }
 
 

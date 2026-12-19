@@ -96,6 +96,7 @@ public:
 	void gotoPrevious();
 	void startPlay();
 	void step();
+	bool canProcessInput() const;
 	void processQueuedInput();
 	void redrawActiveField();
 	void stopPlay();

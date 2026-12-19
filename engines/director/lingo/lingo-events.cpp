@@ -840,7 +840,9 @@ bool Movie::processInputEvent(LEvent event, int targetId, Common::Point pos) {
 		// We're in the middle of executing something else, queue input event for later
 		return true;
 	}
-	// Try and process input events now
+	// Try and process input events now. A click on an inactive window
+	// activates it first.
+	_vm->processWindowEvents();
 	_vm->setCurrentWindow(this->getWindow());
 	_lingo->processEvents(_inputEventQueue, true);
 	return _lingo->_passEvent;
@@ -1051,9 +1053,11 @@ bool Lingo::processEvent(LEvent event, ScriptType st, CastMemberID scriptId, int
 			state->currentScriptType = st;
 
 			g_director->getCurrentMovie()->_currentSpriteNum = channelId;
+			// The event may come in the middle of another handler: stop when this one returns
+			int depth = state->callstack.size();
 			push(Datum(obj));
 			LC::call(_eventHandlerTypes[event], 1, false);
-			bool res = execute();
+			bool res = execute(depth);
 
 			if (_state == state) {
 				state->currentChannelId = prevChannelId;
@@ -1086,8 +1090,11 @@ bool Lingo::processEvent(LEvent event, ScriptType st, CastMemberID scriptId, int
 			nargs = 1;
 		}
 
+		// The event may come in the middle of another handler, such as one that
+		// closes a window: stop when this one returns
+		int depth = state->callstack.size();
 		LC::call(script->_eventHandlers[event], nargs, false);
-		bool res = execute();
+		bool res = execute(depth);
 
 		if (_state == state) {
 			state->currentChannelId = prevChannelId;

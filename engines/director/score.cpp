@@ -405,13 +405,14 @@ void Score::startPlay() {
 	}
 }
 
+bool Score::canProcessInput() const {
+	return _haveInteractivity && _playState == kPlayStarted && _nextFrame == 0 &&
+			!_window->hasPendingMovieSwitch() && !_window->frozenLingoStateCount();
+}
+
 // Send the clicks and keys that waited in the queue while Lingo ran.
 void Score::processQueuedInput() {
-	if (!_haveInteractivity || _playState != kPlayStarted)
-		return;
-	if (_nextFrame != 0 || _window->hasPendingMovieSwitch())
-		return;
-	if (_movie->_inputEventQueue.empty() || _window->frozenLingoStateCount())
+	if (_movie->_inputEventQueue.empty() || !canProcessInput())
 		return;
 	_lingo->processEvents(_movie->_inputEventQueue, true);
 }

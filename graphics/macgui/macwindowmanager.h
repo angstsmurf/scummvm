@@ -244,6 +244,18 @@ public:
 	int getActiveWindow() { return _activeWindow; }
 
 	/**
+	 * Leave no window active. The order of the windows stays the same.
+	 */
+	void deactivateWindow();
+
+	/**
+	 * Move a window behind all others but the background window, without
+	 * changing which window is active.
+	 * @param id ID of the window to move.
+	 */
+	void moveWindowToBack(int id);
+
+	/**
 	 * Return the window stack, from back to front.
 	 */
 	const Common::List<BaseMacWindow *> &getWindowStack() const { return _windowStack; }

@@ -248,10 +248,69 @@ void DirectorEngine::forgetWindow(Window *window) {
 		if (it == window)
 			return;
 	}
+	const bool wasVisible = window->getMacWindow()->isVisible();
 	window->setVisible(false, true);
 	// The sound channels belong to the stage: a sound the window started
 	// plays on after it closes (T_SNDW01)
 	_windowsToForget.push_back(window);
+
+	// Disposing of an open window activates the one behind it. Closing a
+	// window doesn't, and neither does forgetting a closed one (T_WEVT01/02).
+	Window *front = getFrontWindow();
+	if (wasVisible && front && front->getMacWindow()->isVisible())
+		_wm->setActiveWindow(front->getId());
+}
+
+// The frontmost window that Lingo opened, shown or hidden. The stage isn't one.
+Window *DirectorEngine::getFrontWindow() const {
+	const Common::List<Graphics::BaseMacWindow *> &stack = _wm->getWindowStack();
+	for (Common::List<Graphics::BaseMacWindow *>::const_iterator it = stack.reverse_begin(); it != stack.end(); --it) {
+		for (auto &window : _windowList) {
+			if (window->getMacWindow() == *it && Common::find(_windowsToForget.begin(), _windowsToForget.end(), window) == _windowsToForget.end())
+				return window;
+		}
+	}
+	return nullptr;
+}
+
+void DirectorEngine::queueWindowEvent(Window *window, LEvent event) {
+	WindowEvent windowEvent;
+	windowEvent.window = window;
+	windowEvent.event = event;
+	_windowEvents.push_back(windowEvent);
+}
+
+// Send the window events in the order they happened, whichever window they are
+// for: the old window hears that it's inactive before the new one hears that
+// it's active (T_WEVT01). Events for a window that isn't ready, because its
+// movie hasn't started or waits in a "go", stay in the queue.
+void DirectorEngine::processWindowEvents() {
+	if (_windowEvents.empty() || _lingo->isHandlerRunning())
+		return;
+
+	// Handlers may queue new events, which are for the next time
+	Common::Array<WindowEvent> events = _windowEvents;
+	_windowEvents.clear();
+	Common::Array<WindowEvent> waiting;
+
+	for (auto &it : events) {
+		if (!isWindowRegistered(it.window) || Common::find(_windowsToForget.begin(), _windowsToForget.end(), it.window) != _windowsToForget.end())
+			continue;
+		Movie *movie = it.window->getCurrentMovie();
+		if (!movie || movie->getScore()->_playState == kPlayStopped)
+			continue;
+		// A window that was closed before it heard that it's active only hears
+		// that it's inactive (T_WEVT03)
+		if (it.event == kEventActivateWindow && !it.window->getMacWindow()->isVisible())
+			continue;
+		if (movie->getScore()->canProcessInput())
+			it.window->sendEventNow(it.event, true);
+		else
+			waiting.push_back(it);
+	}
+
+	waiting.push_back(_windowEvents);
+	_windowEvents = waiting;
 }
 
 bool DirectorEngine::isWindowRegistered(Window *window) const {
@@ -425,6 +484,7 @@ Common::Error DirectorEngine::run() {
 			_stage->getCurrentMovie()->getScore()->processQueuedInput();
 
 		if (loop) {
+			processWindowEvents();
 			for (auto &it : _windowList) {
 				setCurrentWindow(it);
 				g_lingo->switchStateFromWindow();

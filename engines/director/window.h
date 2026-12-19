@@ -248,6 +248,9 @@ public:
 	bool processSysEvent(Common::Event &event);
 	bool processWMEvent(Graphics::WindowClick click, Common::Event &event);
 	void sendWindowEvent(LEvent event, bool evenIfHidden = false);
+	void sendEventNow(LEvent event, bool isInputEvent = false);
+	void moveToFront();
+	void moveToBack();
 
 	// tests.cpp
 	Common::HashMap<Common::String, Movie *> *scanMovies(const Common::Path &folder);
@@ -317,6 +320,8 @@ private:
 	Common::Rect _zoomedRect;	// Inner rect while zoomed, set by zoom()
 	Common::Rect _unzoomedRect;	// Inner rect to go back to
 	bool _isModal;
+	bool _wasShown;	// Has been visible before
+	bool _inOpenClose;	// Sending openWindow or closeWindow
 	Common::String _sharedCastFilenameHint;
 	Common::String _soundsFilenameHint;
 

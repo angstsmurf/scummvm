@@ -183,6 +183,7 @@ Lingo::Lingo(DirectorEngine *vm) : _vm(vm) {
 
 	_state = nullptr;
 	_globalCounter = 0;
+	_goDoesntFreeze = false;
 	_freezeState = false;
 	_freezePlay = false;
 	_playDone = false;

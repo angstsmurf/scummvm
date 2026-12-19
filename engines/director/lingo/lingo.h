@@ -562,6 +562,7 @@ public:
 	LingoState *_state;
 
 	bool _freezeState;
+	bool _goDoesntFreeze;	// A "go" lets the running handler finish first
 	bool _freezePlay;
 	bool _playDone;
 	bool _abort;

@@ -46,7 +46,7 @@ void Lingo::freezeForGo(Window *stage) {
 	// freeze this script context. We'll return to it after entering the next frame.
 
 	// Returning from a script with "play done" does not freeze the state. Instead it obliterates it.
-	if (!_playDone)
+	if (!_playDone && !_goDoesntFreeze)
 		_freezeState = true;
 }
 

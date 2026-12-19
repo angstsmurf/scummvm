@@ -196,6 +196,9 @@ public:
 	Window *findWindow(const Common::String &name) const;
 	Window *getOrCreateWindow(Common::String &name);
 	void forgetWindow(Window *window);
+	Window *getFrontWindow() const;
+	void queueWindowEvent(Window *window, LEvent event);
+	void processWindowEvents();
 	bool isWindowRegistered(Window *window) const;
 	void setCurrentWindow(Window *window);
 	Window *getCursorWindow() const { return _cursorWindow; }
@@ -393,6 +396,12 @@ private:
 	Window *_stage;
 	Common::Array<Window *> _windowList;
 	Common::Array<Window *> _windowsToForget;
+
+	struct WindowEvent {
+		Window *window;
+		LEvent event;
+	};
+	Common::Array<WindowEvent> _windowEvents;	// waiting to be sent, oldest first
 	Window *_currentWindow;
 	Window *_cursorWindow;
 	Cursor *_xobjCursor;
