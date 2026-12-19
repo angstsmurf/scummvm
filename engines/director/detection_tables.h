@@ -236,6 +236,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "gusmuse",			"Gus Goes to the Megarific Museum" },
 	{ "gusolis",			"Gus Goes to Cyberopolis" },
 	{ "guspark",			"Gus Goes to CyberStone Park" },
+	{ "gussing",			"Gus and the CyberBuds: Sing, Play & Paint" },
 	{ "gussshc",			"Gus and the CyberBuds Software SchoolHouse Collection" },
 	{ "gustown",			"Gus Goes to Cybertown" },
 	{ "hamletmurder",		"Hamlet: A Murder Mystery" },
@@ -868,6 +869,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "nyknicks2000",		"NY Knicks 2000" },
 	{ "nykshuffle",			"NYK Shuffle" },
 	{ "nyyankeesyb",		"New York Yankees Interactive Yearbook" },
+	{ "oracleofrunes",		"Oracle of Runes" },
 	{ "pfarrypuzzle",		"Paul Farry Puzzle" },
 	{ "popapenguin",		"Pop-a-Penguin" },
 	{ "prangers1",			"PowerRangers Part 1" },
@@ -1002,6 +1004,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "forestiajr",			"Forestia Révoltozoo" },
 	{ "guignols1",			"Les Guignols de l'Info ... LE JEU!" },
 	{ "guignols2",			"Les Guignols de l'Info: Le cauchemar de PPD" },
+	{ "kitchenette",		"Kitchenette" },
 	{ "lvi",				"La Vague Interactive" },
 	{ "madmac",				"Mad Mac Cartoons" },
 	{ "recfantome",			"Récréation fantôme" },
@@ -1023,6 +1026,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "bibifilm",			"Bibi Blocksberg: Mein verhextes Filmstudio" },
 	{ "bibitina1",			"Bibi & Tina 1: Aufregung auf dem Martinshof" },
 	{ "braingames",			"Brain Games" },
+	{ "buttuglymarsdrill",	"Butt-Ugly Martians: Potthässlich und von Mars - Mars-Drill" },
 	{ "chemicus2",			"Chemicus 2: Die versunkene Stadt" },
 	{ "cklasse",			"Mercedes-Benz C-Class Information Booth" },
 	{ "diedrei1",			"Die drei ???: Das Geheimnis des Magiers" },
@@ -1591,6 +1595,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "konrad",				"Konrad & Nobelmysteriet" },
 	{ "kosmopolska",		"Kosmopolska" },
 	{ "krakeldamm",			"Krakels ABC: Den galna dammsugaren/Mera Krakel" },
+	{ "loranga",			"Loranga, Masarin & Dartanjang: Det kommer tigrar" },
 	{ "mumin1",				"Kurragömma med Mumintrollen" },
 	{ "onsalakorv",			"Onsalakorv" },
 	{ "pettson1",			"Pettson o Findus i snickarbon" },
@@ -2721,6 +2726,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACDEMO1("clarisimpact", "Demo", "ClarisImpact Self Running Demo", "7f443f2e63fd497a9ad85b10dc880a91", 1241451, 310),
 
 	MACDEMO1("clarisworks", "Demo", "ClarisWorks SRD Projector", "9f0bb7ec7720e4f680ee3aa3d22c1c9d", 353743, 300),
+	// From the restore CD of the Performa 636CD, next to ClarisWorks 2.1
+	MACGAME1("clarisworks", "Tour", "ClarisWorks Tour", "r:6084bfe0181185ad680469f779c4dd59", 403748, 310),
 
 	// Found on The Family Doctor, 3rd Edition
 	MACGAME1("cmc", "1993", "xn--Other Products...-", "1ae45c23586b41997ba52e2e7c771c4c", 5748468, 310),
@@ -2735,6 +2742,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	// Windows version is not Director
 	MACGAME1("criticalpath", "", "Critical Path", "2ce360c9ea2da80a2c6d1040b0ad92dd", 4504005, 310),
+	// TRAC #16187, #17268
+	MACGAME1_l("criticalpath", "", "Critical Path", "r:2ce360c9ea2da80a2c6d1040b0ad92dd", 5287152, Common::DE_DEU, 310),
 
 	MACDEMO1("cricketdraw", "Demo", "CA-Cricket Draw III Demo", "16759602b41cb957c8f13dba7f3f1984", 2026407, 301),
 
@@ -3645,6 +3654,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 						   "DATA/START.MMM","69012b34b3f0e6f1886133b807db4476", 2566872, 310),
 	MACGAME2_l("ybr1", "", "xn-- YBR -",	"f5277c53bacd27936158dd3867e587e2", 414242,
 						   "DATA-Mac/START","ca4a6650d8f8ce04b26bcbc941bf0a86", 2416986, Common::JA_JPN, 310),
+	// SYMA-002, TRAC #17158
+	MACGAME2_l("ybr1", "", "YBR",			"r:f5277c53bacd27936158dd3867e587e2", 395648,
+						   "START",			"r:4229ff1ae51f00334f99151808d9327e", 2416925, Common::JA_JPN, 310),
 	PIPGAME2_l("ybr1", "", "YBR",			"f5277c53bacd27936158dd3867e587e2", 414242,
 						   "START",			"9fad29c4cf9f7791e5dda075259e2fdd", 2418439, Common::JA_JPN, 300),
 	WINGAME2_l("ybr1", "", "YBR/YBR.EXE",	"2cc9e2dacb90fb130f6ee9519b66c5a8", 369007,
@@ -4682,6 +4694,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 				"Title.dxr", "t:ceadd61bd30a8602a6ed112a2cc31366", 202112, 404),
 	WINGAME2("guscarn", "", "CARNIVAL.EXE", "t:d0babe1503cdec2b3c45674f91911c13", 690553,
 				"TITLE.DIR", "t:182a0b3a7491f3d7816fe61cc7e6c20f", 199242, 404),
+	WINGAME2("guscarn", "Golden Master", "CARNIVAL.EXE", "t:e7a2d17289988b1badbf637bb06185f2", 703749,
+				"TITLE.DIR", "t:e68ff646176a8a36bea7b8a2729e1b37", 252062, 404),
+	PIPGAME2("guscarn", "", "Carnival", "r:053efcf6bdb3440065e8cde66cac8bcf", 486845,
+				"Title", "t:6d8de2b2aa39d4cff7c26827733ab037", 257878, 404),
 	MACGAME2_l("guscarn", "", "Guus in het Pretpark", "r:e6833f1ce3b022f0128e4c80a55bcd46", 285310,
 				"Title.dir", "t:48d1c674927d573531d4693f0469eb61", 200576, Common::NL_NLD, 404),
 	WINGAME2_l("guscarn", "", "PRETPARK.EXE", "t:d0babe1503cdec2b3c45674f91911c13", 690553,
@@ -4713,6 +4729,11 @@ static const DirectorGameDescription gameDescriptions[] = {
 								"CONTENT/INTRO.DIR",   "d:05fbf807ea9b766a12c2c08483cc6fa7", 1082406, 404),
 	WINGAME2_l("guspark", "",	"CYBSTONE.EXE",		   "d:dc0be57ab8e9f9b54de24ac41b1b4854", 703913,
 								"CONTENT/INTRO.DIR",   "d:fb97a887ac99dcb5a1a78520cc00c7d9", 1092858, Common::PT_BRA, 404),
+
+	// Both Mac projectors are the same, apart from the memory they ask for
+	MACGAME1("gussing", "",		"Sing, Play & Paint (16Mb)", "r:ef792a31f891e75f30cdad3784af8a90", 486740, 404),
+	MACGAME1("gussing", "",		"Sing, Play & Paint (8Mb)", "r:ef792a31f891e75f30cdad3784af8a90", 486740, 404),
+	WINGAME1("gussing", "",		"SPP.EXE", "t:e4a96bebd906cf58b2c3551713fc11cb", 688875, 404),
 
 	MACDEMO1("gustown", "Demo", "Gus Goes To CyberTown DEMO", "r:77f4098988d5386794d1530065f514cd", 303961, 404),
 	// Guus in Cyberstad (demo)
@@ -7299,6 +7320,13 @@ static const DirectorGameDescription gameDescriptions[] = {
 									 "DATA/TEXT_E.Cxt", "f:d6ec0787583dd1ad4dcd0513aaeb8cbc", 813491, 501, GF_TRUECOLOR),
 	WINGAME2f_l("gadgetpaf", "",		 "GADGET/GADGET.EXE", "1a7acbba10a7246ba58c1d53fc7203f5", 1411507,
 									 "DATA/TEXT_E.Cxt", "056ab5419f65fab51fa50c28ad360e76", 561824, Common::ES_ESP, 501, GF_TRUECOLOR),
+	// TRAC #17125
+	WINGAME2f_l("gadgetpaf", "",		 "GADGET/GADGET.EXE", "t:c8a85e9a0eda2b7dd7974197c02d6469", 1411507,
+									 "DATA/TEXT_E.Cxt", "eae1f337e13cc00318d43dbfc4d11d1c", 623370, Common::DE_DEU, 501, GF_TRUECOLOR),
+	// TRAC #17199
+	MACGAME1f_l("gadgetpaf", "",		 "GADGET -Past as Future- (Disc1)", "r:4b2213a9fb04f390ec074c54b916370d", 177743, Common::KO_KOR, 501, GF_TRUECOLOR),
+	WINGAME2f_l("gadgetpaf", "",		 "GADGET/GADGET.EXE", "t:c8a85e9a0eda2b7dd7974197c02d6469", 1411507,
+									 "DATA/TEXT_K.Cxt", "30f137fbf67d76d7714bdc5079c9cc31", 859254, Common::KO_KOR, 501, GF_TRUECOLOR),
 	WINDEMO2f_l("gadgetpaf", "Demo", "GADGET.exe", "t:7e393434e06153a6413baf1b448f440e", 1647502,
 									 "TEXT_E.Cxt", "f:f2efb64dc4e3e1ea705309426fff7824", 152776, Common::ES_ESP, 501, GF_TRUECOLOR),
 
@@ -8358,6 +8386,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Developed by DeAgostini Multimedia
 	// Should also have a Mac version from the same disc
 	WINGAME1t_l("tesorovenezia", "", "VEN95.EXE", "d28edd9d3e3474feec760c942c410993", 1393935, Common::IT_ITA, 501),
+	// German title is Der Schatz von Venedig, TRAC #17205
+	WINGAME1_l("tesorovenezia", "", "VEN95.EXE", "t:bafd649f530cb66a70f2cbe2ca35cc15", 1410511, Common::DE_DEU, 501),
 
 	MACGAME1("texas", "", "Texas Tourism", "ad32f236d2637602b7299e6b748a7571", 705417, 500),
 	WINGAME1t("texas", "", "TEXAS32.EXE", "ac6cf1ba40918db9d7fa1dd837169834", 1410513, 501),
@@ -9015,6 +9045,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME1("kingandi", "", "The King and I Thinking Adv", "r:ef18d569c3cb7700367427cfc9150656",  115776, 602),
 	WINGAME1("kingandi", "", "King&I.exe",					"t:ed267a58821c0a586dab3d2b853971be", 1967220, 602),
 
+	// Requires installation, TRAC #17518
+	WINGAME1_l("kitchenette", "", "Kitchenette.exe", "t:af0271696f70b8803a687cefe7989a13", 2312827, Common::FR_FRA, 600),
+
 	// Both versions require installation
 	MACGAME1_l("konrad", "", "Konrad",		  "rt:16ea9e5551f7606b14dcc7418d162545", 1031418, Common::SV_SWE, 601),
 	WINGAME2_l("konrad", "", "Start32.exe",	  "t:929e2931ffbfa6235cc861dcc0482695",  1511552,
@@ -9059,6 +9092,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// Original Mac filename is Löwenzahn 3
 	MACGAME1_l("loewe3", "", "xn--Lwenzahn 3-ecb",					"rt:e03c6cc5f2cdeef199f75c02928edafe", 1032378, Common::DE_DEU, 602),
 	WINGAME1_l("loewe3", "", "DATA/LOEWE3/SETUP/WIN95/LOEWE95.exe",	"t:0772adacde0f8fa5a9767de25be13527",  1514451, Common::DE_DEU, 602),
+
+	// TRAC #17074
+	WINGAME1_l("loranga", "", "LORANGA.EXE", "t:1fba28f0772c0916f268c2d236469430", 1978361, Common::SV_SWE, 600),
 
 	// Windows version requires installation, setup.exe, Setup Factory v4
 	MACGAME2("lotusspring", "", "LotusSpring/LS",				"r:4ea19c8b2483a9ae71df8000cae1097d", 1034669,
@@ -9259,6 +9295,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME1_l("okaytruehero", "",	"ok39932.exe",	"1b8d78ddca650041b8997cac7af3184b", 1883584, Common::DE_DEU, 650),
 
 	WINGAME1t_l("onsalakorv", "", "onsala.EXE", "41d87422d7c0f48886a99a7fe05ba1c0", 1713409, Common::SV_SWE, 650),
+
+	// Shareware by Soleau Software, TRAC #17046
+	WINGAME1("oracleofrunes", "v1.1b", "RUNES.EXE", "t:feb1bac2715fafe8d06be32db445558b", 1856229, 600),
 
 	WINGAME1("oscar3", "",   "ossee32.exe", "t:c4953efef8d157b15a1220bb2984da4b", 1855956, 601),
 	WINGAME1("oscar3", "",   "ossee16.exe", "t:ea00ef6376eacdb8d2fce1beb4205443", 1394306, 601),
@@ -10360,6 +10399,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	MACGAME1("broadwayyb", "", "Startmac",	   "4ea5fc09f79eee6dded94dc40f303779", 196199, 800),
 	WINGAME1("broadwayyb", "", "YEARBOOK.exe", "e24d4bab978b1a5c2326d2c56cf4d781", 2256212, 800),
+
+	// English/German, TRAC #17452
+	WINGAME1_l("buttuglymarsdrill", "", "Butt-Ugly Martians.exe", "t:a431d194c2ee21e1e15d58189d5b51dd", 3345534, Common::DE_DEU, 850),
 
 	// Mac OS 9 and OS X versions are D9
 	WINGAME2t("casino5p", "", "Casino.exe", 			"fb46241e501df6a96d5a3109f13d61b6", 3335762,
