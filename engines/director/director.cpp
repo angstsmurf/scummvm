@@ -218,10 +218,11 @@ Common::String DirectorEngine::getCurrentAbsolutePath() {
 
 static bool buildbotErrorHandler(const char *msg) { return true; }
 
-// A window opened by Lingo, by name; the stage isn't one of them
+// A window opened by Lingo, by name; the stage isn't one of them, and neither
+// is a forgotten window, which only leaves the list at the end of the pass
 Window *DirectorEngine::findWindow(const Common::String &name) const {
 	for (auto &it : _windowList) {
-		if (it->getName().equalsIgnoreCase(name))
+		if (it->getName().equalsIgnoreCase(name) && Common::find(_windowsToForget.begin(), _windowsToForget.end(), it) == _windowsToForget.end())
 			return it;
 	}
 	return nullptr;

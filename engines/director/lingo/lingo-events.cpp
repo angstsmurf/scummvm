@@ -56,13 +56,15 @@ struct EventHandlerType {
 	{ kEventStepFrame,			"stepFrame"},			//				D5
 	{ kEventExitFrame,			"exitFrame" },			//			D4
 
-	{ kEventActivateWindow,		"activateWindow" },		//				D5
-	{ kEventDeactivateWindow,	"deactivateWindow" },	//				D5
-	{ kEventMoveWindow,			"moveWindow" },			//				D5
+	{ kEventActivateWindow,		"activateWindow" },		//			D4
+	{ kEventDeactivateWindow,	"deactivateWindow" },	//			D4
+	{ kEventMoveWindow,			"moveWindow" },			//			D4
 	{ kEventResizeWindow,		"resizeWindow" },		//				D5
-	{ kEventOpenWindow,			"openWindow" },			//				D5
-	{ kEventCloseWindow,		"closeWindow" },		//				D5
+	{ kEventOpenWindow,			"openWindow" },			//			D4, never sent before D5
+	{ kEventCloseWindow,		"closeWindow" },		//			D4
 	{ kEventZoomWindow,			"zoomWindow" },			//				D5
+	{ kEventZoomInWindow,		"zoomInWindow" },		//			D4 only
+	{ kEventZoomOutWindow,		"zoomOutWindow" },		//			D4 only
 
 	{ kEventKeyUp,				"keyUp" },				//			D4
 	{ kEventKeyDown,			"keyDown" },			// D2 w		D4 (as when from D2)
@@ -727,13 +729,15 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 
 		case kEventPrepareMovie:		// D6
 
-		case kEventActivateWindow:		// D5
-		case kEventDeactivateWindow:	// D5
-		case kEventMoveWindow:  		// D5
+		case kEventActivateWindow:		// D4
+		case kEventDeactivateWindow:	// D4
+		case kEventMoveWindow:  		// D4
 		case kEventResizeWindow:  		// D5
-		case kEventOpenWindow:  		// D5
-		case kEventCloseWindow:  		// D5
+		case kEventOpenWindow:  		// D4
+		case kEventCloseWindow:  		// D4
 		case kEventZoomWindow:  		// D5
+		case kEventZoomInWindow:  		// D4
+		case kEventZoomOutWindow:  		// D4
 			queue.push(LingoEvent(event, eventId, kMovieHandler, false, pos, channelId));
 			break;
 

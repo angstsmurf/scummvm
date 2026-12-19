@@ -256,6 +256,9 @@ enum LEvent {
 	kEventRunPropertyDialog,
 
 	kEventCuePassed,
+
+	kEventZoomInWindow,
+	kEventZoomOutWindow,
 };
 
 enum TransitionType {

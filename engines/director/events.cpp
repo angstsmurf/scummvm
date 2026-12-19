@@ -568,6 +568,8 @@ bool Window::processWMEvent(Graphics::WindowClick click, Common::Event &event) {
 	case Graphics::kBorderCloseButton:
 		if (_currentMovie && event.type == Common::EVENT_LBUTTONUP) {
 			_currentMovie->processEvent(kEventCloseWindow, 0);
+			if (_currentMovie && _vm->getVersion() >= 400)
+				_currentMovie->processEvent(kEventDeactivateWindow, 0);
 			setVisible(false);
 
 			flag = true;
@@ -585,21 +587,25 @@ bool Window::processWMEvent(Graphics::WindowClick click, Common::Event &event) {
 		break;
 
 	case Graphics::kBorderDragged:
+		// The release itself arrives as a separate event
 		sendWindowEvent(kEventMoveWindow);
-		flag = true;
-		break;
+		return true;
 
 	case Graphics::kBorderResized:
-		sendWindowEvent(kEventResizeWindow);
-		flag = true;
+		// D4 has no resizeWindow
+		sendWindowEvent(_vm->getVersion() >= 500 ? kEventResizeWindow : kEventMoveWindow);
+		return true;
+
+	case Graphics::kBorderResizeButton:
+		// Resizing throws away the window's picture
+		if (event.type == Common::EVENT_MOUSEMOVE)
+			_resetScreen = true;
 		break;
 
 	case Graphics::kBorderMaximizeButton:
 		if (event.type == Common::EVENT_LBUTTONUP) {
-			sendWindowEvent(kEventZoomWindow);
-
-			flag = true;
-			break;
+			zoom();
+			return true;
 		}
 		break;
 	default:
@@ -619,13 +625,14 @@ bool Window::processWMEvent(Graphics::WindowClick click, Common::Event &event) {
 	return flag;
 }
 
-void Window::sendWindowEvent(LEvent event) {
-	// Built-in window events introduced in D5.
+void Window::sendWindowEvent(LEvent event, bool evenIfHidden) {
+	// Built-in window events introduced in D4, which sends openWindow never,
+	// and closeWindow only for the close box.
 	// Could fire if lower-version has a similarly named event.
-	if (_vm->getVersion() < 500)
+	if (_vm->getVersion() < 400 || (_vm->getVersion() < 500 && (event == kEventOpenWindow || event == kEventCloseWindow)))
 		return;
 
-	if (_currentMovie && _window->isVisible() && !_isStage) {
+	if (_currentMovie && (_window->isVisible() || evenIfHidden) && !_isStage) {
 		// We cannot call processEvent here directly because it might
 		// be called from within another event processing (like 'on startMovie'	)
 		// which would mess up the Lingo state.

@@ -208,6 +208,7 @@ public:
 	Common::String getFileName() { return _fileName.toString(g_director->_dirSeparator); }
 
 	void updateBorderType();
+	void zoom();
 
 	bool step();
 	bool loadNextMovie();
@@ -246,7 +247,7 @@ public:
 	// events.cpp
 	bool processSysEvent(Common::Event &event);
 	bool processWMEvent(Graphics::WindowClick click, Common::Event &event);
-	void sendWindowEvent(LEvent event);
+	void sendWindowEvent(LEvent event, bool evenIfHidden = false);
 
 	// tests.cpp
 	Common::HashMap<Common::String, Movie *> *scanMovies(const Common::Path &folder);
@@ -313,6 +314,8 @@ private:
 	int16 _startFrame;
 
 	int _windowType;
+	Common::Rect _zoomedRect;	// Inner rect while zoomed, set by zoom()
+	Common::Rect _unzoomedRect;	// Inner rect to go back to
 	bool _isModal;
 	Common::String _sharedCastFilenameHint;
 	Common::String _soundsFilenameHint;

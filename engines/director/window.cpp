@@ -539,6 +539,8 @@ void Window::setStageRect(Datum datum) {
 	Common::Rect rect = Common::Rect(datum.u.farr->arr[0].asInt(), datum.u.farr->arr[1].asInt(), datum.u.farr->arr[2].asInt(), datum.u.farr->arr[3].asInt());
 
 	_window->setInnerDimensions(rect);
+	// A new size leaves the window without a picture
+	_resetScreen = true;
 }
 
 void Window::setModal(bool modal) {
@@ -644,10 +646,15 @@ void Window::setVisible(bool visible, bool silent) {
 	if (!visible && _isModal)
 		setModal(false);
 
+	const bool reopened = visible && !_window->isVisible() && _wm->getActiveWindow() == getId();
 	_window->setVisible(visible);
 
 	if (visible)
 		_wm->setActiveWindow(getId());
+
+	// A window stays the window manager's active one while it's hidden
+	if (reopened)
+		sendWindowEvent(kEventActivateWindow);
 }
 
 void Window::ensureMovieIsLoaded() {
@@ -707,6 +714,68 @@ void Window::updateBorderType() {
 		_window->setBorderType(2);
 	} else {
 		_window->setBorderType(MAX(0, MIN(_windowType, 16)));
+	}
+
+	// Types 0 and 8 can be resized, 8 and 12 have a zoom box (T_WSIZ in the
+	// Win D4 and D5 projectors). D4 for Windows doesn't draw the grow box,
+	// but the corner works.
+	const bool framed = !_isStage && _window->isTitleVisible();
+	const int type = _window->getBorderType();
+	_window->setGrowBox(framed && (type == 0 || type == 8),
+			g_director->getVersion() >= 500 || g_director->getPlatform() != Common::kPlatformWindows);
+	_window->setZoomable(framed && (type == 8 || type == 12));
+}
+
+// Switch between the window's own rect and one that fills the screen. Only
+// the window changes: the movie isn't scaled, and the drawRect stays.
+void Window::zoom() {
+	const bool zoomed = !_zoomedRect.isEmpty() && _window->getInnerDimensions() == _zoomedRect;
+	const bool isD4 = _vm->getVersion() < 500;
+	const bool isWindows = _vm->getPlatform() == Common::kPlatformWindows;
+
+	// D4 tells the movie before it changes the window
+	if (isD4) {
+		const LEvent event = zoomed ? kEventZoomInWindow : kEventZoomOutWindow;
+		if (_currentMovie && !g_lingo->isHandlerRunning())
+			_currentMovie->processEvent(event, 0);
+		else
+			sendWindowEvent(event);
+	}
+
+	const Common::Rect inner = _window->getInnerDimensions();
+	const Common::Rect outer = _window->getDimensions();
+	Common::Rect target;
+	if (zoomed) {
+		target = _unzoomedRect;
+		// D4 for Windows restores the size, but not the position
+		if (isD4 && isWindows)
+			target.moveTo(inner.left, inner.top);
+	} else {
+		target = _wm->getScreenBounds();
+		Graphics::MacMenu *menu = _wm->getMenu();
+		if (menu && menu->isVisible())
+			target.top += menu->getDimensions().height();
+		target.left += inner.left - outer.left;
+		target.top += inner.top - outer.top;
+		target.right -= outer.right - inner.right;
+		target.bottom -= outer.bottom - inner.bottom;
+		if (target.isEmpty() || !target.isValidRect())
+			return;
+		_unzoomedRect = inner;
+		_zoomedRect = target;
+	}
+
+	_window->setInnerDimensions(target);
+	_resetScreen = true;
+
+	if (!isD4) {
+		if (isWindows) {
+			sendWindowEvent(kEventResizeWindow);
+			sendWindowEvent(kEventMoveWindow);
+		}
+		// Windows has no event for going back to the old size
+		if (!isWindows || !zoomed)
+			sendWindowEvent(kEventZoomWindow);
 	}
 }
 

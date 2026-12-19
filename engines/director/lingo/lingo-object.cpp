@@ -1096,6 +1096,10 @@ void Window::setField(int field, const Datum &value) {
 
 void LM::m_close(int nargs) {
 	Window *me = static_cast<Window *>(g_lingo->_state->me.u.obj);
+	// D5 tells the window's movie before hiding the window, D4 doesn't. The
+	// handler runs at once: scripts often forget the window right after.
+	if (g_director->getVersion() >= 500 && me->getCurrentMovie() && me->_window->isVisible() && !me->isStage())
+		me->getCurrentMovie()->processEvent(kEventCloseWindow, 0);
 	me->setVisible(false);
 }
 
@@ -1136,11 +1140,12 @@ void LM::m_forget(int nargs) {
 
 void LM::m_open(int nargs) {
 	Window *me = static_cast<Window *>(g_lingo->_state->me.u.obj);
-	bool wasVisible = me->_window->isVisible();
-	me->setVisible(true);
+	me->ensureMovieIsLoaded();
 
-	if (!wasVisible)
-		me->sendWindowEvent(kEventOpenWindow);
+	// openWindow comes before the activateWindow that setVisible() sends
+	if (!me->_window->isVisible())
+		me->sendWindowEvent(kEventOpenWindow, true);
+	me->setVisible(true);
 }
 
 void LM::m_moveToBack(int nargs) {

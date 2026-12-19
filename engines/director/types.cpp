@@ -208,10 +208,13 @@ const char *const leventType[] = {
 	"runPropertyDialog",
 
 	"cuePassed",
+
+	"zoomInWindow",
+	"zoomOutWindow",
 };
 
 const char *leventType2str(LEvent type) {
-	if (type <= kEventCuePassed)
+	if (type <= kEventZoomOutWindow)
 		return leventType[type];
 
 	warning("BUILDBOT: Unknown leventType: %d", type);
