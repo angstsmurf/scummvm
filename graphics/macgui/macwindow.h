@@ -395,6 +395,23 @@ public:
 	void setCloseable(bool closeable);
 
 	/**
+	 * Indicate whether the window has a grow box inside the bottom right
+	 * corner of its content, like the Mac Toolbox's DrawGrowIcon. This is
+	 * separate from the resize button some borders have.
+	 * @param enabled True if the corner resizes the window.
+	 * @param drawn True if the grow box is drawn, false if it only takes clicks.
+	 */
+	void setGrowBox(bool enabled, bool drawn = true);
+
+	/**
+	 * Indicate whether the window's zoom box works (false by default).
+	 * The window only reports kBorderMaximizeButton to its callback when the
+	 * box is clicked; resizing it is up to the engine.
+	 * @param zoomable True if the window has a zoom box.
+	 */
+	void setZoomable(bool zoomable) { _zoomable = zoomable; }
+
+	/**
 	 * Mutator to change the border type.
 	 * @param borderType Border type.
 	 */
@@ -442,6 +459,9 @@ private:
 
 	bool isInCloseButton(int x, int y) const;
 	bool isInResizeButton(int x, int y) const;
+	bool isInZoomButton(int x, int y) const;
+	Common::Rect getGrowBoxRect() const;
+	void drawGrowBox(ManagedSurface *g);
 	WindowClick isInScroll(int x, int y) const;
 
 protected:
@@ -476,6 +496,9 @@ private:
 	bool _resizable;
 
 	bool _closeable;
+	bool _hasGrowBox = false;
+	bool _growBoxDrawn = false;
+	bool _zoomable = false;
 	bool _isTitleVisible;
 
 	int _borderWidth;

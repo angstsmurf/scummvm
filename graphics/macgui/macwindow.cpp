@@ -98,6 +98,9 @@ MacWindow::MacWindow(const MacWindow &source) :
 	_scrollable(source._scrollable),
 	_resizable(source._resizable),
 	_closeable(source._closeable),
+	_hasGrowBox(source._hasGrowBox),
+	_growBoxDrawn(source._growBoxDrawn),
+	_zoomable(source._zoomable),
 	_isTitleVisible(source._isTitleVisible),
 	_borderWidth(source._borderWidth),
 
@@ -145,7 +148,8 @@ bool MacWindow::isActive() const { return _active; }
 void MacWindow::resize(int w, int h) {
 	w = MAX(w, (int)kWindowMinWidth);
 	h = MAX(h, (int)kWindowMinHeight);
-	if (_composeSurface->w == w && _composeSurface->h == h)
+	if (_dims.width() == w && _dims.height() == h &&
+			_composeSurface->w == _innerDims.width() && _composeSurface->h == _innerDims.height())
 		return;
 
 	_dims.setWidth(w);
@@ -328,7 +332,39 @@ bool MacWindow::draw(ManagedSurface *g, bool forceRedraw) {
 	if (!_borderIsEmpty)
 		g->transBlitFrom(_borderSurface, Common::Rect(0, 0, _borderSurface.w, _borderSurface.h), Common::Point(_dims.left, _dims.top), getBorderTransColor());
 
+	if (_hasGrowBox && _growBoxDrawn)
+		drawGrowBox(g);
+
 	return true;
+}
+
+Common::Rect MacWindow::getGrowBoxRect() const {
+	// A scroll bar's width, without the line it shares with the frame
+	const int size = 15;
+	Common::Rect box(_innerDims.right - size, _innerDims.bottom - size, _innerDims.right, _innerDims.bottom);
+	box.clip(_innerDims);
+	return box;
+}
+
+void MacWindow::drawGrowBox(ManagedSurface *g) {
+	const Common::Rect box = getGrowBoxRect();
+	if (box.width() < 15 || box.height() < 15)
+		return;
+
+	g->fillRect(box, _wm->_colorWhite);
+	g->hLine(box.left, box.top, box.right - 1, _wm->_colorBlack);
+	g->vLine(box.left, box.top, box.bottom - 1, _wm->_colorBlack);
+
+	// An inactive window has an empty box
+	if (!_active)
+		return;
+
+	// A small square on top of a larger one
+	Common::Rect large(box.left + 5, box.top + 5, box.left + 14, box.top + 14);
+	Common::Rect small(box.left + 3, box.top + 3, box.left + 10, box.top + 10);
+	g->frameRect(large, _wm->_colorBlack);
+	g->fillRect(small, _wm->_colorWhite);
+	g->frameRect(small, _wm->_colorBlack);
 }
 
 void MacWindow::setShape(const Common::Array<byte> &shape, int w, int h) {
@@ -535,6 +571,16 @@ void MacWindow::setCloseable(bool closeable) {
 	_closeable = closeable;
 }
 
+void MacWindow::setGrowBox(bool enabled, bool drawn) {
+	if (_hasGrowBox == enabled && _growBoxDrawn == drawn)
+		return;
+
+	_hasGrowBox = enabled;
+	_growBoxDrawn = drawn;
+	_contentIsDirty = true;
+	_wm->setFullRefresh(true);
+}
+
 void MacWindow::drawBox(ManagedSurface *g, int x, int y, int w, int h) {
 	Common::Rect r(x, y, x + w + 1, y + h + 1);
 
@@ -549,11 +595,17 @@ void MacWindow::fillRect(ManagedSurface *g, int x, int y, int w, int h, int colo
 }
 
 WindowClick MacWindow::isInBorder(int x, int y) const {
+	if (_hasGrowBox && getGrowBoxRect().contains(x, y))
+		return kBorderResizeButton;
+
 	if (_innerDims.contains(x, y))
 		return kBorderInner;
 
 	if (isInCloseButton(x, y))
 		return kBorderCloseButton;
+
+	if (_zoomable && isInZoomButton(x, y))
+		return kBorderMaximizeButton;
 
 	if (_resizable)
 		if (isInResizeButton(x, y))
@@ -580,6 +632,17 @@ bool MacWindow::isInCloseButton(int x, int y) const {
 		return (x >= _innerDims.left + closeButtonLeft && x < _innerDims.left + closeButtonLeft + closeWidth && y >= _innerDims.top - closeButtonTop && y < _innerDims.top - closeButtonTop + closeWidth);
 	}
 	return (x >= _innerDims.left - bLeft && x < _innerDims.left && y >= _innerDims.top - bTop && y < _innerDims.top);
+}
+
+bool MacWindow::isInZoomButton(int x, int y) const {
+	// The zoom box mirrors the close box at the other end of the title bar
+	const BorderOffsets &offsets = _macBorder.getOffset();
+	if (offsets.closeButtonTop < 0 || offsets.closeButtonLeft < 0 || offsets.closeButtonWidth <= 0)
+		return false;
+
+	const int right = _innerDims.right - offsets.closeButtonLeft;
+	const int top = _innerDims.top - offsets.closeButtonTop;
+	return x >= right - offsets.closeButtonWidth && x < right && y >= top && y < top + offsets.closeButtonWidth;
 }
 
 bool MacWindow::isInResizeButton(int x, int y) const {
@@ -684,8 +747,10 @@ bool MacWindow::processEvent(Common::Event &event) {
 
 			_wm->setFullRefresh(true);
 
+			// The callback may change the event, which is still needed below
+			Common::Event resizeEvent(event);
 			if (_callback)
-				(*_callback)(click, event, _dataPtr);
+				(*_callback)(kBorderResizeButton, resizeEvent, _dataPtr);
 		}
 		break;
 	case Common::EVENT_LBUTTONDOWN:
@@ -713,9 +778,14 @@ bool MacWindow::processEvent(Common::Event &event) {
 	case Common::EVENT_LBUTTONUP:
 		if (_beingDragged || _beingResized) {
 			WindowClick click1 = _beingDragged ? kBorderDragged : kBorderResized;
+			Common::Event releaseEvent(event);
 			if (_callback)
-				_callback(click1, event, _dataPtr);
+				_callback(click1, releaseEvent, _dataPtr);
 		}
+
+		// The zoom box only works when the button went down in it, too
+		if (click == kBorderMaximizeButton && _highlightedPart != kBorderMaximizeButton)
+			click = kBorderBorder;
 
 		_beingDragged = false;
 		_beingResized = false;
