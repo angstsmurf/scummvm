@@ -426,41 +426,6 @@ void drawWindowsPolyline(Graphics::Primitives &primitives, const Common::Array<C
 }
 
 /**
- * A round rectangle as Windows Director draws it (sc_eng.exe FUN_0048d630).
- * Both corner sizes are kept below the box size. A one pixel frame is a
- * polyline through the points of the box made a pixel smaller, a thicker one
- * the ring between the points of the box and those pulled in by the pen. When
- * the pen covers the box, GDI's RoundRect fills it instead. A fill is a
- * polygon of the points of the box made a pixel smaller.
- */
-void drawWindowsRoundRect(Graphics::Primitives &primitives, const Common::Rect &r, int ovalWidth, int ovalHeight, int penSize, uint32 color, void *data) {
-	if (r.width() < 1 || r.height() < 1)
-		return;
-	int ow = (ovalWidth <= 0 || ovalWidth > r.width() - 1) ? r.width() - 1 : ovalWidth;
-	int oh = (ovalHeight <= 0 || ovalHeight > r.height() - 1) ? r.height() - 1 : ovalHeight;
-	Common::Array<Common::Point> polys[2];
-	if (penSize == 1) {
-		windowsRoundRectPoints(r.left, r.top, r.right - 1, r.bottom - 1, ow, oh, Common::Point(0, 0), polys[0]);
-		drawWindowsPolyline(primitives, polys[0], color, data);
-		return;
-	}
-	if (penSize <= 0) {
-		windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(0, 0), polys[0]);
-		fillWindowsPolygons(primitives, polys, 1, color, data);
-		return;
-	}
-	if (r.width() - 1 < 2 * penSize || r.height() - 1 < 2 * penSize) {
-		// GDI's RoundRect on the box a pixel smaller, without a pen
-		windowsRoundRectPoints(r.left, r.top, r.right - 2, r.bottom - 2, MIN(ow, r.width() - 2), MIN(oh, r.height() - 2), Common::Point(0, 0), polys[0]);
-		fillWindowsPolygons(primitives, polys, 1, color, data);
-		return;
-	}
-	windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(0, 0), polys[0]);
-	windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(penSize, penSize), polys[1]);
-	fillWindowsPolygons(primitives, polys, 2, color, data);
-}
-
-/**
  * A line as Windows Director draws it with a square pen hanging below and
  * right of the points (sc_eng.exe FUN_0043b000). A one pixel pen is a GDI
  * line that includes its end; a thicker one fills the outline the pen sweeps
@@ -691,6 +656,41 @@ void drawMacLine(Graphics::Primitives &primitives, Common::Point a, Common::Poin
 }
 
 } // End of anonymous namespace
+
+/**
+ * A round rectangle as Windows Director draws it (sc_eng.exe FUN_0048d630).
+ * Both corner sizes are kept below the box size. A one pixel frame is a
+ * polyline through the points of the box made a pixel smaller, a thicker one
+ * the ring between the points of the box and those pulled in by the pen. When
+ * the pen covers the box, GDI's RoundRect fills it instead. A fill is a
+ * polygon of the points of the box made a pixel smaller.
+ */
+void drawWindowsRoundRect(Graphics::Primitives &primitives, const Common::Rect &r, int ovalWidth, int ovalHeight, int penSize, uint32 color, void *data) {
+	if (r.width() < 1 || r.height() < 1)
+		return;
+	int ow = (ovalWidth <= 0 || ovalWidth > r.width() - 1) ? r.width() - 1 : ovalWidth;
+	int oh = (ovalHeight <= 0 || ovalHeight > r.height() - 1) ? r.height() - 1 : ovalHeight;
+	Common::Array<Common::Point> polys[2];
+	if (penSize == 1) {
+		windowsRoundRectPoints(r.left, r.top, r.right - 1, r.bottom - 1, ow, oh, Common::Point(0, 0), polys[0]);
+		drawWindowsPolyline(primitives, polys[0], color, data);
+		return;
+	}
+	if (penSize <= 0) {
+		windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(0, 0), polys[0]);
+		fillWindowsPolygons(primitives, polys, 1, color, data);
+		return;
+	}
+	if (r.width() - 1 < 2 * penSize || r.height() - 1 < 2 * penSize) {
+		// GDI's RoundRect on the box a pixel smaller, without a pen
+		windowsRoundRectPoints(r.left, r.top, r.right - 2, r.bottom - 2, MIN(ow, r.width() - 2), MIN(oh, r.height() - 2), Common::Point(0, 0), polys[0]);
+		fillWindowsPolygons(primitives, polys, 1, color, data);
+		return;
+	}
+	windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(0, 0), polys[0]);
+	windowsRoundRectPoints(r.left, r.top, r.right, r.bottom, ow, oh, Common::Point(penSize, penSize), polys[1]);
+	fillWindowsPolygons(primitives, polys, 2, color, data);
+}
 
 /**
  * Draws an oval as Windows Director does (sc_eng.exe FUN_00439f20). A filled

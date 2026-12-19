@@ -231,7 +231,10 @@ void Sprite::createQDMatte() {
 		break;
 	case kOutlinedRoundedRectangleSprite:
 	case kRoundedRectangleSprite:
-		primitives.drawRoundRect1(area, 12, black, true, &plotFill);
+		if (g_director->getPlatform() == Common::kPlatformWindows)
+			drawWindowsRoundRect(primitives, area, 24, 24, 0, black, &plotFill);
+		else
+			primitives.drawRoundRect1(area, 12, black, true, &plotFill);
 		break;
 	case kOutlinedOvalSprite:
 	case kOvalSprite:

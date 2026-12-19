@@ -487,6 +487,7 @@ struct DirectorPlotData {
 
 // graphics.cpp
 void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect, int lineSize, bool filled, uint32 color, void *data);
+void drawWindowsRoundRect(Graphics::Primitives &primitives, const Common::Rect &r, int ovalWidth, int ovalHeight, int penSize, uint32 color, void *data);
 
 extern DirectorEngine *g_director;
 extern Debugger *g_debugger;
