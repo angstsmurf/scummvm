@@ -50,6 +50,33 @@ const Graphics::Surface *BitmapRawDecoder::decodeFrame(Common::SeekableReadStrea
 		extraDataLength = (srcPitch % 4) ? 4 - (srcPitch % 4) : 0;
 	}
 
+	if (_flip && _bitsPerPixel >= 16) {
+		// QuickTime stores raw true colour frames big endian and top row
+		// first. The row padding varies, so it is taken from the frame size.
+		// 24-bit frames become 32-bit, since DitherCodec can't read 3 byte pixels.
+		const int rowBytes = _width * (_bitsPerPixel >> 3);
+		const int padding = MAX<int>((stream.size() - stream.pos()) / _height - rowBytes, 0);
+
+		for (int y = 0; y < _height; y++) {
+			byte *dst = (byte *)_surface.getBasePtr(0, y);
+
+			for (int x = 0; x < _width; x++, dst += format.bytesPerPixel) {
+				if (_bitsPerPixel == 16) {
+					WRITE_UINT16(dst, stream.readUint16BE());
+				} else if (_bitsPerPixel == 24) {
+					const uint32 red = stream.readByte();
+					WRITE_UINT32(dst, (red << 16) | stream.readUint16BE());
+				} else {
+					WRITE_UINT32(dst, stream.readUint32BE());
+				}
+			}
+
+			stream.skip(padding);
+		}
+
+		return &_surface;
+	}
+
 	if (_bitsPerPixel == 1) {
 		for (int i = 0; i < _height; i++) {
 			byte *dst = (byte *)_surface.getBasePtr(0, i);
@@ -130,8 +157,12 @@ Graphics::PixelFormat BitmapRawDecoder::getPixelFormat() const {
 	case 16:
 		return Graphics::PixelFormat(2, 5, 5, 5, 0, 10, 5, 0, 0);
 	case 24:
+		if (_flip)
+			return Graphics::PixelFormat(4, 8, 8, 8, 0, 16, 8, 0, 0);
 		return Graphics::PixelFormat::createFormatBGR24();
 	case 32:
+		if (_flip)
+			return Graphics::PixelFormat(4, 8, 8, 8, 0, 16, 8, 0, 0);
 		return Graphics::PixelFormat::createFormatBGRA32(!_ignoreAlpha);
 	default:
 		break;
