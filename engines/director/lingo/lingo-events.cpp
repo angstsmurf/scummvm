@@ -695,6 +695,13 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 				queue.push(LingoEvent(event, eventId, kSpriteHandler, false, pos, channelId));
 			}
 			queue.push(LingoEvent(event, eventId, kCastHandler, false, pos, channelId));
+
+			// With an active field, a key the field's own scripts pass goes
+			// straight into the field, and the frame and movie scripts never
+			// see it (D4 to D6 Mac projectors, 0x41c22 in D4). BackPacker has
+			// a movie script keyDown that doesn't pass the key on.
+			if (event == kEventKeyDown && targetId != 0)
+				break;
 			// fall through
 
 		case kEventIdle:
