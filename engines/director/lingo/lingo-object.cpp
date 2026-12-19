@@ -72,6 +72,7 @@
 #include "director/lingo/xlibs/f/findfolder.h"
 #include "director/lingo/xlibs/f/findsys.h"
 #include "director/lingo/xlibs/f/findwin.h"
+#include "director/lingo/xlibs/f/flashxcmd.h"
 #include "director/lingo/xlibs/f/flushxobj.h"
 #include "director/lingo/xlibs/f/fplayxobj.h"
 #include "director/lingo/xlibs/f/fsutil.h"
@@ -83,6 +84,7 @@
 #include "director/lingo/xlibs/g/getscreensizexfcn.h"
 #include "director/lingo/xlibs/g/getsoundinlevel.h"
 #include "director/lingo/xlibs/g/gpid.h"
+#include "director/lingo/xlibs/g/getstrxfcn.h"
 #include "director/lingo/xlibs/g/getuinfo.h"
 #include "director/lingo/xlibs/g/getsoundxfcn.h"
 #include "director/lingo/xlibs/h/henry.h"
@@ -113,6 +115,7 @@
 #include "director/lingo/xlibs/m/mystisle.h"
 #include "director/lingo/xlibs/m/mazexobj.h"
 #include "director/lingo/xlibs/m/myfolder.h"
+#include "director/lingo/xlibs/o/openbleedwindowiixcmd.h"
 #include "director/lingo/xlibs/o/openbleedwindowxcmd.h"
 #include "director/lingo/xlibs/o/orthoplayxobj.h"
 #include "director/lingo/xlibs/p/paco.h"
@@ -141,6 +144,7 @@
 #include "director/lingo/xlibs/r/runninginforeground.h"
 #include "director/lingo/xlibs/s/screenwidthxfcn.h"
 #include "director/lingo/xlibs/s/serialportxobj.h"
+#include "director/lingo/xlibs/s/setbleedwindowcolorxcmd.h"
 #include "director/lingo/xlibs/s/smallutil.h"
 #include "director/lingo/xlibs/s/soundjam.h"
 #include "director/lingo/xlibs/s/spacemgr.h"
@@ -159,6 +163,7 @@
 #include "director/lingo/xlibs/v/vmisonxfcn.h"
 #include "director/lingo/xlibs/v/vmpresent.h"
 #include "director/lingo/xlibs/v/volumelist.h"
+#include "director/lingo/xlibs/v/voyagercd.h"
 #include "director/lingo/xlibs/v/voyagerxsound.h"
 #include "director/lingo/xlibs/w/widget.h"
 #include "director/lingo/xlibs/w/window.h"
@@ -336,6 +341,7 @@ static const struct XLibProto {
 	XLIBDEF(FindSys,			kXObj,			400),	// D4
 	XLIBDEF(FindWin,			kXObj,			400),	// D4
 	XLIBDEF(FinderEventsXCMD,	kXObj,			400),	// D4
+	XLIBDEF(FlashXCMD,			kXObj,			300),	// D3
 	XLIBDEF(FlushMouseXFCN,			kXObj,					300),	// D3
 	XLIBDEF(FlushXObj,			kXObj,			300),	// D3
 	XLIBDEF(FPlayXObj,			kXObj,			200),	// D2
@@ -348,6 +354,7 @@ static const struct XLibProto {
 	XLIBDEF(GetScreenSizeXFCN,	kXObj,			300),	// D3
 	XLIBDEF(GetSoundInLevelXObj,kXObj,			400),	// D4
 	XLIBDEF(GetSoundXFCN,			kXObj,					300),	// D3
+	XLIBDEF(GetStrXFCN,			kXObj,			300),	// D3
 	XLIBDEF(GetUInfoXObj,			kXObj,					400),	// D4
 	XLIBDEF(GpidXObj,			kXObj,			400),	// D4
 	XLIBDEF(HenryXObj,			kXObj,			400),	// D4
@@ -386,6 +393,7 @@ static const struct XLibProto {
 	XLIBDEF(NavMovieXCMD,		kXObj,			400),	// D4
 	XLIBDEF(NetLingoXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(OSCheckXtra,		kXtraObj,		400),	// D4
+	XLIBDEF(OpenBleedWindowIIXCMD,kXObj,		300),	// D3
 	XLIBDEF(OpenBleedWindowXCMD,kXObj,			300),	// D3
 	XLIBDEF(OpenURLXtra,		kXtraObj,		500),	// D5
 	XLIBDEF(OrthoPlayXObj,		kXObj,			400),	// D4
@@ -422,6 +430,7 @@ static const struct XLibProto {
 	XLIBDEF(ScrnUtilXtra,		kXtraObj,		500),	// D5
 	XLIBDEF(ScreenWidthXFCN,	kXObj,			300),	// D3
 	XLIBDEF(SerialPortXObj,		kXObj,			200),	// D2
+	XLIBDEF(SetBleedWindowColorXCMD,kXObj,		300),	// D3
 	XLIBDEF(SetMouseXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SmackerXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SmallUtilXObj,		kXObj,			400),	// D4
@@ -451,6 +460,7 @@ static const struct XLibProto {
 	XLIBDEF(VersionsXObj,		kXObj,			400),	// D4
 	XLIBDEF(VideodiscXObj,		kXObj,			200),	// D2
 	XLIBDEF(VolumeList,			kXObj,			300),	// D3
+	XLIBDEF(VoyagerCDXCMD,		kXObj,			300),	// D3
 	XLIBDEF(VoyagerXSoundXObj,	kXObj,			400),	// D4
 	XLIBDEF(WidgetXObj,			kXObj,					300),	// D3
 	XLIBDEF(WinInfoXObj,		kXObj,			400),	// D4

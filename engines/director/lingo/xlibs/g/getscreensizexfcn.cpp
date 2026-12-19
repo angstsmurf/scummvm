@@ -21,6 +21,8 @@
 
 #include "common/system.h"
 
+#include "graphics/macgui/macwindowmanager.h"
+
 #include "director/director.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
@@ -30,6 +32,7 @@
 /**************************************************
  *
  * USED IN:
+ * amandastories
  * the7colors
  *
  **************************************************/
@@ -55,6 +58,11 @@ void GetScreenSizeXFCN::close(ObjectType type) {
 	g_lingo->cleanupBuiltIns(builtins);
 }
 
-XOBJSTUB(GetScreenSizeXFCN::m_GetScreenSize, 0)
+// "left,top,right,bottom" of the screen that shows the rect in the arguments
+void GetScreenSizeXFCN::m_GetScreenSize(int nargs) {
+	g_lingo->dropStack(nargs);
+	Common::Rect r = g_director->_wm->getScreenBounds();
+	g_lingo->push(Common::String::format("%d,%d,%d,%d", r.left, r.top, r.right, r.bottom));
+}
 
 }

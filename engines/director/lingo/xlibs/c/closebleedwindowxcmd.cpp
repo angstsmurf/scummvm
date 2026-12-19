@@ -31,6 +31,7 @@
  *
  * USED IN:
  * the7colors
+ * amandastories
  *
  **************************************************/
 
@@ -43,7 +44,7 @@ const XlibFileDesc CloseBleedWindowXCMD::fileNames[] = {
 };
 
 static const BuiltinProto builtins[] = {
-	{ "CloseBleedWindow", CloseBleedWindowXCMD::m_CloseBleedWindow, -1, 0, 300, CBLTIN },
+	{ "CloseBleedWindow", CloseBleedWindowXCMD::m_CloseBleedWindow, -1, 0, 300, HBLTIN },
 	{ nullptr, nullptr, 0, 0, 0, VOIDSYM }
 };
 
@@ -55,6 +56,15 @@ void CloseBleedWindowXCMD::close(ObjectType type) {
 	g_lingo->cleanupBuiltIns(builtins);
 }
 
-XOBJSTUB(CloseBleedWindowXCMD::m_CloseBleedWindow, 0)
+void CloseBleedWindowXCMD::m_CloseBleedWindow(int nargs) {
+	g_lingo->printArgs("CloseBleedWindowXCMD::m_CloseBleedWindow", nargs);
+	g_lingo->dropStack(nargs);
+
+	// The original returns an empty string when it has closed a window with the
+	// given refCon, and this message when there is none left. OpenBleedWindow
+	// is a stub, so there never is one. AmandaStories calls this until it gets
+	// the message.
+	g_lingo->push(Datum("Could not find the window."));
+}
 
 }

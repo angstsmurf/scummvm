@@ -107,6 +107,7 @@ MODULE_OBJS = \
 	lingo/xlibs/f/findfolder.o \
 	lingo/xlibs/f/findsys.o \
 	lingo/xlibs/f/findwin.o \
+	lingo/xlibs/f/flashxcmd.o \
 	lingo/xlibs/f/flushmousexfcn.o \
 	lingo/xlibs/f/flushxobj.o \
 	lingo/xlibs/f/fplayxobj.o \
@@ -118,6 +119,7 @@ MODULE_OBJS = \
 	lingo/xlibs/g/getscreensizexfcn.o \
 	lingo/xlibs/g/getsoundinlevel.o \
 	lingo/xlibs/g/getsoundxfcn.o \
+	lingo/xlibs/g/getstrxfcn.o \
 	lingo/xlibs/g/getuinfo.o \
 	lingo/xlibs/g/gpid.o \
 	lingo/xlibs/h/henry.o \
@@ -149,6 +151,7 @@ MODULE_OBJS = \
 	lingo/xlibs/m/msfile.o \
 	lingo/xlibs/m/myfolder.o \
 	lingo/xlibs/m/mystisle.o \
+	lingo/xlibs/o/openbleedwindowiixcmd.o \
 	lingo/xlibs/o/openbleedwindowxcmd.o \
 	lingo/xlibs/o/orthoplayxobj.o \
 	lingo/xlibs/p/paco.o \
@@ -178,6 +181,7 @@ MODULE_OBJS = \
 	lingo/xlibs/s/savenrestorexobj.o \
 	lingo/xlibs/s/screenwidthxfcn.o \
 	lingo/xlibs/s/serialportxobj.o \
+	lingo/xlibs/s/setbleedwindowcolorxcmd.o \
 	lingo/xlibs/s/smallutil.o \
 	lingo/xlibs/s/soundjam.o \
 	lingo/xlibs/s/spacemgr.o \
@@ -195,6 +199,7 @@ MODULE_OBJS = \
 	lingo/xlibs/v/vmisonxfcn.o \
 	lingo/xlibs/v/vmpresent.o \
 	lingo/xlibs/v/volumelist.o \
+	lingo/xlibs/v/voyagercd.o \
 	lingo/xlibs/v/voyagerxsound.o \
 	lingo/xlibs/w/widget.o \
 	lingo/xlibs/w/window.o \
