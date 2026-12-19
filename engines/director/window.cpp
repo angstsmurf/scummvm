@@ -227,7 +227,7 @@ void Window::renderChannel(Channel *channel, const Common::Rect &rect, Graphics:
 	renderRect(rect, blitTo, (channel->isTrail() || channel->isVideoDirectToStage()) ? channel : nullptr, invert ? channel : nullptr);
 }
 
-void Window::renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blitTo, Channel *trailChannel, Channel *invertedChannel) {
+void Window::renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blitTo, Channel *trailChannel, Channel *invertedChannel, const Common::Array<Channel *> *leftOut) {
 	Score *score = _currentMovie->getScore();
 	if (rect.isEmpty())
 		return;
@@ -266,6 +266,9 @@ void Window::renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blit
 
 	for (size_t i = startIdx; i < dirtyChannels.size(); i++) {
 		Channel *ch = dirtyChannels[i];
+
+		if (leftOut && Common::find(leftOut->begin(), leftOut->end(), ch) != leftOut->end())
+			continue;
 
 		if (ch->_visible && !ch->_hideFromStage) {
 			if (ch->_sprite && ch->_sprite->_cast)
@@ -389,25 +392,19 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
 		}
 
+		// The sprites drawn on top must not be in the areas as well: with
+		// reverse ink, drawing twice draws nothing (T_UPDS01).
 		for (auto &area : areas)
-			renderRect(area, blitTo, nullptr, hiliteChannel);
+			renderRect(area, blitTo, nullptr, hiliteChannel, &trails);
 		for (auto &chan : trails)
 			renderChannel(chan, chan->getBbox(), blitTo, chan == hiliteChannel);
 	} else {
-		for (size_t i = 0; i < score->_channels.size(); i++) {
-			Channel *chan = score->_channels[i];
-			if (!chan->_needsDraw && !forceRedraw)
-				continue;
-			Common::Rect bbox = chan->getBbox();
-
-			debugC(7, kDebugImages, "Window::render(): drawing channel %d", (int)i);
-
-			if (!keepsOldArea(chan)) {
-				renderRect(chan->_lastRenderedBbox, blitTo, nullptr, hiliteChannel);
-			}
-			renderChannel(chan, bbox, blitTo, chan == hiliteChannel);
+		// Everything is drawn again on the empty stage. Each sprite is drawn
+		// once, or a trails sprite with reverse ink would undo itself.
+		renderRect(blitTo->getBounds(), blitTo, nullptr, hiliteChannel);
+		for (auto &chan : score->_channels) {
 			chan->_needsDraw = false;
-			chan->_lastRenderedBbox = bbox;
+			chan->_lastRenderedBbox = chan->getBbox();
 			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
 		}
 	}

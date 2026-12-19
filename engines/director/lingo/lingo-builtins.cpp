@@ -4159,6 +4159,14 @@ void LB::b_updateStage(int nargs) {
 		if (cast && cast->_type == kCastDigitalVideo)
 			((DigitalVideoCastMember *)cast)->startPendingVideo();
 	}
+	// Lingo's changes to a puppet are complete once they are drawn here. The
+	// next frame must not draw it again, which would undo a trails sprite with
+	// reverse ink (T_UPDS01).
+	for (uint i = 0; i < score->_channels.size() && i < score->_currentFrame->_sprites.size(); i++) {
+		Channel *channel = score->_channels[i];
+		if (channel->_widgetDirty && channel->_sprite->_puppet)
+			channel->setClean(score->_currentFrame->_sprites[i], true);
+	}
 	score->updateWidgets(movie->_videoPlayback);
 	// The sprites are drawn now: Lingo reads their new rects from here on
 	for (auto &it : score->_channels)

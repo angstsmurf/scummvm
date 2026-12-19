@@ -1320,8 +1320,12 @@ void Channel::updateDragPosition(Sprite *nextSprite) {
 	}
 }
 
+// Lingo changed the sprite. Director compares each sprite with what is on
+// the screen whenever it draws the stage, so the next updateStage shows
+// the change, and not only the next frame.
 void Channel::setDirty() {
 	_widgetDirty = true;
+	setNeedsDraw();
 }
 
 void Channel::setPosition(int x, int y, bool force) {

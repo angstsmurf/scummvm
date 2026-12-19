@@ -134,7 +134,7 @@ public:
 
 	bool render(bool forceRedraw = false, Graphics::ManagedSurface *blitTo = nullptr);
 	void renderChannel(Channel *channel, const Common::Rect &rect, Graphics::ManagedSurface *blitTo = nullptr, bool invert = false);
-	void renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blitTo, Channel *trailChannel, Channel *invertedChannel);
+	void renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blitTo, Channel *trailChannel, Channel *invertedChannel, const Common::Array<Channel *> *leftOut = nullptr);
 	void invertChannel(Channel *channel, const Common::Rect &destRect);
 	void invertHilite(Channel *channel);
 
