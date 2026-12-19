@@ -216,6 +216,9 @@ public:
 	void setPalette(const byte *palette, uint16 count);
 	void shiftPalette(int startIndex, int endIndex, bool reverse);
 	void syncPalette();
+	void setLookupPalette(const byte *palette, int count);
+	void resetLookupPalette();
+	void applyGamma(byte *dst, const byte *palette, int count);
 	void clearPalettes();
 	PaletteV4 *getPalette(CastMemberID id);
 	bool hasPalette(CastMemberID id);

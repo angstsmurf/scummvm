@@ -1364,6 +1364,8 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 		}
 		_sprite->_cast->setModified(false);
 		_widgetCastId = _sprite->_castId;
+		if (_score)
+			_textPalette = _score->getCurrentPalette();
 
 		_widget = _sprite->_cast->createWidget(bbox, this, _sprite->getMemberType());
 		if (_widget) {
@@ -1417,6 +1419,22 @@ bool Channel::updateWidget() {
 			movie->_currentKeyDownCastID = _sprite->_castId;
 			movie->_currentKeyDownSpriteScriptID = _sprite->_scriptId;
 			movie->_currentKeyDownSpriteImmediate = _sprite->_immediate;
+		}
+	}
+
+	// QuickDraw looks up the RGB colours of a text when it draws it, so they
+	// follow the palette, while colours that Lingo set keep their index.
+	// Backpacker 1 changes the palette under its airport signs. Color cycling
+	// and fades keep the palette ID, and the text goes along with them.
+	if (_widget && _score && _sprite->_cast && (_sprite->_cast->_type == kCastText || _sprite->_cast->_type == kCastButton) &&
+			g_director->_wm->_pixelformat.isCLUT8()) {
+		CastMemberID palette = _score->getCurrentPalette();
+		if (_textPalette != palette) {
+			_textPalette = palette;
+			if (((Graphics::MacText *)_widget)->refreshTextColors()) {
+				_widget->draw();
+				return true;
+			}
 		}
 	}
 

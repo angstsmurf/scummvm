@@ -254,6 +254,11 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 	// If a transition is being played, render the frame after the transition.
 	Graphics::ManagedSurface nextFrame(Graphics::ManagedSurface(composeSurface->w, composeSurface->h, g_director->_pixelformat));
 
+	// The next frame is drawn before the transition has changed the palette
+	bool paletteChange = t.sourcePal != t.targetPal;
+	if (paletteChange)
+		g_director->setLookupPalette(t.targetPal, t.targetPalLength);
+
 	Common::Rect clipRect;
 	Common::Rect innerDims = _window->getInnerDimensions();
 	if (t.area) {
@@ -280,6 +285,9 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 		clipRect = innerDims;
 		clipRect.moveTo(0, 0);
 	}
+
+	if (paletteChange)
+		g_director->resetLookupPalette();
 
 	Common::Rect rfrom, rto;
 

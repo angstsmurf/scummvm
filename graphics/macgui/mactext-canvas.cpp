@@ -431,6 +431,7 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 					chunk.palinfo2 = palinfo2;
 					chunk.palinfo3 = palinfo3;
 					chunk.fgcolor  = _wm->findBestColor(palinfo1 & 0xff, palinfo2 & 0xff, palinfo3 & 0xff);
+					chunk.fgcolorFromRGB = true;
 
 					D(9, "** splitString[: %08x", chunk.fgcolor);
 					break;
@@ -443,6 +444,7 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 					chunk.palinfo2 = _defaultFormatting.palinfo2;
 					chunk.palinfo3 = _defaultFormatting.palinfo3;
 					chunk.fgcolor  = _defaultFormatting.fgcolor;
+					chunk.fgcolorFromRGB = _defaultFormatting.fgcolorFromRGB;
 
 					D(9, "** splitString]: %08x", chunk.fgcolor);
 					break;

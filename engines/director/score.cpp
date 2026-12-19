@@ -1434,6 +1434,10 @@ bool Score::renderPrePaletteCycle(RenderMode mode) {
 				int diff = (int)frameDelay - (int)(endTime - startTime);
 				_vm->delayMillis(MAX(0, diff));
 			}
+
+			// The new frame is drawn while everything is black or white,
+			// so match its colours to the palette it will be shown in
+			_vm->setLookupPalette(destPal->palette, destPal->length);
 		}
 	}
 	return false;

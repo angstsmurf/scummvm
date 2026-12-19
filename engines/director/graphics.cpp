@@ -1131,22 +1131,37 @@ void DirectorEngine::syncPalette() {
 	_imlInverseTable.clear();
 
 	byte paletteBuf[768];
-	// In true color mode, gamma correction is applied to the screen output
-	// instead, see DirectorEngine::run()
-	if (_gammaCorrection && _pixelformat.bytesPerPixel == 1) {
-		for (size_t i = 0; i < (size_t)_currentPaletteLength*3; i++) {
-			paletteBuf[i] = Graphics::macGammaCorrectionLookUp[_currentPalette[i]];
-		}
-	} else {
-		memcpy(paletteBuf, _currentPalette, _currentPaletteLength*3);
-	}
-
 	if (_pixelformat.bytesPerPixel == 1) {
 		// Pass the palette to OSystem only for 8bpp mode
+		applyGamma(paletteBuf, _currentPalette, _currentPaletteLength);
 		_system->getPaletteManager()->setPalette(paletteBuf, 0, _currentPaletteLength);
 	}
 
-	_wm->passPalette(paletteBuf, _currentPaletteLength);
+	resetLookupPalette();
+}
+
+// In true color mode, gamma correction is applied to the screen output
+// instead, see DirectorEngine::run()
+void DirectorEngine::applyGamma(byte *dst, const byte *palette, int count) {
+	if (_gammaCorrection && _pixelformat.bytesPerPixel == 1) {
+		for (int i = 0; i < count * 3; i++)
+			dst[i] = Graphics::macGammaCorrectionLookUp[palette[i]];
+	} else {
+		memcpy(dst, palette, count * 3);
+	}
+}
+
+// The palette that the window manager matches RGB colours against. It is the
+// current one, except while a frame is drawn ahead of a fade to its palette.
+void DirectorEngine::setLookupPalette(const byte *palette, int count) {
+	byte paletteBuf[768];
+	count = MIN(count, 256);
+	applyGamma(paletteBuf, palette, count);
+	_wm->passPalette(paletteBuf, count);
+}
+
+void DirectorEngine::resetLookupPalette() {
+	setLookupPalette(_currentPalette, _currentPaletteLength);
 }
 
 void DirectorEngine::clearPalettes() {

@@ -183,6 +183,7 @@ private:
 	// What _quadSurface/_quadMask were last built from
 	bool _quadValid = false;
 	CastMemberID _widgetCastId;	// member the widget was built from
+	CastMemberID _textPalette;	// palette the text widget's colours were matched to
 	float _quadKeyQuad[4][2];
 	Common::Rect _quadKeyBbox;
 	const Graphics::ManagedSurface *_quadKeySrf = nullptr;

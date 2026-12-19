@@ -244,6 +244,7 @@ void MacText::init(uint32 fgcolor, uint32 bgcolor, int maxWidth, TextAlign textA
 
 	_defaultFormatting.wm = _wm;
 	_defaultFormatting.fgcolor = fgcolor;
+	_defaultFormatting.fgcolorFromRGB = false;
 
 	_canvas.splitString(_str, -1, _defaultFormatting);
 	recalcDims();
@@ -507,9 +508,46 @@ void MacText::setTextColor(uint32 color, uint32 line) {
 
 	for (uint j = 0; j < _canvas._text[line].chunks.size(); j++) {
 		_canvas._text[line].chunks[j].fgcolor = color;
+		_canvas._text[line].chunks[j].fgcolorFromRGB = false;
 	}
 
 	// if we are calling this func separately, then here need a refresh
+}
+
+static bool lookupRunColor(MacWindowManager *wm, MacFontRun &run) {
+	if (!run.fgcolorFromRGB)
+		return false;
+
+	uint32 color = wm->findBestColor(run.palinfo1 & 0xff, run.palinfo2 & 0xff, run.palinfo3 & 0xff);
+	if (color == run.fgcolor)
+		return false;
+
+	run.fgcolor = color;
+	return true;
+}
+
+bool MacText::refreshTextColors() {
+	bool changed = false;
+
+	if (_defaultFormatting.fgcolorFromRGB && _canvas._tfgcolor == _defaultFormatting.fgcolor &&
+			lookupRunColor(_wm, _defaultFormatting)) {
+		_canvas._tfgcolor = _defaultFormatting.fgcolor;
+		_cursorSurface->clear(_canvas._tfgcolor);
+		changed = true;
+	}
+	lookupRunColor(_wm, _currentFormatting);
+
+	for (uint i = 0; i < _canvas._text.size(); i++) {
+		for (uint j = 0; j < _canvas._text[i].chunks.size(); j++)
+			changed |= lookupRunColor(_wm, _canvas._text[i].chunks[j]);
+	}
+
+	if (changed) {
+		_fullRefresh = true;
+		render();
+		_contentIsDirty = true;
+	}
+	return changed;
 }
 
 void MacText::getChunkPosFromIndex(int index, uint &lineNum, uint &chunkNum, uint &offset) {
@@ -535,6 +573,7 @@ void MacText::getChunkPosFromIndex(int index, uint &lineNum, uint &chunkNum, uin
 
 void setTextColorCallback(MacFontRun &macFontRun, int color) {
 	macFontRun.fgcolor = color;
+	macFontRun.fgcolorFromRGB = false;
 }
 
 void MacText::setTextColor(uint32 color, uint32 start, uint32 end) {

@@ -39,6 +39,7 @@ struct MacFontRun {
 	uint16 palinfo2;
 	uint16 palinfo3;
 	uint32 fgcolor;
+	bool fgcolorFromRGB;	// fgcolor was looked up from the palinfo values
 	const Font *font;
 	MacWindowManager *wm;
 	Common::String link;  // Substitute to return when hover or click
@@ -48,6 +49,7 @@ struct MacFontRun {
 		fontId = textSlant = fontSize = 0;
 		palinfo1 = palinfo2 = palinfo3 = 0;
 		fgcolor = 0;
+		fgcolorFromRGB = false;
 		font = nullptr;
 	}
 
@@ -56,6 +58,7 @@ struct MacFontRun {
 		fontId = textSlant = fontSize = 0;
 		palinfo1 = palinfo2 = palinfo3 = 0;
 		fgcolor = 0;
+		fgcolorFromRGB = false;
 		font = nullptr;
 	}
 
@@ -80,6 +83,7 @@ struct MacFontRun {
 		palinfo2  = palinfo2_;
 		palinfo3  = palinfo3_;
 		fgcolor   = wm_->findBestColor(palinfo1_ >> 8, palinfo2_ >> 8, palinfo3_ >> 8);
+		fgcolorFromRGB = true;
 		font      = nullptr;
 	}
 
