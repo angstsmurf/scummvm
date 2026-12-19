@@ -3217,7 +3217,7 @@ Datum Lingo::getTheDate(int field) {
 		break;
 
 	default:		// "9/7/91"
-		s = Common::String::format("%d/%d/%02d", t.tm_mday, t.tm_mon, t.tm_year % 100);
+		s = Common::String::format("%d/%d/%02d", t.tm_mon + 1, t.tm_mday, t.tm_year % 100);
 		break;
 	}
 
