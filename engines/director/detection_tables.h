@@ -1803,6 +1803,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "eyewitnessscience",	"Eyewitness Encyclopedia of Science" },
 	{ "famalbum",			"Family Album Creator" },
 	{ "famdoc4",			"The Family Doctor, 4th Edition" },
+	{ "framemaker",			"FrameMaker Demo" },
 	{ "freehand",			"Aldus FreeHand 2.0" },
 	{ "geoquery",			"Odesta GeoQuery" },
 	{ "greeneggs",			"Green Eggs and Ham" },
@@ -2257,6 +2258,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	MACGAME2("mindvirus", "Issue 02.94", "Projector", "r:cfa68a1bc49251497ebde18e5fc9c217",  271057,
 										 "1",		  "r:409c1b65614c01facad7da6eb689f1c8", 1129852, 200),
+
+	MACDEMO2("framemaker", "Demo", "Double Click", "0e22dfff130e1a900e6497c3eda908cc", 227737,
+								   "FrameDemo",	   "c19c19b6f5a663a77ce5fe1f9f9684e3", 354007, 200),
 
 	// Demos from Mac World Expo Boston 1992 Interactive Multimedia Reference CD-ROM
 	MACDEMO2("msexcel", "Demo",	  "Double Click", "e54ec74aeb4355b0acd46320327c1bed", 236629,
