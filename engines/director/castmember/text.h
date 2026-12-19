@@ -57,7 +57,7 @@ public:
 
 	uint32 getBackColor() override;
 	void setBackColor(uint32 bgCol) override;
-	uint32 getForeColor() override { return _fgcolor; }
+	uint32 getForeColor() override;
 	uint32 getForeColor(int start, int end);
 	void setForeColor(uint32 fgCol) override;
 	void setForeColor(uint32 fgCol, int start, int end);
@@ -156,6 +156,7 @@ private:
 
 	uint32 _bgcolor;
 	uint32 _fgcolor;
+	bool _fgColorFromStxt = false; // match the text's color when it is used
 	bool _bgColorSet;
 };
 

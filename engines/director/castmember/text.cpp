@@ -205,6 +205,7 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, TextCastMember &source
 	_bgcolor = source._bgcolor;
 	_bgColorSet = source._bgColorSet;
 	_fgcolor = source._fgcolor;
+	_fgColorFromStxt = source._fgColorFromStxt;
 }
 
 // Every run of the text takes the new colour: the member's formatting is
@@ -269,6 +270,7 @@ void TextCastMember::redrawSpritesNow() {
 void TextCastMember::setColors(uint32 *fgcolor, uint32 *bgcolor) {
 	if (fgcolor) {
 		_fgcolor = *fgcolor;
+		_fgColorFromStxt = false;
 		setTextRunsColor(_fgcolor);
 	}
 
@@ -310,16 +312,23 @@ uint32 TextCastMember::getBackColor() {
 	return _bgcolor;
 }
 
+uint32 TextCastMember::getForeColor() {
+	if (_fgColorFromStxt)
+		_fgcolor = g_director->_wm->findBestColor(_fgpalinfo1 >> 8, _fgpalinfo2 >> 8, _fgpalinfo3 >> 8);
+	return _fgcolor;
+}
+
 uint32 TextCastMember::getForeColor(int start, int end) {
 	Graphics::MacText *target = getWidget();
 	if (target) {
 		return target->getTextColor(start, end);
 	}
-	return _fgcolor;
+	return getForeColor();
 }
 
 void TextCastMember::setForeColor(uint32 fgCol) {
 	_fgcolor = fgCol;
+	_fgColorFromStxt = false;
 	setModified(true);
 }
 
@@ -347,9 +356,10 @@ void TextCastMember::importStxt(const Stxt *stxt) {
 	_fgpalinfo1 = stxt->_style.r;
 	_fgpalinfo2 = stxt->_style.g;
 	_fgpalinfo3 = stxt->_style.b;
-	// The default color in the Stxt will override the fgcolor,
-	// e.g. empty editable text boxes will use the Stxt color
-	_fgcolor = g_director->_wm->findBestColor(_fgpalinfo1 >> 8, _fgpalinfo2 >> 8, _fgpalinfo3 >> 8);
+	// The color of the first run overrides the fgcolor. In D4 and D5 an empty
+	// text has the default style instead, see Stxt::Stxt()
+	// The movie's palette may not be loaded yet
+	_fgColorFromStxt = true;
 	_ftext = stxt->_ftext;
 	_ptext = stxt->_ptext;
 	_rtext = stxt->_rtext;
