@@ -1078,16 +1078,17 @@ void LC::c_intersects() {
 	// If the cast member is not a bitmap, always treat it as a bounding box collision,
 	// even if the ink type is matte and there's visibly no overlap (e.g a kCastShape circle).
 
-	bool s1IsBitmap = sprite1->_sprite->_cast && sprite1->_sprite->_cast->_type == kCastBitmap;
-	bool s2IsBitmap = sprite2->_sprite->_cast && sprite2->_sprite->_cast->_type == kCastBitmap;
+	// In D4 (T_SPRT35) this is all about the sprites as they were last drawn.
+	bool s1IsMatte = sprite1->getDrawnMatteBitmap() != nullptr;
+	bool s2IsMatte = sprite2->getDrawnMatteBitmap() != nullptr;
 
 	// don't regard quick draw shape as matte type
-	if ((s1IsBitmap && sprite1->_sprite->_ink == kInkTypeMatte) && (s2IsBitmap && sprite2->_sprite->_ink == kInkTypeMatte)) {
+	if (s1IsMatte && s2IsMatte) {
 		g_lingo->push(Datum(sprite2->isMatteIntersect(sprite1)));
-	} else if ((s2IsBitmap && sprite2->_sprite->_ink == kInkTypeMatte)) {
+	} else if (s2IsMatte) {
 		g_lingo->push(Datum(sprite2->isMatteBoxIntersect(sprite1)));
 	} else {
-		g_lingo->push(Datum(sprite2->getBbox().intersects(sprite1->getBbox())));
+		g_lingo->push(Datum(sprite2->getLingoBbox().intersects(sprite1->getLingoBbox())));
 	}
 }
 
@@ -1118,15 +1119,16 @@ void LC::c_within() {
 	// it is a matte bitmap, then tests sprite 1's matte (if it is a matte
 	// bitmap too) or its bounding box against it. Anything else is
 	// box-in-box.
-	bool s1IsBitmap = sprite1->_sprite->_cast && sprite1->_sprite->_cast->_type == kCastBitmap;
-	bool s2IsBitmap = sprite2->_sprite->_cast && sprite2->_sprite->_cast->_type == kCastBitmap;
+	// In D4 (T_SPRT35) this is all about the sprites as they were last drawn.
+	bool s1IsMatte = sprite1->getDrawnMatteBitmap() != nullptr;
+	bool s2IsMatte = sprite2->getDrawnMatteBitmap() != nullptr;
 
-	if ((s1IsBitmap && sprite1->_sprite->_ink == kInkTypeMatte) && (s2IsBitmap && sprite2->_sprite->_ink == kInkTypeMatte)) {
+	if (s1IsMatte && s2IsMatte) {
 		g_lingo->push(Datum(sprite2->isMatteWithin(sprite1)));
-	} else if (s2IsBitmap && sprite2->_sprite->_ink == kInkTypeMatte) {
+	} else if (s2IsMatte) {
 		g_lingo->push(Datum(sprite2->isMatteBoxWithin(sprite1)));
 	} else {
-		g_lingo->push(Datum(sprite2->getBbox().contains(sprite1->getBbox())));
+		g_lingo->push(Datum(sprite2->getLingoBbox().contains(sprite1->getLingoBbox())));
 	}
 }
 

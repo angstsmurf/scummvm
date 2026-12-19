@@ -2198,6 +2198,7 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 		break;
 	case kTheInk:
 		if (d.asInt() != sprite->_ink) {
+			channel->keepLingoBbox();
 			sprite->_ink = static_cast<InkType>(d.asInt());
 			channel->setDirty();
 		}

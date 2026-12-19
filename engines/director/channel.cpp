@@ -114,6 +114,8 @@ Channel& Channel::operator=(const Channel &channel) {
 	_dragPosition = channel._dragPosition;
 	_hasLingoBbox = channel._hasLingoBbox;
 	_lingoBbox = channel._lingoBbox;
+	_lingoCastId = channel._lingoCastId;
+	_lingoInk = channel._lingoInk;
 	_hasMemberlessBbox = channel._hasMemberlessBbox;
 	_memberlessBbox = channel._memberlessBbox;
 
@@ -661,8 +663,8 @@ void Channel::setBbox(int l, int t, int r, int b) {
 	setNeedsDraw();
 }
 
-// Lingo is about to move or resize the sprite. The left, top, right and
-// bottom go on returning the rect that was drawn until the sprite is
+// Lingo is about to change the sprite. The left, top, right and bottom,
+// intersects and within go on using the sprite that was drawn until it is
 // drawn again.
 void Channel::keepLingoBbox() {
 	if (_score && _score->spriteRectsFollowLingo()) {
@@ -672,8 +674,25 @@ void Channel::keepLingoBbox() {
 
 	if (!_hasLingoBbox) {
 		_lingoBbox = getBbox();
+		_lingoCastId = _sprite->_castId;
+		_lingoInk = _sprite->_ink;
 		_hasLingoBbox = true;
 	}
+}
+
+BitmapCastMember *Channel::getDrawnMatteBitmap() {
+	CastMember *cast = _sprite->_cast;
+	InkType ink = _sprite->_ink;
+
+	if (_hasLingoBbox) {
+		if (_lingoCastId != _sprite->_castId)
+			cast = _score->getMovie()->getCastMember(_lingoCastId);
+		ink = _lingoInk;
+	}
+
+	if (ink != kInkTypeMatte || !cast || cast->_type != kCastBitmap)
+		return nullptr;
+	return (BitmapCastMember *)cast;
 }
 
 bool Channel::isDirty(Sprite *nextSprite) {
@@ -802,8 +821,8 @@ CollisionTest Channel::isMouseIn(const Common::Point &pos, bool includeInvisible
 }
 
 bool Channel::isMatteIntersect(Channel *channel) {
-	Common::Rect myBbox = getBbox();
-	Common::Rect yourBbox = channel->getBbox();
+	Common::Rect myBbox = getLingoBbox();
+	Common::Rect yourBbox = channel->getLingoBbox();
 	Common::Rect intersectRect = myBbox.findIntersectingRect(yourBbox);
 
 	if (intersectRect.isEmpty())
@@ -811,10 +830,10 @@ bool Channel::isMatteIntersect(Channel *channel) {
 	Graphics::Surface *myMatte = nullptr;
 	Graphics::Surface *yourMatte = nullptr;
 
-	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap)
-		myMatte = ((BitmapCastMember *)_sprite->_cast)->getMatte(myBbox);
-	if (channel->_sprite->_cast && channel->_sprite->_cast->_type == kCastBitmap)
-		yourMatte = ((BitmapCastMember *)channel->_sprite->_cast)->getMatte(yourBbox);
+	if (BitmapCastMember *bitmap = getDrawnMatteBitmap())
+		myMatte = bitmap->getMatte(myBbox);
+	if (BitmapCastMember *bitmap = channel->getDrawnMatteBitmap())
+		yourMatte = bitmap->getMatte(yourBbox);
 
 	// A bitmap without white pixels has no matte: all of its box is solid
 	for (int i = intersectRect.top; i < intersectRect.bottom; i++) {
@@ -830,16 +849,16 @@ bool Channel::isMatteIntersect(Channel *channel) {
 }
 
 bool Channel::isMatteBoxIntersect(Channel *channel) {
-	Common::Rect myBbox = getBbox();
-	Common::Rect yourBbox = channel->getBbox();
+	Common::Rect myBbox = getLingoBbox();
+	Common::Rect yourBbox = channel->getLingoBbox();
 	Common::Rect intersectRect = myBbox.findIntersectingRect(yourBbox);
 
 	if (intersectRect.isEmpty())
 		return false;
 	Graphics::Surface *myMatte = nullptr;
 
-	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap)
-		myMatte = ((BitmapCastMember *)_sprite->_cast)->getMatte(myBbox);
+	if (BitmapCastMember *bitmap = getDrawnMatteBitmap())
+		myMatte = bitmap->getMatte(myBbox);
 
 	if (!myMatte)
 		return true;
@@ -858,8 +877,8 @@ bool Channel::isMatteBoxIntersect(Channel *channel) {
 
 // The bounding box of channel lies within my matte
 bool Channel::isMatteBoxWithin(Channel *channel) {
-	Common::Rect myBbox = getBbox();
-	Common::Rect yourBbox = channel->getBbox();
+	Common::Rect myBbox = getLingoBbox();
+	Common::Rect yourBbox = channel->getLingoBbox();
 
 	// D7 only looks at the part of the box that overlaps mine
 	if (g_director->getVersion() >= 700)
@@ -869,8 +888,8 @@ bool Channel::isMatteBoxWithin(Channel *channel) {
 		return false;
 	Graphics::Surface *myMatte = nullptr;
 
-	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap)
-		myMatte = ((BitmapCastMember *)_sprite->_cast)->getMatte(myBbox);
+	if (BitmapCastMember *bitmap = getDrawnMatteBitmap())
+		myMatte = bitmap->getMatte(myBbox);
 
 	if (!myMatte)
 		return true;
@@ -888,8 +907,8 @@ bool Channel::isMatteBoxWithin(Channel *channel) {
 
 // this contains channel. i.e. myBox contain yourBox
 bool Channel::isMatteWithin(Channel *channel) {
-	Common::Rect myBbox = getBbox();
-	Common::Rect yourBbox = channel->getBbox();
+	Common::Rect myBbox = getLingoBbox();
+	Common::Rect yourBbox = channel->getLingoBbox();
 	Common::Rect intersectRect = myBbox.findIntersectingRect(yourBbox);
 
 	if (!myBbox.contains(yourBbox))
@@ -897,10 +916,10 @@ bool Channel::isMatteWithin(Channel *channel) {
 	Graphics::Surface *myMatte = nullptr;
 	Graphics::Surface *yourMatte = nullptr;
 
-	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap)
-		myMatte = ((BitmapCastMember *)_sprite->_cast)->getMatte(myBbox);
-	if (channel->_sprite->_cast && channel->_sprite->_cast->_type == kCastBitmap)
-		yourMatte = ((BitmapCastMember *)channel->_sprite->_cast)->getMatte(yourBbox);
+	if (BitmapCastMember *bitmap = getDrawnMatteBitmap())
+		myMatte = bitmap->getMatte(myBbox);
+	if (BitmapCastMember *bitmap = channel->getDrawnMatteBitmap())
+		yourMatte = bitmap->getMatte(yourBbox);
 
 	for (int i = intersectRect.top; i < intersectRect.bottom; i++) {
 		const byte *my = myMatte ? (const byte *)myMatte->getBasePtr(intersectRect.left - myBbox.left, i - myBbox.top) : nullptr;

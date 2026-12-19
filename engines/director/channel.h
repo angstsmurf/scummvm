@@ -85,6 +85,8 @@ public:
 	// The rect Lingo reads, which follows a new size only once it is drawn
 	Common::Rect getLingoBbox() { return _hasLingoBbox ? _lingoBbox : getBbox(); }
 	void keepLingoBbox();
+	// The member last drawn, if it is a bitmap drawn with matte ink
+	BitmapCastMember *getDrawnMatteBitmap();
 	void setDirty();
 	void setNeedsDraw() { _needsDraw = true; }
 	void setPosition(int x, int y, bool force = false);
@@ -156,6 +158,8 @@ public:
 	Common::Rect _lastRenderedBbox;
 	bool _hasLingoBbox;
 	Common::Rect _lingoBbox;
+	CastMemberID _lingoCastId;	// the member and ink that go with it
+	InkType _lingoInk = kInkTypeCopy;
 	// D4: a sprite given a member with no image (a script, sound...) keeps
 	// the rect it was drawn with, see setCast()
 	bool _hasMemberlessBbox;
