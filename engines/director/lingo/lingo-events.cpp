@@ -650,8 +650,11 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		// D4-unit). In MediaBand, the bus in the playroom starts the
 		// Macaroni Man trailer at mouseDown, and the trailer's full-screen
 		// sprite skips it on mouseUp.
-		if (event == kEventMouseDown)
+		if (event == kEventMouseDown) {
 			_mouseDownInMovie = true;
+			// The release can be queued before this press is handled
+			_currentMouseDownSpriteImmediate = sprite && sprite->_immediate;
+		}
 		//
 		// The same goes for the release of a press in an editable field, in D4
 		// and D5 (T_SEL01).
