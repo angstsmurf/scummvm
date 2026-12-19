@@ -161,6 +161,32 @@ bool Channel::needsSrcAlpha(const Graphics::ManagedSurface *srf) const {
 		srf->format.aBits() > 0;
 }
 
+/**
+ * Director 5 for Windows in 8-bit does not draw with a sprite's colour index
+ * as it is: it looks the colour's RGB value up in its 15-bit colour table,
+ * cutting each channel to 5 bits, so one of two very similar colours is drawn
+ * as the other. The table stays the one made for the first palette the movie
+ * was drawn in, while the RGB values are those of the present palette.
+ * Measured in the real projector (T_PALI01). Director 4 uses the index.
+ */
+uint32 Channel::matchColorD5(uint32 color) {
+	if (g_director->getPlatform() != Common::kPlatformWindows || g_director->getVersion() < 500 ||
+			g_director->getVersion() >= 600 || g_director->_wm->_pixelformat.bytesPerPixel != 1)
+		return color;
+
+	// Black and white stay as they are
+	if (color == 0 || color >= 255)
+		return color;
+
+	PaletteV4 *current = g_director->getPalette(_score->getCurrentPalette());
+	PaletteV4 *first = g_director->getPalette(_score->getFirstPalette());
+	if (!current || !current->palette || !first || !first->palette || (int)color >= current->length)
+		return color;
+
+	const byte *rgb = current->palette + color * 3;
+	return g_director->findBlendColor(rgb[0], rgb[1], rgb[2], first->palette, first->length, true);
+}
+
 DirectorPlotData Channel::getPlotData() {
 	bool blendMode = (_sprite->_thickness & kTHasBlend) || _sprite->_ink == kInkTypeBlend;
 	int blend = blendMode ? _sprite->_blendAmount : 0;
@@ -210,6 +236,17 @@ DirectorPlotData Channel::getPlotData() {
 			pd.backColor = ownBack;
 	} else {
 		pd.setApplyColor();
+	}
+
+	if (pd.ms) {
+		// Shapes drawn with Copy or Matte keep the plain index
+		if (pd.ms->ink == kInkTypeTransparent || pd.ms->ink == kInkTypeBackgndTrans || pd.ms->ink == kInkTypeBlend)
+			pd.ms->foreColor = matchColorD5(pd.ms->foreColor);
+	} else if (_sprite->getMemberType() == kBitmapSprite && _sprite->_cast && _sprite->_cast->_type == kCastBitmap) {
+		pd.foreColor = matchColorD5(pd.foreColor);
+		// Background Transparent looks for pixels of exactly this index
+		if (ink != kInkTypeBackgndTrans)
+			pd.backColor = matchColorD5(pd.backColor);
 	}
 
 	if (needsSrcAlpha(pd.srf))

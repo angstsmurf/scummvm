@@ -143,6 +143,12 @@ CastMemberID Score::getCurrentPalette() {
 	return hasPuppetPalette() ? _vm->_lastPuppetPalette : _vm->_lastPalette;
 }
 
+CastMemberID Score::getFirstPalette() {
+	if (_firstPalette.isNull())
+		_firstPalette = getCurrentPalette();
+	return _firstPalette;
+}
+
 bool Score::hasPuppetPalette() {
 	if (controlsPalette())
 		return _puppetPalette;
@@ -1160,6 +1166,7 @@ void Score::renderFrame(uint16 frameId, RenderMode mode, bool sound1Changed, boo
 	} else if (!renderTransition(frameId, mode)) {
 		bool skip = renderPrePaletteCycle(mode);
 		setLastPalette();
+		getFirstPalette();
 		updateSprites(mode);
 		incrementFilmLoops();
 		_window->render();
@@ -1200,12 +1207,14 @@ bool Score::renderTransition(uint16 frameId, RenderMode mode) {
 
 	if (tp) {
 		setLastPalette();
+		getFirstPalette();
 		_window->playTransition(frameId, mode, tp->duration, tp->area, tp->chunkSize, tp->type, currentFrame->_mainChannels.scoreCachedPaletteId);
 		delete _window->_puppetTransition;
 		_window->_puppetTransition = nullptr;
 		return true;
 	} else if (currentFrame->_mainChannels.transType) {
 		setLastPalette();
+		getFirstPalette();
 		_window->playTransition(frameId, mode, currentFrame->_mainChannels.transDuration, currentFrame->_mainChannels.transArea, currentFrame->_mainChannels.transChunkSize, currentFrame->_mainChannels.transType, currentFrame->_mainChannels.scoreCachedPaletteId);
 		return true;
 	} else if (!currentFrame->_mainChannels.trans.isNull()) {
@@ -1213,6 +1222,7 @@ bool Score::renderTransition(uint16 frameId, RenderMode mode) {
 		if (member && member->_type == kCastTransition) {
 			TransitionCastMember *trans = static_cast<TransitionCastMember *>(member);
 			setLastPalette();
+			getFirstPalette();
 			_window->playTransition(frameId, mode, trans->_durationMillis, trans->_area, trans->_chunkSize, trans->_transType, currentFrame->_mainChannels.scoreCachedPaletteId);
 			return true;
 		}

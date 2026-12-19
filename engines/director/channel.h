@@ -52,6 +52,7 @@ public:
 	~Channel();
 
 	DirectorPlotData getPlotData();
+	uint32 matchColorD5(uint32 color);
 	const Graphics::Surface *getMask(bool forceMatte = false);
 	const Graphics::Surface *getMaskColor();
 

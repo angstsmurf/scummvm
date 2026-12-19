@@ -110,6 +110,7 @@ public:
 	void setPuppetTempo(int16 puppetTempo);
 
 	CastMemberID getCurrentPalette();
+	CastMemberID getFirstPalette();
 	bool hasPuppetPalette();
 	bool controlsPalette();
 	bool scorePaletteActive();
@@ -254,6 +255,7 @@ public:
 	byte _puppetTempo;
 
 	bool _puppetPalette;
+	CastMemberID _firstPalette;	// the first palette this movie was drawn in
 	// Director 7: the framePalette goes on reporting the old palette after
 	// a puppetPalette, until the next frame (kHeldUntilFrame) or, when
 	// the puppet is turned off, the next stage update
