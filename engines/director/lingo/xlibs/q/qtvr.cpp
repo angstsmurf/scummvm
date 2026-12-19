@@ -248,9 +248,13 @@ void QTVR::m_mouseOver(int nargs) {
 
 				hotspot = me->_video->getClickedHotspotID();
 
+				// A jump names the node it went to: the Star Trek TNG
+				// Technical Manual moves its map marker and page to it
+				int newNode = me->_video->getCurrentNodeID();
+
 				if (!hotspot) {
 					if (nodeChanged)
-						g_lingo->push(Common::String::format("jump,%d", node));
+						g_lingo->push(Common::String::format("jump,%d", newNode));
 					else
 						g_lingo->push(Common::String("pan ,0"));
 
@@ -260,7 +264,7 @@ void QTVR::m_mouseOver(int nargs) {
 				const Common::QuickTimeParser::PanoHotSpot *hotspotData = me->_video->getHotSpotByID(hotspot);
 
 				if (nodeChanged || (hotspotData && hotspotData->type == MKTAG('l','i','n','k')))
-					g_lingo->push(Common::String::format("jump,%d", node));
+					g_lingo->push(Common::String::format("jump,%d", newNode));
 				else
 					g_lingo->push(Common::String::format("%s,%d", hotspotData ? tag2str((uint32)hotspotData->type) : "undf", hotspot));
 
