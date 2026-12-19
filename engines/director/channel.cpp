@@ -491,6 +491,14 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 			needsMatte = false;
 	}
 
+	// The Mac D3 player draws the whole rectangle with the "not" inks: the
+	// white around the image is inverted like the rest. D4 keeps to the
+	// matte (both measured).
+	if ((_sprite->_ink == kInkTypeNotCopy || _sprite->_ink == kInkTypeNotTrans ||
+			_sprite->_ink == kInkTypeNotReverse || _sprite->_ink == kInkTypeNotGhost) &&
+			g_director->getVersion() >= 300 && g_director->getVersion() < 400 && g_director->hasMacArithmeticInks())
+		needsMatte = false;
+
 	// A blended Mask ink sprite keeps its mask (seen in D7)
 	if (_sprite->_ink == kInkTypeMask && g_director->getVersion() >= 700)
 		needsMatte = false;

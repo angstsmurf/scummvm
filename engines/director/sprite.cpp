@@ -728,6 +728,14 @@ bool Sprite::checkSpriteType() {
 			warning("Sprite::checkSpriteType: Didn't render sprite due to the sprite type mismatch with cast type");
 		return false;
 	}
+
+	// The other way round as well: Director 3 draws nothing for a text
+	// sprite that shows a bitmap (the last page of the ClarisWorks Tour).
+	// Setting the castNum in D4 changes the type, so leave D4+ alone.
+	if (_spriteType == kTextSprite && _cast->_type == kCastBitmap &&
+			g_director->getVersion() >= 300 && g_director->getVersion() < 400)
+		return false;
+
 	return true;
 }
 

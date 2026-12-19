@@ -952,6 +952,72 @@ byte DirectorEngine::applyMacArithmeticInk(InkType ink, byte src, byte dst) {
 }
 
 /**
+ * The inks of a coloured 8-bit bitmap sprite on the Mac. Director leaves the
+ * colouring to CopyBits, and every pixel takes part in it, not only black
+ * and white. The inks that leave part of the stage alone mix the palette
+ * indices bit by bit. Copy, not copy and matte mix the RGB components and
+ * look the result up in the inverse table.
+ * Measured with the Director 3 player of the ClarisWorks Tour, whose lesson
+ * names are bitmaps in a colour other than black, and a D4.0.4 projector.
+ */
+byte DirectorEngine::applyMacColoredInk(InkType ink, byte src, byte dst, byte foreColor, byte backColor) {
+	switch (ink) {
+	case kInkTypeTransparent:
+		return (src & foreColor) | (~src & dst);
+	case kInkTypeNotTrans:
+		return (~src & foreColor) | (src & dst);
+	case kInkTypeGhost:
+		return (src & backColor) | (~src & dst);
+	case kInkTypeNotGhost:
+		return (~src & backColor) | (src & dst);
+	default:
+		break;
+	}
+
+	if (ink == kInkTypeNotCopy)
+		SWAP(foreColor, backColor);
+
+	// Black and white become exactly the two colours
+	if (src == 0xff)
+		return foreColor;
+	if (src == 0)
+		return backColor;
+
+	if (_macInverseTable.empty())
+		buildMacInverseTable(_macInverseTable, _currentPalette, _currentPaletteLength);
+
+	int32 mix[3];
+	int cell = 0;
+	for (int i = 0; i < 3; i++) {
+		uint32 s = macColor16(src * 3 + i);
+		mix[i] = (s & macColor16(backColor * 3 + i)) | (~s & macColor16(foreColor * 3 + i) & 0xffff);
+		cell = (cell << 4) | (mix[i] >> 12);
+	}
+
+	// Unlike the arithmetic modes, Color2Index also looks at the other
+	// palette entries with the same top bits and takes the best of them
+	byte best = _macInverseTable[cell];
+	int32 bestDiff = 0x10000;
+	auto consider = [&](int index) {
+		int32 diff = 0;
+		for (int i = 0; i < 3; i++) {
+			int32 c = macColor16(index * 3 + i);
+			if ((c >> 12) != (int32)(macColor16(_macInverseTable[cell] * 3 + i) >> 12))
+				return;
+			diff = MAX<int32>(diff, ABS(c - mix[i]));
+		}
+		if (diff < bestDiff) {
+			bestDiff = diff;
+			best = index;
+		}
+	};
+	consider(best);
+	for (int i = 0; i < (int)_currentPaletteLength; i++)
+		consider(i);
+	return best;
+}
+
+/**
  * The blend of Mac Director before version 7 in 8-bit is QuickDraw's blend
  * mode. Director sets the opColor to the sprite's share as a grey,
  * (255 - blend) * 0x101 (Mac D4 player, 0x5dde2; it means to turn 0x8080
@@ -1312,6 +1378,14 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		gDst = lerpByte(gSrc, gDst, p->alpha, 255);
 		bDst = lerpByte(bSrc, bDst, p->alpha, 255);
 		*dst = g_director->findBlendColor(rDst, gDst, bDst);
+		return;
+	}
+
+	// Not copy goes the same way in black and white
+	if (sizeof(T) == 1 && (p->applyColor || p->ink == kInkTypeNotCopy) && p->sprite == kBitmapSprite &&
+			!p->oneBitImage && !p->ms && p->ink != kInkTypeBackgndTrans &&
+			p->d->getVersion() < 700 && p->d->hasMacArithmeticInks()) {
+		*dst = p->d->applyMacColoredInk(p->ink, src, *dst, p->foreColor, p->backColor);
 		return;
 	}
 

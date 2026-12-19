@@ -247,6 +247,7 @@ public:
 	bool hasWindowsD4Inks() const;
 	byte applyMacArithmeticInk(InkType ink, byte src, byte dst);
 	byte applyMacBlend(byte src, byte dst, byte blend);
+	byte applyMacColoredInk(InkType ink, byte src, byte dst, byte foreColor, byte backColor);
 	byte applyImlBlend(byte src, byte dst, byte blend);
 	bool hasWinBlend() const;
 	byte applyWinBlend(byte src, byte dst, byte blend);
