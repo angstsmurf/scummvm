@@ -52,6 +52,7 @@ struct FadeParams {
 	int lapsedTicks;
 	bool fadeIn;
 	bool autoStop;
+	bool scripted = false; // By Lingo's sound fadeIn/fadeOut, not by an XObject
 
 	FadeParams(int sv, int tv, int tt, int st, bool f, bool as) :
 		startVol(sv), targetVol(tv), totalTicks(tt), startTicks(st), lapsedTicks(0), fadeIn(f), autoStop(as) {}
@@ -161,6 +162,7 @@ struct SoundChannel {
 	int pitchShiftPercent;
 	int originalRate;
 	FadeParams *fade;
+	bool fadedOut = false; // Silent since the end of a fade out
 	int lastCuePointIndex;
 
 	// a non-zero sound ID if the channel is a puppet. i.e. it's controlled by lingo

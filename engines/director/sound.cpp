@@ -94,10 +94,9 @@ void DirectorSound::playFile(Common::String filename, int soundChannel) {
 	AudioFileDecoder af(filename);
 	Audio::AudioStream *sound = af.getAudioStream(false, false, DisposeAfterUse::YES);
 
-	cancelFade(soundChannel);
+	setChannelDefaultVolume(soundChannel);
 	stopSound(soundChannel);
 
-	setChannelDefaultVolume(soundChannel);
 	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, sound, -1, mixerVolume(_channels[soundChannel]->volume));
 	_channels[soundChannel]->lengthMs = streamLengthMs(sound);
 	_channels[soundChannel]->originalRate = (int)_mixer->getChannelRate(_channels[soundChannel]->handle);
@@ -141,13 +140,37 @@ uint8 DirectorSound::getChannelVolume(int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return 0;
 
-	return _enable ? _channels[soundChannel]->volume : 0;
+	if (!_enable)
+		return 0;
+
+	// After a fade out the sound stays silent, but D4 to D6 already report the
+	// volume of the next sound. D3 and D7 report 0 (T_FADE01); Seven Colors
+	// waits for that 0.
+	int version = g_director->getVersion();
+	if (_channels[soundChannel]->fadedOut && version >= 400 && version < 700)
+		return _volumes.getValOrDefault(soundChannel, Audio::Mixer::kMaxChannelVolume);
+
+	return _channels[soundChannel]->volume;
 }
 
+// The volume of a sound about to start
 void DirectorSound::setChannelDefaultVolume(int soundChannel) {
-	int vol = _volumes.getValOrDefault(soundChannel, g_director->_defaultVolume);
+	SoundChannel *channel = _channels[soundChannel];
 
-	_channels[soundChannel]->volume = vol;
+	// A new sound doesn't end a fade, it fades along (T_FADE01, D4 to D7)
+	if (channel->fade) {
+		if (channel->fade->scripted)
+			return;
+		cancelFade(soundChannel);
+	}
+
+	channel->fadedOut = false;
+
+	// The user's volume setting is applied by the mixer, not here: movies
+	// wait for the volume to come back to 255
+	int vol = _volumes.getValOrDefault(soundChannel, Audio::Mixer::kMaxChannelVolume);
+
+	channel->volume = vol;
 }
 
 void DirectorSound::setChannelPitchShift(int soundChannel, int pitchShiftPercent) {
@@ -162,12 +185,8 @@ void DirectorSound::playStream(Audio::AudioStream &stream, int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return;
 
-	cancelFade(soundChannel);
-
-	_mixer->stopHandle(_channels[soundChannel]->handle);
-
 	setChannelDefaultVolume(soundChannel);
-
+	_mixer->stopHandle(_channels[soundChannel]->handle);
 
 	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, &stream, -1, mixerVolume(_channels[soundChannel]->volume));
 	_channels[soundChannel]->lengthMs = streamLengthMs(&stream);
@@ -414,9 +433,17 @@ void DirectorSound::registerFade(int soundChannel, bool fadeIn, int ticks, bool 
 	if (!assertChannel(soundChannel))
 		return;
 
-	int startVol = fadeIn ? 0 :  _channels[soundChannel]->volume;
-	int targetVol = fadeIn ? _channels[soundChannel]->volume : 0;
+	// Fades start from the volume that Lingo sees. Before D6 a fade in always
+	// goes up to 255, later to the volume it starts with (T_FADE01).
+	int volume = getChannelVolume(soundChannel);
+	int startVol = fadeIn ? 0 : volume;
+	int targetVol = fadeIn ? (g_director->getVersion() < 600 ? (int)Audio::Mixer::kMaxChannelVolume : volume) : 0;
 	registerFade(soundChannel, startVol, targetVol, ticks, autoStop);
+
+	if (_channels[soundChannel]->fade) {
+		_channels[soundChannel]->fade->scripted = true;
+		_channels[soundChannel]->fade->fadeIn = fadeIn;
+	}
 }
 
 void DirectorSound::registerFade(int soundChannel, int startVol, int targetVol, int ticks, bool autoStop) {
@@ -431,6 +458,7 @@ void DirectorSound::registerFade(int soundChannel, int startVol, int targetVol, 
 
 	cancelFade(soundChannel);
 
+	_channels[soundChannel]->fadedOut = false;
 	_channels[soundChannel]->fade = new FadeParams(startVol, targetVol, ticks, _window->getVM()->getMacTicks(), targetVol > startVol, autoStop);
 	_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(startVol));
 
@@ -446,18 +474,29 @@ bool DirectorSound::fadeChannels() {
 			continue;
 
 		fade->lapsedTicks = _window->getVM()->getMacTicks() - fade->startTicks;
-		if (fade->lapsedTicks > fade->totalTicks) {
-			if (fade->autoStop)
+		if (fade->lapsedTicks >= fade->totalTicks) {
+			// The last step can come late. Always arrive at the target, since
+			// movies wait for the volume to get there.
+			it._value->volume = fade->targetVol;
+			_mixer->setChannelVolume(it._value->handle, mixerVolume(fade->targetVol));
+
+			if (fade->scripted) {
+				it._value->fadedOut = !fade->fadeIn;
+				// The next sound starts at full volume again before D6, at
+				// the volume Lingo set last in D6 and later
+				if (g_director->getVersion() < 600)
+					_volumes[it._key] = Audio::Mixer::kMaxChannelVolume;
+			}
+
+			bool autoStop = fade->autoStop;
+			delete fade;
+			it._value->fade = nullptr;
+			if (autoStop)
 				stopSound(it._key);
 			continue;
 		}
 
-		int fadeVol;
-		if (fade->fadeIn) {
-			fadeVol = MIN(fade->lapsedTicks * ((float)fade->targetVol / fade->totalTicks), (float)Audio::Mixer::kMaxChannelVolume);
-		} else {
-			fadeVol = MAX((fade->totalTicks - fade->lapsedTicks) * ((float)fade->startVol / fade->totalTicks), (float)0);
-		}
+		int fadeVol = fade->startVol + (fade->targetVol - fade->startVol) * fade->lapsedTicks / fade->totalTicks;
 
 		debugC(5, kDebugSound, "DirectorSound::fadeChannel(): fading channel %d volume to %d", it._key, fadeVol);
 		_mixer->setChannelVolume(it._value->handle, mixerVolume(fadeVol));
@@ -478,6 +517,7 @@ void DirectorSound::cancelFade(int soundChannel) {
 		int restoreVol = _channels[soundChannel]->fade->fadeIn ? _channels[soundChannel]->fade->targetVol : _channels[soundChannel]->fade->startVol;
 		debugC(5, kDebugSound, "DirectorSound::cancelFade(): resetting channel %d volume to %d", soundChannel, restoreVol);
 		_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(restoreVol));
+		_channels[soundChannel]->volume = restoreVol;
 
 		delete _channels[soundChannel]->fade;
 		_channels[soundChannel]->fade = nullptr;
@@ -692,7 +732,9 @@ void DirectorSound::stopSound(int soundChannel) {
 	debugC(5, kDebugSound, "DirectorSound::stopSound(): stopping channel %d", soundChannel);
 	if (_channels[soundChannel]->loopPtr)
 		_channels[soundChannel]->loopPtr = nullptr;
-	cancelFade(soundChannel);
+	// Lingo's fades go on without a sound
+	if (_channels[soundChannel]->fade && !_channels[soundChannel]->fade->scripted)
+		cancelFade(soundChannel);
 	_mixer->stopHandle(_channels[soundChannel]->handle);
 	setLastPlayedSound(soundChannel, SoundID());
 	_channels[soundChannel]->fromLastMovie = false;
@@ -965,13 +1007,19 @@ void DirectorSound::playFPlaySound(const Common::Array<Common::String> &fplayLis
 }
 
 void DirectorSound::setChannelVolumeInternal(int soundChannel, uint8 volume) {
-	if (!(_channels[soundChannel]) || volume == _channels[soundChannel]->volume)
+	if (!(_channels[soundChannel]))
 		return;
 
+	// Also needed when the volume doesn't change: the next sound uses it
+	_volumes[soundChannel] = volume;
+
 	cancelFade(soundChannel);
+	_channels[soundChannel]->fadedOut = false;
+
+	if (volume == _channels[soundChannel]->volume)
+		return;
 
 	_channels[soundChannel]->volume = volume;
-	_volumes[soundChannel] = volume;
 
 	if (_enable)
 		_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(_channels[soundChannel]->volume));

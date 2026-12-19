@@ -92,7 +92,7 @@ Score::Score(Movie *movie, bool haveInteractivity) {
 	_cursorDirty = false;
 	_waitForClick = false;
 	_waitForClickCursor = false;
-	_activeFade = false;
+	_activeFade = true; // A fade goes on in the next movie
 	_exitFrameCalled = false;
 	_stopPlayCalled = false;
 	_playState = kPlayNotStarted;

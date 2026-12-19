@@ -4654,21 +4654,7 @@ void SoundChannelObject::m_play(int nargs) {
 		bool looping = sound->_looping;
 		sound->_looping = loopCount != 1;
 		DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
-		// A sound started during a fadeIn fades in with it (Sly Cooper
-		// calls fadeIn before play); playCastMember cancels fades
-		SoundChannel *chan = soundManager->getChannel(channel);
-		FadeParams fade(0, 0, 0, 0, false, false);
-		bool keepFade = chan && chan->fade;
-		if (keepFade)
-			fade = *chan->fade;
 		soundManager->playCastMember(id, channel, true, g_director->getCurrentWindow());
-		if (keepFade) {
-			int left = fade.totalTicks - (g_director->getMacTicks() - fade.startTicks);
-			if (left > 0) {
-				int volume = fade.startVol + (fade.targetVol - fade.startVol) * (fade.totalTicks - left) / MAX(fade.totalTicks, 1);
-				soundManager->registerFade(channel, volume, fade.targetVol, left, fade.autoStop);
-			}
-		}
 		sound->_looping = looping;
 	}
 	g_lingo->pushVoid();
