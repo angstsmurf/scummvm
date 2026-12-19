@@ -416,6 +416,27 @@ void Score::processQueuedInput() {
 	_lingo->processEvents(_movie->_inputEventQueue, true);
 }
 
+// Typed text and the blinking insertion point show at once, also while the
+// movie waits for its next frame (T_TYPE01 in the D4 Windows projector, at one
+// frame per second).
+void Score::redrawActiveField() {
+	uint16 channelId = getSpriteIDOfActiveWidget();
+	if (!channelId)
+		return;
+
+	// Text that Lingo has set shows with the next frame. Updating the member
+	// from the widget now would undo it.
+	Channel *channel = _channels[channelId];
+	CastMember *cast = channel->_sprite->_cast;
+	if (!cast || cast->_type != kCastText || cast->isModified() || !channel->_sprite->_editable)
+		return;
+
+	if (channel->updateWidget()) {
+		channel->setNeedsDraw();
+		_window->render();
+	}
+}
+
 void Score::step() {
 	if (_playState == kPlayPaused)
 		return;
@@ -859,6 +880,7 @@ void Score::update() {
 				updateWidgets(true);
 				_window->render();
 			}
+			redrawActiveField();
 
 			if (!hasJump) {
 				processFrozenScripts();
@@ -905,6 +927,7 @@ void Score::update() {
 			updateWidgets(true);
 			_window->render();
 		}
+		redrawActiveField();
 
 		if (!hasJump || _nextFrame == _curFrameNumber) {
 			processFrozenScripts();

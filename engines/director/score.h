@@ -97,6 +97,7 @@ public:
 	void startPlay();
 	void step();
 	void processQueuedInput();
+	void redrawActiveField();
 	void stopPlay();
 	void setDelay(uint32 ticks);
 
