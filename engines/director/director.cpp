@@ -339,8 +339,14 @@ void DirectorEngine::setVersion(uint16 version) {
 		return;
 
 	debug("Switching to Director v%d", version);
+	bool needXtras = _version < 500 && version >= 500;
 	_version = version;
 	_lingo->reloadBuiltIns();
+
+	// A game without a recognised projector starts out as D4, so
+	// loadInitialMovie() has not looked into the Xtras folder
+	if (needXtras && _stage)
+		_stage->loadXtrasFromPath();
 }
 
 #ifndef USE_IMGUI
