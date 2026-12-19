@@ -23,6 +23,7 @@
 #define DIRECTOR_SOUND_H
 
 #include "audio/mixer.h"
+#include "common/list.h"
 
 namespace Audio {
 	class AudioStream;
@@ -184,11 +185,14 @@ struct SoundChannel {
 	// a stop at the end of a loop.
 	Audio::LoopableAudioStream *loopPtr;
 
+	// The sound came from the FPlay XCMD, whose loops only FPlay itself ends
+	bool fromFPlay;
+
 	// The length of the playing sound in milliseconds, 0 if not known
 	uint32 lengthMs;
 
 	SoundChannel(): handle(), lastPlayedSound(SoundID()), lastPlayedWindow(nullptr), stopOnZero(true), fromLastMovie(false), volume(255), originalRate(-1),
-		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), puppetWindow(nullptr), newPuppet(false), puppetOneFrame(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), lengthMs(0),
+		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), puppetWindow(nullptr), newPuppet(false), puppetOneFrame(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), fromFPlay(false), lengthMs(0),
 		lastCuePointIndex(-1) {}
 };
 
@@ -205,7 +209,12 @@ private:
 	Audio::PCSpeaker *_speaker;
 
 	// these two were used in fplay xobj
-	Common::Queue<Common::String> _fplayQueue;
+	struct FPlayEntry {
+		Common::String name;
+		bool looping;
+		FPlayEntry(const Common::String &n) : name(n), looping(false) {}
+	};
+	Common::List<FPlayEntry> _fplayQueue;
 	Common::String _currentSoundName;
 
 	bool _enable;

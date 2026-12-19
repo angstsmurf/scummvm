@@ -176,6 +176,7 @@ void DirectorSound::playStream(Audio::AudioStream &stream, int soundChannel) {
 		_mixer->setChannelRate(_channels[soundChannel]->handle, _channels[soundChannel]->originalRate*_channels[soundChannel]->pitchShiftPercent/100);
 	}
 	_channels[soundChannel]->fromLastMovie = false;
+	_channels[soundChannel]->fromFPlay = false;
 }
 
 void DirectorSound::playSound(SoundID soundID, int soundChannel, bool forPuppet, Window *source) {
@@ -270,7 +271,7 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 			// A looping sound ends after the current loop iteration, from D3
 			// on (Mac L-Zone 0x15a4c, Win YBR waveOutBreakLoop at 1058:1ba6)
 			// If there is a loopable stream specified, set the loop to expire by itself
-			if (_channels[soundChannel]->loopPtr) {
+			if (_channels[soundChannel]->loopPtr && !_channels[soundChannel]->fromFPlay) {
 				debugC(5, kDebugSound, "DirectorSound::playCastMember(): telling loop in channel %d to stop", soundChannel);
 				_channels[soundChannel]->loopPtr->setRemainingIterations(1);
 				_channels[soundChannel]->loopPtr = nullptr;
@@ -500,7 +501,7 @@ uint32 DirectorSound::getChannelEndTime(int soundChannel) {
 }
 
 bool DirectorSound::hasLoopToRelease(int soundChannel) {
-	return assertChannel(soundChannel) && _channels[soundChannel]->loopPtr;
+	return assertChannel(soundChannel) && _channels[soundChannel]->loopPtr && !_channels[soundChannel]->fromFPlay;
 }
 
 SoundID DirectorSound::getLastPlayedSound(int soundChannel) {
@@ -876,81 +877,89 @@ void DirectorSound::playChannelSound(CastMemberID memberID, int soundChannel) {
 }
 
 void DirectorSound::playFPlaySound() {
-	if (_fplayQueue.empty())
-		return;
-	// only when the previous sound is finished, shall we play next one
-	if (isChannelActive(1))
-		return;
+	// Farallon's sound driver plays the queued sounds one after another,
+	// starting the next one when the previous one ends
+	while (!_fplayQueue.empty() && !isChannelActive(1)) {
+		FPlayEntry entry = _fplayQueue.front();
+		_fplayQueue.pop_front();
+		debugC(5, kDebugSound, "DirectorSound::playFPlaySound(): playing '%s', looping %d", entry.name.c_str(), entry.looping);
 
-	Common::String sndName = _fplayQueue.pop();
-	if (sndName.equalsIgnoreCase("stop")) {
-		stopSound(1);
-		_currentSoundName = "";
+		uint32 tag = MKTAG('s', 'n', 'd', ' ');
+		uint id = 0xFFFF;
+		Archive *archive = nullptr;
 
-		if (_fplayQueue.empty())
-			return;
-		else
-			sndName = _fplayQueue.pop();
-	}
-
-	uint32 tag = MKTAG('s', 'n', 'd', ' ');
-	uint id = 0xFFFF;
-	Archive *archive = nullptr;
-
-	// iterate opened ResFiles
-	for (auto &it : g_director->_allOpenResFiles) {
-		id = g_director->_allSeenResFiles[it]->findResourceID(tag, sndName, true);
-		if (id != 0xFFFF) {
-			archive = g_director->_allSeenResFiles[it].get();
-			break;
+		// iterate opened ResFiles
+		for (auto &it : g_director->_allOpenResFiles) {
+			id = g_director->_allSeenResFiles[it]->findResourceID(tag, entry.name, true);
+			if (id != 0xFFFF) {
+				archive = g_director->_allSeenResFiles[it].get();
+				break;
+			}
 		}
-	}
 
-	if (id == 0xFFFF) {
-		warning("DirectorSound:playFPlaySound: can not find sound %s", sndName.c_str());
-		return;
-	}
+		if (id == 0xFFFF) {
+			warning("DirectorSound:playFPlaySound: can not find sound %s", entry.name.c_str());
+			continue;
+		}
 
-	Common::SeekableReadStreamEndian *sndData = archive->getResource(tag, id);
-	if (sndData != nullptr) {
+		Common::SeekableReadStreamEndian *sndData = archive->getResource(tag, id);
+		if (!sndData)
+			continue;
+
 		SNDDecoder ad;
 		ad.loadStream(*sndData);
 		delete sndData;
 
-		Audio::AudioStream *as;
-		bool looping = false;
-
-		if (!_fplayQueue.empty() && _fplayQueue.front().equalsIgnoreCase("continuous")) {
-			_fplayQueue.pop();
-			looping = true;
-		}
-
 		// FPlay is controlled by Lingo, not the score, like a puppet,
 		// so we'll get the puppet version of the stream.
-		as = ad.getAudioStream(looping, true);
-
+		Audio::AudioStream *as = ad.getAudioStream(entry.looping, true);
 		if (!as) {
 			warning("DirectorSound:playFPlaySound: failed to get audio stream");
-			return;
+			continue;
 		}
 
 		// update current playing sound
-		_currentSoundName = sndName;
+		_currentSoundName = entry.name;
 
 		playStream(*as, 1);
-	}
+		// Keep the loop, so that a sound queued after it can end it
+		_channels[1]->loopPtr = entry.looping ? dynamic_cast<Audio::LoopableAudioStream *>(as) : nullptr;
+		_channels[1]->fromFPlay = true;
 
-	// Set the last played sound so that cast member 0 in the sound channel doesn't stop this file.
-	setLastPlayedSound(1, SoundID(), false);
+		// Set the last played sound so that cast member 0 in the sound channel doesn't stop this file.
+		setLastPlayedSound(1, SoundID(), false);
+	}
 }
 
 void DirectorSound::playFPlaySound(const Common::Array<Common::String> &fplayList) {
-	for (uint i = 0; i < fplayList.size(); i++)
-		_fplayQueue.push(fplayList[i]);
+	// The FPlay XCMD of Farallon's FPlay 2.0.3 (Spaceship Warlock) passes each
+	// argument to its sound driver in turn (control codes 1000-1002):
+	// - "stop" stops the sound and empties the queue
+	// - "continuous" makes the last queued sound loop
+	// - a sound name is added to the end of the queue. It does not interrupt
+	//   the sound that is playing, but ends the loop of the last queued
+	//   sound, so that a looping sound finishes its current pass first.
+	for (uint i = 0; i < fplayList.size(); i++) {
+		const Common::String &arg = fplayList[i];
+		debugC(5, kDebugSound, "DirectorSound::playFPlaySound(): '%s'", arg.c_str());
 
-	// stop the previous sound, because new one is coming
-	if (isChannelActive(1))
-		stopSound(1);
+		if (arg.equalsIgnoreCase("stop")) {
+			_fplayQueue.clear();
+			stopSound(1);
+			_currentSoundName = "";
+		} else if (arg.equalsIgnoreCase("continuous")) {
+			if (!_fplayQueue.empty())
+				_fplayQueue.back().looping = true;
+		} else {
+			if (!_fplayQueue.empty()) {
+				_fplayQueue.back().looping = false;
+			} else if (isChannelActive(1) && _channels[1]->loopPtr) {
+				_channels[1]->loopPtr->setRemainingIterations(1);
+				_channels[1]->loopPtr = nullptr;
+			}
+			_fplayQueue.push_back(FPlayEntry(arg));
+		}
+	}
 
 	playFPlaySound();
 }
