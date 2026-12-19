@@ -77,6 +77,9 @@ public:
 	uint getMovieTotalTime();
 	uint getMovieTotalTimeMillis();
 	void seekMovie(int stamp);
+	void seekToMillis(uint ms);
+	void setVolume(int volume);
+	byte getVolume() const { return _volume; }
 	void setStartTime(int stamp);
 	void setStopTime(int stamp);
 	void setMovieTime(int units);
@@ -113,6 +116,7 @@ public:
 	bool _crop;
 	bool _center;
 	bool _preload;
+	byte _volume = 255;
 	int _scaleX, _scaleY;	// D7+: playback size percentages [x, y]; [100, 100] = original size
 	bool _showControls;
 	bool _directToStage;

@@ -39,6 +39,7 @@ class MacWindowManager;
 namespace Director {
 
 class Channel;
+class VideoControllers;
 class MacArchive;
 class Window;
 struct MacShape;
@@ -163,6 +164,7 @@ public:
 
 	DirectorEngine *getVM() const { return _vm; }
 	Graphics::MacWindow *getMacWindow() const { return _window; }
+	VideoControllers *getVideoControllers() const { return _videoControllers; }
 	Movie *getCurrentMovie() const { return _currentMovie; }
 	// Temporarily retarget the current movie when stepping an embedded movie
 	// so getCurrentMovie()-based context (go, globals, events) points at it.
@@ -304,6 +306,7 @@ private:
 	Common::Array<LingoState *> _frozenLingoStates;
 	LingoState *_lingoPlayState;
 	bool _isStage;
+	VideoControllers *_videoControllers;
 	Movie *_currentMovie;
 	Common::String _currentPath;
 	Common::StringArray _movieQueue;

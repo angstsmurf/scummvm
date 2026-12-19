@@ -198,6 +198,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId, Digita
 	_scaleY = source._scaleY;
 	_preload = source._preload;
 	_showControls = source._showControls;
+	_volume = source._volume;
 	_directToStage = source._directToStage;
 	_avimovie = source._avimovie;
 	_qtmovie = source._qtmovie;
@@ -523,6 +524,7 @@ bool DigitalVideoCastMember::loadVideo(Common::String path) {
 		// Setting the initial rect to the actual movie dimensions
 		_initialRect.setWidth(_video->getWidth());
 		_initialRect.setHeight(_video->getHeight());
+		_video->setVolume(_volume);
 	}
 
 	return result;
@@ -942,6 +944,21 @@ void DigitalVideoCastMember::seekMovie(int stamp) {
 	afterSeek();
 }
 
+// Move without changing the startTime
+void DigitalVideoCastMember::seekToMillis(uint ms) {
+	if (!_video || !_channel)
+		return;
+
+	_video->seek(Audio::Timestamp(ms, _video->getDuration().framerate()));
+	afterSeek();
+}
+
+void DigitalVideoCastMember::setVolume(int volume) {
+	_volume = CLIP(volume, 0, 255);
+	if (_video)
+		_video->setVolume(_volume);
+}
+
 void DigitalVideoCastMember::setStartTime(int stamp) {
 	if (!_channel)
 		return;
@@ -1137,10 +1154,14 @@ Common::Rect DigitalVideoCastMember::getInitialRect() {
 			_initialRect = Common::Rect(ci->xtraRect.right - ci->xtraRect.left, ci->xtraRect.bottom - ci->xtraRect.top);
 	}
 	Common::Rect rect = _initialRect;
+	// A movie with only sound has no size of its own, but its control bar
+	// has. Checked in D4 for Windows.
+	if (_cast->_version >= kFileVer400 && _showControls && _directToStage && _videoType == kDVQuickTime && _video && _video->getWidth() == 0)
+		rect = Common::Rect(160, 1);
 	if (_scaleX > 0 && _scaleX != 100)
-		rect.setWidth(_initialRect.width() * _scaleX / 100);
+		rect.setWidth(rect.width() * _scaleX / 100);
 	if (_scaleY > 0 && _scaleY != 100)
-		rect.setHeight(_initialRect.height() * _scaleY / 100);
+		rect.setHeight(rect.height() * _scaleY / 100);
 	return rect;
 }
 

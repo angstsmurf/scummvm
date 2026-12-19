@@ -36,6 +36,7 @@
 #include "director/score.h"
 #include "director/channel.h"
 #include "director/sprite.h"
+#include "director/videocontroller.h"
 #include "director/window.h"
 #include "director/util.h"
 #include "director/castmember/castmember.h"
@@ -277,6 +278,9 @@ bool Movie::processSysEvent(Common::Event &event) {
 	if (_inGuiMessageBox) {
 		return false;
 	}
+
+	if (!_isEmbedded && _window->getVideoControllers()->processEvent(event))
+		return true;
 
 	Score *sc = getScore();
 	if (sc->getCurrentFrameNum() > sc->getFramesNum()) {

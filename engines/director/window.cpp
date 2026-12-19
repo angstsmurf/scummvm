@@ -34,6 +34,7 @@
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-profiler.h"
 #include "director/movie.h"
+#include "director/videocontroller.h"
 #include "director/window.h"
 #include "director/score.h"
 #include "director/channel.h"
@@ -60,6 +61,7 @@ Window::Window(int id, bool scrollable, bool resizable, bool editable, Graphics:
 	_stageColor = _wm->_colorBlack;
 	_puppetTransition = nullptr;
 	_soundManager = new DirectorSound(this);
+	_videoControllers = new VideoControllers(this);
 	_lingoState = new LingoState;
 	_lingoPlayState = nullptr;
 
@@ -92,6 +94,7 @@ Window::~Window() {
 	if (_lingoPlayState)
 		delete _lingoPlayState;
 	delete _soundManager;
+	delete _videoControllers;
 	delete _currentMovie;
 	for (uint i = 0; i < _frozenLingoStates.size(); i++)
 		delete _frozenLingoStates[i];
@@ -406,6 +409,8 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
 		}
 	}
+
+	_videoControllers->render(blitTo, forceRedraw);
 
 	Common::List<Common::Rect> &dirtyRects = _window->getDirtyRectList();
 
