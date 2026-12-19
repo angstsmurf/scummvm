@@ -1145,6 +1145,19 @@ void Cast::saveCastData(Common::SeekableWriteStream *writeStream, Resource *res)
 	}*/
 }
 
+// The strings of the cast info are kept in UTF-8, see InfoEntry::readString()
+static Common::String encodeInfoString(const Common::String &str) {
+	Movie *movie = g_director->getCurrentMovie();
+	if (!movie || !movie->getCast())
+		return str;
+	return movie->getCast()->encodeString(str.decode(Common::kUtf8));
+}
+
+static uint32 infoStringLength(const Common::String &str) {
+	// With the length byte of a Pascal string, or the terminator of a C string
+	return str.empty() ? 0 : encodeInfoString(str).size() + 1;
+}
+
 void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId) {
 	// The structure of the CastMemberInfo is as follows:
 	// First some headers: offset, unknown and flags, and then a count of strings to be read
@@ -1181,26 +1194,26 @@ void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId
 			break;
 
 		case 0:
-			castInfo.strings[0].writeString(ci->script, false);
+			castInfo.strings[0].writeString(encodeInfoString(ci->script), false);
 			break;
 
 		case 1:
-			castInfo.strings[1].writeString(ci->name);
+			castInfo.strings[1].writeString(encodeInfoString(ci->name));
 			break;
 
 		case 2:
-			castInfo.strings[2].writeString(ci->directory);
+			castInfo.strings[2].writeString(encodeInfoString(ci->directory));
 			break;
 
 		case 3:
-			castInfo.strings[3].writeString(ci->fileName);
+			castInfo.strings[3].writeString(encodeInfoString(ci->fileName));
 			break;
 
 		case 4:
 			if (_version < kFileVer500)
-				castInfo.strings[4].writeString(ci->fileType);
+				castInfo.strings[4].writeString(encodeInfoString(ci->fileType));
 			else
-				castInfo.strings[4].writeString(ci->propInit, false);
+				castInfo.strings[4].writeString(encodeInfoString(ci->propInit), false);
 			break;
 
 		case 5:
@@ -1248,7 +1261,7 @@ void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId
 			break;
 
 		case 10:
-			castInfo.strings[10].writeString(ci->xtraDisplayName, false);
+			castInfo.strings[10].writeString(encodeInfoString(ci->xtraDisplayName), false);
 			break;
 
 		case 11:
@@ -1284,7 +1297,7 @@ void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId
 			break;
 
 		case 16:
-			castInfo.strings[16].writeString(ci->mediaFormatName);
+			castInfo.strings[16].writeString(encodeInfoString(ci->mediaFormatName));
 			break;
 
 		case 17:
@@ -1298,12 +1311,11 @@ void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId
 			break;
 
 		case 19:
-			castInfo.strings[19].writeString(ci->modifiedBy, false);
+			castInfo.strings[19].writeString(encodeInfoString(ci->modifiedBy), false);
 			break;
 
 		case 20:
-			castInfo.strings[20].data = (byte *)malloc(castInfo.strings[20].len);
-			castInfo.strings[20].writeString(ci->comments);
+			castInfo.strings[20].writeString(encodeInfoString(ci->comments));
 			break;
 
 		case 21:
@@ -1402,22 +1414,22 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		return 0;
 
 	case 0:
-		return ci->script.size();		// not pascal string
+		return encodeInfoString(ci->script).size();		// not pascal string
 
 	case 1:
-		return ci->name.size() ? ci->name.size() + 1 : 0;		// pascal string
+		return infoStringLength(ci->name);		// pascal string
 
 	case 2:
-		return ci->directory.size() ? ci->directory.size() + 1 : 0;		// pascal string
+		return infoStringLength(ci->directory);		// pascal string
 
 	case 3:
-		return ci->fileName.size() ? ci->fileName.size() + 1 : 0;		// pascal string
+		return infoStringLength(ci->fileName);		// pascal string
 
 	case 4:
 		if (_version < kFileVer500)
-			return ci->fileType.size() ? ci->fileType.size() + 1 : 0;			// pascal string
+			return infoStringLength(ci->fileType);			// pascal string
 		else
-			return ci->propInit.size() ? ci->propInit.size() + 1 : 0;			// C string with its terminator
+			return infoStringLength(ci->propInit);			// C string with its terminator
 
 	case 5:
 		// Need a better check to see if the script edit info is valid
@@ -1451,7 +1463,7 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		return sizeof(ci->xtraGuid);
 
 	case 10:
-		return ci->xtraDisplayName.size();
+		return infoStringLength(ci->xtraDisplayName);		// C string with its terminator
 
 	case 11:
 		return ci->bpTable.size();
@@ -1469,19 +1481,19 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		return sizeof(ci->guid);
 
 	case 16:
-		return ci->mediaFormatName.size();
+		return infoStringLength(ci->mediaFormatName);		// pascal string
 
 	case 17:
-		return 4;
+		return ci->creationTime ? 4 : 0;
 
 	case 18:
-		return 4;
+		return ci->modifiedTime ? 4 : 0;
 
 	case 19:
-		return ci->modifiedBy.size() ? ci->modifiedBy.size() + 1 : 0;		// C string with its terminator
+		return infoStringLength(ci->modifiedBy);		// C string with its terminator
 
 	case 20:
-		return ci->comments.size();
+		return infoStringLength(ci->comments);		// pascal string
 
 	case 21:
 		return sizeof(ci->imageQuality);
@@ -2406,6 +2418,25 @@ Common::U32String Cast::decodeString(const Common::String &str) {
 	}
 
 	return fixedStr.decode(encoding);
+}
+
+// The reverse of decodeString()
+Common::String Cast::encodeString(const Common::U32String &str) {
+	Common::CodePage encoding = getFileEncoding();
+	Common::String res = str.encode(encoding);
+
+	if (encoding == Common::kWindows1252) {
+		CharMap winChars;
+		for (auto &it : _macCharsToWin)
+			winChars[it._value] = it._key;
+
+		for (uint i = 0; i < res.size(); i++) {
+			if (winChars.contains(res[i]))
+				res.setChar(winChars[res[i]], i);
+		}
+	}
+
+	return res;
 }
 
 // Score order, 'Sord' resource
