@@ -99,6 +99,7 @@ MODULE_OBJS = \
 	lingo/xlibs/f/fadegammaupxcmd.o \
 	lingo/xlibs/f/fadegammaxcmd.o \
 	lingo/xlibs/f/fedracul.o \
+	lingo/xlibs/f/feibkdrp.o \
 	lingo/xlibs/f/feimasks.o \
 	lingo/xlibs/f/feiprefs.o \
 	lingo/xlibs/f/fileexists.o \

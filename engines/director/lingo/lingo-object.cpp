@@ -64,6 +64,7 @@
 #include "director/lingo/xlibs/f/fadegammaupxcmd.h"
 #include "director/lingo/xlibs/f/fadegammaxcmd.h"
 #include "director/lingo/xlibs/f/fedracul.h"
+#include "director/lingo/xlibs/f/feibkdrp.h"
 #include "director/lingo/xlibs/f/feimasks.h"
 #include "director/lingo/xlibs/f/feiprefs.h"
 #include "director/lingo/xlibs/f/fileexists.h"
@@ -327,6 +328,7 @@ static const struct XLibProto {
 	XLIBDEF(Ednox,				kXObj,			300),	// D3
 	XLIBDEF(EventQXObj,			kXObj,			400),	// D4
 	XLIBDEF(FEDraculXObj,		kXObj,			400),	// D4
+	XLIBDEF(FEIBkDrpXObj,		kXObj,			400),	// D4
 	XLIBDEF(FEIMasksXObj,		kXObj,			400),	// D4
 	XLIBDEF(FEIPrefsXObj,		kXObj,			400),	// D4
 	XLIBDEF(FSUtilXObj,			kXObj,			400),	// D4
