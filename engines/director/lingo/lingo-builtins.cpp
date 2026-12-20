@@ -4487,17 +4487,23 @@ void LB::b_offsetRect(int nargs) {
 	Datum hori = g_lingo->pop();
 	Datum rect = g_lingo->pop();
 
-	if (vert.type != INT || hori.type != INT || !(rect.type == RECT || (rect.type == ARRAY && rect.u.farr->arr.size() >= 4))) {
+	bool validOffsets = (vert.type == INT || vert.type == FLOAT) && (hori.type == INT || hori.type == FLOAT);
+	if (!validOffsets || !(rect.type == RECT || (rect.type == ARRAY && rect.u.farr->arr.size() >= 4))) {
 		warning("LB::b_offsetRect(): Invalid DatumType of inputs");
 		g_lingo->push(rect);
 		return;
 	}
 
+	// Checked in Director 4 and 5: the decimals of the offsets are dropped
+	// (1.6 moves the rect by 1 and -1.6 by -1).
+	int dx = hori.type == FLOAT ? (int)hori.u.f : hori.u.i;
+	int dy = vert.type == FLOAT ? (int)vert.u.f : vert.u.i;
+
 	LingoRect r(rect);
-	r.left += hori.u.i;
-	r.right += hori.u.i;
-	r.top += vert.u.i;
-	r.bottom += vert.u.i;
+	r.left += dx;
+	r.right += dx;
+	r.top += dy;
+	r.bottom += dy;
 	Datum res = r.toDatum();
 	res.type = rect.type;
 	g_lingo->push(res);
