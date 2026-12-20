@@ -820,8 +820,7 @@ void Surface::ditherFloyd(const byte *srcPalette, int srcPaletteCount, Surface *
 				format.colorToRGB(color, r, g, b);
 				break;
 			case 3:
-				color = *((const uint32 *)src);
-				color >>= 8;
+				color = READ_UINT24(src);
 				src += 3;
 				format.colorToRGB(color, r, g, b);
 				break;
