@@ -791,6 +791,12 @@ bool Sprite::checkSpriteType() {
 		return false;
 	}
 
+	// D5 scores give every member sprite type 16, and the D5 player draws
+	// nothing for one that Lingo sets to the old bitmap type 1 (T_UPDS01 in
+	// D5-unit). D6 isn't checked.
+	if (_spriteType == kBitmapSprite && g_director->getVersion() >= 500 && g_director->getVersion() < 600)
+		return false;
+
 	// The other way round as well: Director 3 draws nothing for a text
 	// sprite that shows a bitmap (the last page of the ClarisWorks Tour).
 	// Setting the castNum in D4 changes the type, so leave D4+ alone.
