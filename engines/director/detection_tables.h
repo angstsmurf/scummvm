@@ -5296,6 +5296,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 	// TRAC report #14854
 	WINGAME2("magiciansecrets1", "", "MAGIC1/MAGIC.EXE",	   "t:2328e6e10b16b66f80fc720f7ad6bebb", 1785085,
 									 "MOVIES/ESSENTL/ARC.MOV", "f:a03e62c0636d8325e05782f2e41aaefe",  845454, 404),
+	WINGAME2("magiciansecrets1", "", "MAGIC1/MAGIC.EXE",	   "t:42abfc29222b9c239a024aa34225b00a", 1812419,
+									 "MOVIES/ESSENTL/ARC.MOV", "b197c0fce3881fd8fa39e120f34c562e", 1092892, 404),
 
 	MACGAME2("magiciansecrets2", "", "MAGIC2/Magician's Secrets Vol. 2", "rt:082857ddc82a742aeee90aa7ed8e943a", 483490,
 									 "MAGIC2/TRICKS.DIR",		  		 "d:781d73f1262eec65e8b7119f73b0d464",  151194, 404),
