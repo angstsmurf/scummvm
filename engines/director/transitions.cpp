@@ -19,6 +19,7 @@
  *
  */
 
+#include "common/algorithm.h"
 #include "common/system.h"
 
 #include "graphics/managed_surface.h"
@@ -214,6 +215,12 @@ bool Window::checkTransitionAbort(TransParams &t) {
 	return t.abortPending;
 }
 
+// The Windows versions of Director 3 and 4 share their dissolve code
+static bool isWinD3D4() {
+	return g_director->getPlatform() == Common::kPlatformWindows &&
+		g_director->getVersion() >= 300 && g_director->getVersion() < 500;
+}
+
 void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, uint8 transArea, uint8 transChunkSize, TransitionType transType, CastMemberID paletteId) {
 	// Play a transition and return the number of subframes rendered
 	TransParams t;
@@ -281,12 +288,15 @@ void Window::playTransition(uint frame, RenderMode mode, uint16 transDuration, u
 		if (clipRect.isEmpty())
 			clipRect = Common::Rect(innerDims.width(), innerDims.height());
 
-		// Some transitions depend upon an even clipRect size
-		if (clipRect.width() % 2 == 1)
-			clipRect.right += 1;
+		// Some transitions depend upon an even clipRect size. The cell size of the
+		// Windows dissolves depends on the exact one.
+		if (!isWinD3D4() || transProps[t.type].algo != kTransAlgoDissolve) {
+			if (clipRect.width() % 2 == 1)
+				clipRect.right += 1;
 
-		if (clipRect.height() % 2 == 1)
-			clipRect.bottom += 1;
+			if (clipRect.height() % 2 == 1)
+				clipRect.bottom += 1;
+		}
 
 		clipRect.clip(Common::Rect(innerDims.width(), innerDims.height()));
 
@@ -685,11 +695,165 @@ static uint32 randomSeed[33] = {
 	0x14000000UL, 0x32800000UL, 0x48000000UL, 0xa3000000UL
 };
 
+template<typename T>
+static void blendPixelBits(Graphics::ManagedSurface *dst, const Graphics::ManagedSurface *src, int x, int y, T mask) {
+	T *d = (T *)dst->getBasePtr(x, y);
+	const T *s = (const T *)src->getBasePtr(x, y);
+
+	*d = (*d & ~mask) | (*s & mask);
+}
+
+// Copy one cell of the dissolve grid. A negative xStepSize is the number of cells
+// per pixel, and pixmask holds the bits of each of them.
+static void dissolveCell(Graphics::ManagedSurface *dst, const Graphics::ManagedSurface *src, const Common::Rect &clipRect,
+		uint x, uint y, int xStepSize, int yStepSize, const byte *pixmask) {
+	if (xStepSize >= 1) {
+		x *= xStepSize;
+		y *= yStepSize;
+
+		if (x >= (uint)clipRect.width() || y >= (uint)clipRect.height())
+			return;
+
+		Common::Rect r(xStepSize, yStepSize);
+		r.moveTo(clipRect.left + x, clipRect.top + y);
+		r.clip(clipRect);
+
+		if (!r.isEmpty())
+			dst->copyRectToSurface(*src, r.left, r.top, r);
+		return;
+	}
+
+	byte mask = pixmask[x % -xStepSize];
+	x = clipRect.left + x / -xStepSize;
+	y += clipRect.top;
+
+	// In high and true color, the mask applies to every byte of the pixel
+	switch (dst->format.bytesPerPixel) {
+	case 1:
+		blendPixelBits<byte>(dst, src, x, y, mask);
+		break;
+	case 2:
+		blendPixelBits<uint16>(dst, src, x, y, mask * 0x0101);
+		break;
+	default:
+		blendPixelBits<uint32>(dst, src, x, y, mask * 0x01010101U);
+		break;
+	}
+}
+
+static uint bitLength(uint n) {
+	uint bits = 0;
+
+	for (; n; n >>= 1)
+		bits++;
+	return bits;
+}
+
+// Dissolves as in Director 3 and 4 for Windows. These always copy whole cells of at
+// least one pixel, and larger ones in large areas.
+void Window::dissolveTransWin(TransParams &t, Common::Rect &clipRect, Graphics::ManagedSurface *nextFrame) {
+	uint w = clipRect.width();
+	uint h = clipRect.height();
+	uint cellW = t.chunkSize;
+	uint cellH = t.chunkSize;
+
+	if (clipRect.isEmpty())
+		return;
+
+	switch (t.type) {
+	case kTransDissolveBoxyRects:
+		if (w < h)
+			cellH = h / MAX<uint>(w / t.chunkSize, 1);
+		else
+			cellW = w / MAX<uint>(h / t.chunkSize, 1);
+		break;
+
+	case kTransDissolveBoxySquares:
+		break;
+
+	case kTransRandomRows:
+		cellW = w;
+		break;
+
+	case kTransRandomColumns:
+		cellH = h;
+		break;
+
+	default:
+		// Pixels and bits
+		if (t.type == kTransDissolveBitsFast || t.type == kTransDissolveBits)
+			cellW /= MAX<uint>(g_director->_colorDepth, 1);
+
+		if (w * h >= 0x10000)
+			cellW = MAX<uint>(cellW, 3);
+		else if (w * h >= 0x1000)
+			cellW = MAX<uint>(cellW, 2);
+		else
+			cellW = MAX<uint>(cellW, 1);
+
+		// Less than two quarters of a second
+		if (t.duration < 500)
+			cellW *= 2;
+
+		cellH = cellW;
+		break;
+	}
+
+	uint cols = (w + cellW - 1) / cellW;
+	uint rows = (h + cellH - 1) / cellH;
+	uint colBits = bitLength(cols - 1);
+	uint rowBits = bitLength(rows - 1);
+	uint32 seed = randomSeed[MAX<uint>(colBits + rowBits, 2)];
+	uint32 rnd = 1;
+	uint x = 0, y = 0;
+
+	// Every step copies as many cells as the shorter side has. Director 3 joins steps
+	// until each takes at least 55 ms. Director 4 doesn't, but steps that fall within
+	// the same tick can't be told apart, so only draw the screen once for those.
+	uint winSteps = MAX(cols, rows);
+	uint cellsPerStep = MIN(cols, rows);
+	uint minStepTime = g_director->getVersion() < 400 ? 55 : 17;
+	t.steps = CLIP<uint>(MAX<uint>(t.duration, 250) / minStepTime, 1, winSteps);
+
+	uint winStep = 0;
+	for (int i = 0; i < t.steps; i++) {
+		for (uint winStepEnd = winSteps * (i + 1) / t.steps; winStep < winStepEnd; winStep++) {
+			for (uint cell = 0; cell < cellsPerStep; cell++) {
+				dissolveCell(_window->getSurface(), nextFrame, clipRect, x, y, cellW, cellH, nullptr);
+
+				// The column comes from the low bits, the row from the high ones
+				do {
+					rnd = (rnd & 1) ? (rnd >> 1) ^ seed : rnd >> 1;
+					x = rnd & ((1 << colBits) - 1);
+					y = (rnd >> colBits) & ((1 << rowBits) - 1);
+				} while (x >= cols || y >= rows);
+			}
+		}
+
+		stepTransition(t, i);
+
+		g_lingo->executePerFrameHook(t.frame, i + 1, false);
+
+		if (checkTransitionAbort(t)) {
+			exitTransition(t, nextFrame, clipRect);
+			break;
+		}
+
+		waitForTransitionStep(t, i + 1);
+	}
+}
+
 void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::ManagedSurface *nextFrame) {
+	if (isWinD3D4()) {
+		dissolveTransWin(t, clipRect, nextFrame);
+		return;
+	}
+
 	Graphics::ManagedSurface *composeSurface = _window->getSurface();
 	uint w = clipRect.width();
 	uint h = clipRect.height();
 	uint realw = w, realh = h;
+	bool singleCells = false;
 	byte pixmask[8];
 	memset(pixmask, 0, 8);
 
@@ -698,8 +862,14 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 	t.yStepSize = 1;
 
 	switch (t.type) {
+	case kTransDissolvePixelsFast:
+	case kTransDissolvePixels:
+		singleCells = true;
+		break;
+
 	case kTransDissolveBitsFast:
 	case kTransDissolveBits:
+		singleCells = true;
 		if (t.chunkSize >= 32) {
 			w = (w + 3) >> 2;
 			t.xStepSize = 4;
@@ -766,16 +936,23 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 		break;
 	}
 
-	int vBits = getLog2(w);
-	int hBits = getLog2(h);
+	// Director 3 and 4 on the Mac (OVWD 104) take the column from the low bits of the
+	// random number and the row from the high bits, and number the bits of a byte from the
+	// left. The other dissolves use different code there.
+	bool macOrder = singleCells && w > 1 && h > 1 && g_director->getPlatform() == Common::kPlatformMacintosh &&
+		g_director->getVersion() >= 300 && g_director->getVersion() < 500;
+
+	if (macOrder && t.xStepSize < 0)
+		Common::reverse(pixmask, pixmask - t.xStepSize);
+
+	int vBits = getLog2(macOrder ? w - 1 : w);
+	int hBits = getLog2(macOrder ? h - 1 : h);
 	uint32 rnd, seed;
 
 	if (hBits <= 0 || vBits <= 0)
 		return;
 
 	rnd = seed = randomSeed[hBits + vBits];
-	int hMask = (1L << hBits) - 1;
-	int vShift = hBits;
 
 	// Calculate steps
 	uint32 pixPerStepInit = 1;
@@ -787,8 +964,6 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 	}
 	bitSteps++;
 
-	Common::Rect r(MAX(1, t.xStepSize), t.yStepSize);
-
 	int bitIndex = -1;
 	for (int i = 0; i < t.steps; i++) {
 		int bitEndIndex = (bitSteps - 1) * (i + 1) / t.steps;
@@ -797,53 +972,18 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 			bitIndex++;
 			uint32 pixPerStep = pixPerStepInit;
 			do {
-				uint32 x = (rnd - 1) >> vShift;
-				uint32 y = (rnd - 1) & hMask;
-				byte mask = 0;
+				uint32 x, y;
 
-				r.setWidth(MAX(1, t.xStepSize));
-				r.setHeight(t.yStepSize);
-
-				if (x < w && y < h) {
-					if (t.xStepSize >= 1) {
-						x = x * t.xStepSize;
-						y = y * t.yStepSize;
-
-						if (x < realw && y < realh) {
-							x += clipRect.left;
-							y += clipRect.top;
-							r.moveTo(x, y);
-							r.clip(clipRect);
-
-							if (!r.isEmpty())
-								composeSurface->copyRectToSurface(*nextFrame, x, y, r);
-						}
-					} else {
-						mask = pixmask[x % -t.xStepSize];
-						x = x / -t.xStepSize;
-
-						x += clipRect.left;
-						y += clipRect.top;
-
-						if (g_director->_pixelformat.bytesPerPixel == 1) {
-							byte *dst = (byte *)composeSurface->getBasePtr(x, y);
-							byte *src = (byte *)nextFrame->getBasePtr(x, y);
-
-							*dst = ((*dst & ~mask) | (*src & mask)) & 0xff;
-						} else if (g_director->_pixelformat.bytesPerPixel == 2) {
-							uint16 *dst = (uint16 *)composeSurface->getBasePtr(x, y);
-							uint16 *src = (uint16 *)nextFrame->getBasePtr(x, y);
-
-							*dst = ((*dst & ~mask) | (*src & mask)) & 0xff;
-						} else {
-							uint32 *dst = (uint32 *)composeSurface->getBasePtr(x, y);
-							uint32 *src = (uint32 *)nextFrame->getBasePtr(x, y);
-
-							*dst = ((*dst & ~mask) | (*src & mask)) & 0xff;
-
-						}
-					}
+				if (macOrder) {
+					x = rnd & ((1L << vBits) - 1);
+					y = rnd >> vBits;
+				} else {
+					x = (rnd - 1) >> hBits;
+					y = (rnd - 1) & ((1L << hBits) - 1);
 				}
+
+				if (x < w && y < h)
+					dissolveCell(composeSurface, nextFrame, clipRect, x, y, t.xStepSize, t.yStepSize, pixmask);
 
 				rnd = (rnd & 1) ? (rnd >> 1) ^ seed : rnd >> 1;
 
@@ -854,6 +994,11 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 				}
 			} while (rnd != seed);
 		}
+
+		// The random number is never 0, so the first cell comes last
+		if (macOrder && i == t.steps - 1)
+			dissolveCell(composeSurface, nextFrame, clipRect, 0, 0, t.xStepSize, t.yStepSize, pixmask);
+
 		stepTransition(t, i);
 
 		g_lingo->executePerFrameHook(t.frame, i + 1, false);
@@ -934,14 +1079,30 @@ static byte dissolvePatterns[][8] = {
 	{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }
 };
 
+// Director 3 and 4 for Windows. The last step copies the whole picture.
+static const byte dissolvePatternsWin[][8] = {
+	{ 0x88, 0x00, 0x00, 0x00, 0x88, 0x00, 0x00, 0x00 },
+	{ 0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00 },
+	{ 0xaa, 0x00, 0xaa, 0x00, 0xaa, 0x00, 0xaa, 0x00 },
+	{ 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55 },
+	{ 0xff, 0x55, 0xff, 0x55, 0xff, 0x55, 0xff, 0x55 },
+	{ 0xff, 0xdd, 0xff, 0xdd, 0xff, 0xdd, 0xff, 0xdd },
+	{ 0xff, 0xff, 0xff, 0xdd, 0xff, 0xff, 0xff, 0xdd },
+	{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }
+};
+
 void Window::dissolvePatternsTrans(TransParams &t, Common::Rect &clipRect, Graphics::ManagedSurface *nextFrame) {
 	Graphics::ManagedSurface *composeSurface = _window->getSurface();
 	int patternSteps = 64;
+	bool winPatterns = isWinD3D4();
+
+	if (winPatterns)
+		t.steps = ARRAYSIZE(dissolvePatternsWin);
 
 	for (int i = 0; i < t.steps; i++) {
 		int patternIndex = (patternSteps - 1) * (i + 1) / t.steps;
 		for (int y = clipRect.top; y < clipRect.bottom; y++) {
-			byte pat = dissolvePatterns[patternIndex][y % 8];
+			byte pat = winPatterns ? dissolvePatternsWin[i][y % 8] : dissolvePatterns[patternIndex][y % 8];
 			if (g_director->_pixelformat.bytesPerPixel == 1) {
 
 				byte *dst = (byte *)composeSurface->getBasePtr(clipRect.left, y);
