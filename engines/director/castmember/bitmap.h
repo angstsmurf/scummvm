@@ -88,6 +88,7 @@ public:
 	uint32 getBITDResourceSize();
 
 	bool _isPict = false;	// a picture member, see createPictureMember()
+	bool _isTransparent = false;	// its PICT leaves out the white pixels
 	Picture *_picture = nullptr;
 	Graphics::Surface *_ditheredImg;
 	Graphics::Surface *_matte;

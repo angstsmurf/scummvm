@@ -241,6 +241,7 @@ struct PictureReference {
 	// in the member's canvas coordinates
 	bool _hasRect = false;
 	Common::Rect _rect;
+	bool _isTransparent = false;	// a PICT with the transparent transfer mode
 	~PictureReference();
 };
 

@@ -177,6 +177,7 @@ MODULE_OBJS = \
 	lingo/xlibs/q/qtvr.o \
 	lingo/xlibs/q/quicktime.o \
 	lingo/xlibs/q/quitdialogxfcn.o \
+	lingo/xlibs/r/readpics.o \
 	lingo/xlibs/r/registercomponent.o \
 	lingo/xlibs/r/remixxcmd.o \
 	lingo/xlibs/r/rinaldixcmds.o \

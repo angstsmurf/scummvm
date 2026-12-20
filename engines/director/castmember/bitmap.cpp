@@ -1083,6 +1083,7 @@ PictureReference *BitmapCastMember::getPicture() const {
 	// so we'll make a copy of the Picture.
 	picture->_picture = new Picture(*_picture);
 	picture->_hasRect = true;
+	picture->_isTransparent = _isTransparent;
 	picture->_rect = _initialRect;
 
 	return picture;
@@ -1384,6 +1385,7 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			// This is a random PICT from somewhere,
 			// set the external flag so we remap the palette.
 			_external = true;
+			_isTransparent = d.u.picture->_isTransparent;
 			if (_isPict) {
 				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
 				_regX = _regY = 0;

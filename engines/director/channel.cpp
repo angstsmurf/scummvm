@@ -251,6 +251,17 @@ DirectorPlotData Channel::getPlotData() {
 			pd.backColor = matchColorD5(pd.backColor);
 	}
 
+	// A PICT with the transparent transfer mode is drawn without its white
+	// pixels and in its own colours: the boy in the intro of Me & My World is
+	// a copy ink sprite with foreColor and backColor 0
+	if (pd.srf && pd.ink == kInkTypeCopy && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
+			((BitmapCastMember *)_sprite->_cast)->_isPict && ((BitmapCastMember *)_sprite->_cast)->_isTransparent) {
+		pd.ink = kInkTypeBackgndTrans;
+		pd.foreColor = pd.colorBlack;
+		pd.backColor = pd.colorWhite;
+		pd.applyColor = false;
+	}
+
 	if (needsSrcAlpha(pd.srf))
 		pd.srcAlpha = true;
 
