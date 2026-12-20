@@ -230,7 +230,7 @@ void QTVR::m_mouseOver(int nargs) {
 
 		Common::Event event;
 
-		while (g_system->getEventManager()->pollEvent(event)) {
+		while (g_director->pollEvent(event)) {
 			if (Common::isMouseEvent(event)) {
 				pos = g_director->getCurrentWindow()->getMousePos();
 

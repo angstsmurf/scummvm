@@ -288,6 +288,8 @@ public:
 	// returned: it ends the polling and sets 'quit' to tell the caller to
 	// leave its loop.
 	bool pollModalEvent(Common::Event &event, bool &quit);
+	// A quit or return-to-launcher event has been seen
+	bool _quitSeen = false;
 	int getMacTicks();
 	Common::Array<Common::Event> _injectedEvents;
 	// A key was typed while Lingo was running. The original leaves it in the

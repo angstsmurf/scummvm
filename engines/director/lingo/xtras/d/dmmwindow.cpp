@@ -121,6 +121,7 @@ Datum DmmWindowXtraObject::getProp(const Common::String &propName) {
 }
 
 void DmmWindowXtra::open(ObjectType type, const Common::Path &path) {
+	g_dmmEnabled = false;
 	DmmWindowXtraObject::initMethods(xlibMethods);
 	DmmWindowXtraObject *xobj = new DmmWindowXtraObject(type);
 	if (type == kXtraObj) {

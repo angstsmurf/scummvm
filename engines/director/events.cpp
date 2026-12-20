@@ -19,6 +19,7 @@
  *
  */
 
+#include "common/config-manager.h"
 #include "common/events.h"
 #include "common/keyboard.h"
 #include "common/system.h"
@@ -61,7 +62,19 @@ bool DirectorEngine::pollEvent(Common::Event &event) {
 		event = _postedEvents.remove_at(0).event;
 		return true;
 	}
-	return g_system->getEventManager()->pollEvent(event);
+	bool result = g_system->getEventManager()->pollEvent(event);
+	// A modal loop of the window manager may have taken the event
+	if (!result && !_quitSeen && shouldQuit()) {
+		event = Common::Event();
+		event.type = Common::EVENT_QUIT;
+		result = true;
+	}
+	// Returning to the launcher ends the game in the same way
+	if (result && event.type == Common::EVENT_RETURN_TO_LAUNCHER)
+		event.type = Common::EVENT_QUIT;
+	if (result && event.type == Common::EVENT_QUIT)
+		_quitSeen = true;
+	return result;
 }
 
 void DirectorEngine::postEvent(const Common::Event &event, uint32 delay) {
@@ -144,12 +157,28 @@ void DirectorEngine::processEventQUIT() {
 		Common::U32String message = _("The game prevents quitting at this moment. Are you sure you want to quit anyway?");
 		GUI::MessageDialog dialog(message, _("Yes"), _("No"));
 
-		g_system->getEventManager()->resetQuit(); // Clear the quit event
+		// Clear the quit event, which would close the dialog
+		Common::EventManager *eventMan = g_system->getEventManager();
+		bool toLauncher = eventMan->shouldReturnToLauncher();
+		eventMan->resetQuit();
+		eventMan->resetReturnToLauncher();
 		_mixer->pauseAll(true);
 
 		int result = runModalDialog(dialog);
-		if (result == GUI::kMessageOK)
+		if (result == GUI::kMessageOK) {
 			_stage->getCurrentMovie()->getScore()->_playState = kPlayStopped;
+			if (toLauncher) {
+				// The user has already confirmed this
+				ConfMan.setBool("confirm_exit", false, Common::ConfigManager::kTransientDomain);
+				Common::Event event;
+				event.type = Common::EVENT_RETURN_TO_LAUNCHER;
+				eventMan->pushEvent(event);
+				while (!eventMan->shouldReturnToLauncher() && eventMan->pollEvent(event))
+					;
+			}
+		} else {
+			_quitSeen = false;
+		}
 		_mixer->pauseAll(false);
 	} else {
 		_stage->getCurrentMovie()->getScore()->_playState = kPlayStopped;

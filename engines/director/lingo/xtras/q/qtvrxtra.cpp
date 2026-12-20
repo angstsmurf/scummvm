@@ -464,7 +464,7 @@ void QtvrxtraXtra::m_QTVRMouseDown(int nargs) {
 	Common::Event event;
 	bool cont = true;
 
-	if (nargs != -1337 && g_system->getEventManager()->pollEvent(event)) {
+	if (nargs != -1337 && g_director->pollEvent(event)) {
 		if (event.type != Common::EVENT_LBUTTONDOWN)
 			cont = false;
 	}
@@ -497,7 +497,7 @@ void QtvrxtraXtra::m_QTVRMouseDown(int nargs) {
 
 		node = me->_video->getCurrentNodeID();
 
-		while (g_system->getEventManager()->pollEvent(event)) {
+		while (g_director->pollEvent(event)) {
 			me->_widget->processEvent(event);
 
 			if (event.type == Common::EVENT_LBUTTONUP)
@@ -588,7 +588,7 @@ void QtvrxtraXtra::m_QTVRMouseOver(int nargs) {
 
 		Common::Event event;
 
-		while (g_system->getEventManager()->pollEvent(event)) {
+		while (g_director->pollEvent(event)) {
 			if (Common::isMouseEvent(event)) {
 				pos = g_director->getCurrentWindow()->getMousePos();
 

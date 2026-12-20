@@ -232,6 +232,10 @@ Lingo::Lingo(DirectorEngine *vm) : _vm(vm) {
 
 Lingo::~Lingo() {
 	cleanupLingo();
+	// Their state must not reach the next game started from the launcher
+	OpenXLibsHash openXLibs = _openXLibs;
+	for (auto &it : openXLibs)
+		closeXLib(it._key);
 	cleanupFuncs();
 	cleanupMethods();
 	delete _compiler;
@@ -241,6 +245,8 @@ Lingo::~Lingo() {
 	for (auto &it : _openXtrasState) {
 		delete it._value;
 	}
+	if (g_lingo == this)
+		g_lingo = nullptr;
 }
 
 void Lingo::reloadBuiltIns() {
@@ -690,6 +696,12 @@ bool Lingo::execute(int targetFrame) {
 		// process events every so often
 		if (localCounter > 0 && localCounter % 100 == 0) {
 			_vm->processSysEvents();
+			// Quitting, or returning to the launcher, ends a loop that waits forever
+			if (_vm->_quitSeen && _vm->getStage()->getCurrentMovie() &&
+					_vm->getStage()->getCurrentMovie()->getScore()->_playState == kPlayStopped) {
+				_abort = true;
+				break;
+			}
 			// Also process update widgets!
 			Movie *movie = g_director->getCurrentMovie();
 			Score *score = movie->getScore();
