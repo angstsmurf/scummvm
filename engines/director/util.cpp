@@ -2055,6 +2055,11 @@ static int getCharEquality(Common::u32char_type_t ch) {
 	if (pl == Common::kPlatformWindows && lang != Common::JA_JPN && version < 900)
 		return equalityTableD6win[num];
 
+	// Assumed, not measured: Japanese Windows ignores the case of ASCII letters,
+	// as every measured version does, and compares the rest as it is
+	if (pl == Common::kPlatformWindows && lang == Common::JA_JPN && version < 900)
+		return num < 0x80 ? equalityTableD4win[num] : num;
+
 	warning("BUILDBOT: No equality table for Director version: %d-%s", version, Common::getLanguageCode(lang));
 	return num;
 }
