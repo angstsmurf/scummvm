@@ -356,6 +356,14 @@ FlashCastMember::FlashCastMember(Cast *cast, uint16 castId, XtraCastMember &sour
 			_regPoint = Common::Point(rect.width() / 2, rect.height() / 2);
 		}
 	}
+	// The playback options. Paula y el Imperio Romano waits for its logo, which
+	// has loop off, to stop playing.
+	if (data.size() >= 0x54 && READ_BE_UINT32(&data[0]) == MKTAG('F', 'L', 'S', 'H')) {
+		_settings["imageEnabled"] = Datum(READ_BE_UINT32(&data[0x44]) ? 1 : 0);
+		_settings["sound"] = Datum(READ_BE_UINT32(&data[0x48]) ? 1 : 0);
+		_settings["pausedAtStart"] = Datum(READ_BE_UINT32(&data[0x4c]) ? 1 : 0);
+		_settings["loop"] = Datum(READ_BE_UINT32(&data[0x50]) ? 1 : 0);
+	}
 	flashMembers().push_back(this);
 }
 
@@ -369,6 +377,7 @@ FlashCastMember::FlashCastMember(Cast *cast, uint16 castId, FlashCastMember &sou
 	_swfHeight = source._swfHeight;
 	_frameCount = source._frameCount;
 	_frameRate = source._frameRate;
+	_settings = source._settings;
 	_loaded = source._loaded;
 	if (cast == source._cast)
 		_children = source._children;
@@ -502,6 +511,8 @@ FlashInstance *FlashCastMember::getInstance(Channel *channel, bool create) {
 	inst->w = w;
 	inst->h = h;
 	inst->lastTick = g_system->getMillis();
+	if (getProp("pausedAtStart").asInt())
+		ruffle_player_stop(player);
 	g_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &inst->sound,
 		new FlashAudioStream(player, rate), -1, Audio::Mixer::kMaxChannelVolume, 0, DisposeAfterUse::YES);
 	_instances.push_back(inst);
@@ -533,6 +544,14 @@ void FlashCastMember::endPass(Score *score) {
 	}
 }
 
+// Stops a movie that has reached its last frame
+static bool stopAtEnd(RufflePlayer *player) {
+	if (!ruffle_player_is_playing(player) || ruffle_player_current_frame(player) < ruffle_player_total_frames(player))
+		return false;
+	ruffle_player_stop(player);
+	return true;
+}
+
 bool FlashCastMember::tick(Score *score, Channel *channel) {
 	FlashInstance *inst = getInstance(channel);
 	if (!inst)
@@ -543,8 +562,21 @@ bool FlashCastMember::tick(Score *score, Channel *channel) {
 	uint32 now = g_system->getMillis();
 	uint32 dt = MIN<uint32>(now - inst->lastTick, 200);
 	inst->lastTick = now;
-	if (dt)
+	if (dt && !getProp("loop").asInt()) {
+		// Without the loop option the movie stops at its last frame, so go
+		// on by no more than a frame at a time
+		uint32 step = _frameRate > 0 ? MAX<uint32>(1, (uint32)(1000 / _frameRate)) : dt;
+		while (dt > 0 && !stopAtEnd(inst->player)) {
+			uint32 part = MIN(dt, step);
+			ruffle_player_tick(inst->player, part);
+			dt -= part;
+		}
+		// Clips inside the movie go on
+		if (dt)
+			ruffle_player_tick(inst->player, dt);
+	} else if (dt) {
 		ruffle_player_tick(inst->player, dt);
+	}
 	for (uint i = 0; i < inst->pendingVars.size();) {
 		if (ruffle_player_set_variable(inst->player, inst->pendingVars[i].first.c_str(), inst->pendingVars[i].second.c_str())) {
 			debugC(3, kDebugLingoExec, "FlashCastMember: late setVariable %s = %s", inst->pendingVars[i].first.c_str(), inst->pendingVars[i].second.c_str());
@@ -734,6 +766,9 @@ bool FlashCastMember::callSpriteMethod(Channel *channel, const Common::String &n
 		if (frame)
 			ruffle_player_goto_frame(p, frame);
 	} else if (name.equalsIgnoreCase("play")) {
+		// A movie that has stopped at its end starts over
+		if (!getProp("loop").asInt() && ruffle_player_total_frames(p) > 1 && ruffle_player_current_frame(p) >= ruffle_player_total_frames(p))
+			ruffle_player_goto_frame(p, 1);
 		ruffle_player_play(p);
 	} else if (name.equalsIgnoreCase("stop")) {
 		ruffle_player_stop(p);
