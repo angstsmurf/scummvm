@@ -36,6 +36,7 @@
  *
  * USED IN:
  * Egypt: Voyage to the Land of the Pharaohs (Win, Mac)
+ * Bibleland.com (D5)
  *
  **************************************************/
 
@@ -78,42 +79,43 @@ namespace Director {
 const char *V12dbeXtra::xlibName = "V12dbe";
 const XlibFileDesc V12dbeXtra::fileNames[] = {
 	{ "V12-DBE for Director",   nullptr },
+	{ "V12dbe",   nullptr },	// 1.x
 	{ "V12-DBE for Director.Xtr",   nullptr },
 	{ nullptr,        nullptr },
 };
 
 static MethodProto xlibMethods[] = {
-	{ "new",				V12dbeXtra::m_new,		 -1, 0,	700 },
-	{ "mBuild",				V12dbeXtra::m_mBuild,		 -1, 0,	700 },
-	{ "mCloneDatabase",				V12dbeXtra::m_mCloneDatabase,		 1, 1,	700 },
-	{ "mCreateField",				V12dbeXtra::m_mCreateField,		 -1, 0,	700 },
-	{ "mCreateFullIndex",				V12dbeXtra::m_mCreateFullIndex,		 -1, 0,	700 },
-	{ "mCreateIndex",				V12dbeXtra::m_mCreateIndex,		 -1, 0,	700 },
-	{ "mCreateTable",				V12dbeXtra::m_mCreateTable,		 1, 1,	700 },
-	{ "mCustom",				V12dbeXtra::m_mCustom,		 -1, 0,	700 },
-	{ "mDeleteTable",				V12dbeXtra::m_mDeleteTable,		 1, 1,	700 },
-	{ "mDumpStructure",				V12dbeXtra::m_mDumpStructure,		 -1, 0,	700 },
-	{ "mEditDBStructure",				V12dbeXtra::m_mEditDBStructure,		 0, 0,	700 },
-	{ "mGetPropertyNames",				V12dbeXtra::m_mGetPropertyNames,		 -1, 0,	700 },
-	{ "mGetProperty",				V12dbeXtra::m_mGetProperty,		 1, 1,	700 },
-	{ "mGetRef",				V12dbeXtra::m_mGetRef,		 0, 0,	700 },
-	{ "mPackDatabase",				V12dbeXtra::m_mPackDatabase,		 1, 1,	700 },
-	{ "mReadDBStructure",				V12dbeXtra::m_mReadDBStructure,		 -1, 0,	700 },
-	{ "mRenameField",				V12dbeXtra::m_mRenameField,		 3, 3,	700 },
-	{ "mSetPassword",				V12dbeXtra::m_mSetPassword,		 2, 2,	700 },
-	{ "mSetProperty",				V12dbeXtra::m_mSetProperty,		 2, 2,	700 },
-	{ "mUpdateDBStructure",				V12dbeXtra::m_mUpdateDBStructure,		 0, 0,	700 },
-	{ "mError",				V12dbeXtra::m_mError,		 -1, 0,	700 },
-	{ "mFixDatabase",				V12dbeXtra::m_mFixDatabase,		 2, 2,	700 },
-	{ "mStatus",				V12dbeXtra::m_mStatus,		 0, 0,	700 },
-	{ "mXtraVersion",				V12dbeXtra::m_mXtraVersion,		 0, 0,	700 },
+	{ "new",				V12dbeXtra::m_new,		 -1, 0,	500 },
+	{ "mBuild",				V12dbeXtra::m_mBuild,		 -1, 0,	500 },
+	{ "mCloneDatabase",				V12dbeXtra::m_mCloneDatabase,		 1, 1,	500 },
+	{ "mCreateField",				V12dbeXtra::m_mCreateField,		 -1, 0,	500 },
+	{ "mCreateFullIndex",				V12dbeXtra::m_mCreateFullIndex,		 -1, 0,	500 },
+	{ "mCreateIndex",				V12dbeXtra::m_mCreateIndex,		 -1, 0,	500 },
+	{ "mCreateTable",				V12dbeXtra::m_mCreateTable,		 1, 1,	500 },
+	{ "mCustom",				V12dbeXtra::m_mCustom,		 -1, 0,	500 },
+	{ "mDeleteTable",				V12dbeXtra::m_mDeleteTable,		 1, 1,	500 },
+	{ "mDumpStructure",				V12dbeXtra::m_mDumpStructure,		 -1, 0,	500 },
+	{ "mEditDBStructure",				V12dbeXtra::m_mEditDBStructure,		 0, 0,	500 },
+	{ "mGetPropertyNames",				V12dbeXtra::m_mGetPropertyNames,		 -1, 0,	500 },
+	{ "mGetProperty",				V12dbeXtra::m_mGetProperty,		 1, 1,	500 },
+	{ "mGetRef",				V12dbeXtra::m_mGetRef,		 0, 0,	500 },
+	{ "mPackDatabase",				V12dbeXtra::m_mPackDatabase,		 1, 1,	500 },
+	{ "mReadDBStructure",				V12dbeXtra::m_mReadDBStructure,		 -1, 0,	500 },
+	{ "mRenameField",				V12dbeXtra::m_mRenameField,		 3, 3,	500 },
+	{ "mSetPassword",				V12dbeXtra::m_mSetPassword,		 2, 2,	500 },
+	{ "mSetProperty",				V12dbeXtra::m_mSetProperty,		 2, 2,	500 },
+	{ "mUpdateDBStructure",				V12dbeXtra::m_mUpdateDBStructure,		 0, 0,	500 },
+	{ "mError",				V12dbeXtra::m_mError,		 -1, 0,	500 },
+	{ "mFixDatabase",				V12dbeXtra::m_mFixDatabase,		 2, 2,	500 },
+	{ "mStatus",				V12dbeXtra::m_mStatus,		 0, 0,	500 },
+	{ "mXtraVersion",				V12dbeXtra::m_mXtraVersion,		 0, 0,	500 },
 	{ nullptr, nullptr, 0, 0, 0 }
 };
 
 static BuiltinProto xlibBuiltins[] = {
-	{ "V12Error", V12dbeXtra::m_V12Error, -1, 0, 700, HBLTIN },
-	{ "V12ErrorReset", V12dbeXtra::m_V12ErrorReset, 0, 0, 700, HBLTIN },
-	{ "V12Status", V12dbeXtra::m_V12Status, 0, 0, 700, HBLTIN },
+	{ "V12Error", V12dbeXtra::m_V12Error, -1, 0, 500, HBLTIN },
+	{ "V12ErrorReset", V12dbeXtra::m_V12ErrorReset, 0, 0, 500, HBLTIN },
+	{ "V12Status", V12dbeXtra::m_V12Status, 0, 0, 500, HBLTIN },
 	{ nullptr, nullptr, 0, 0, 0, VOIDSYM }
 };
 
@@ -146,6 +148,10 @@ static BuiltinProto xlibBuiltins[] = {
  * Each table has an index "_UIDNdx" whose leaves list the record ids of its
  * rows. User values follow field order: strings as 0x10 + C string
  * (Windows-1252), integers as a big-endian s32.
+ *
+ * Files made by V12 1.x (Bibleland.com) differ a little: the strings are of
+ * type 10 and plain C strings, and there is no "_UIDNdx". Any index of a
+ * table lists all of its rows.
  */
 
 namespace {
@@ -184,7 +190,22 @@ public:
 		return true;
 	}
 
-	// Record ids in the leaves of an index tree
+	// Record ids in the leaves of an index tree, in the order of the index
+	Common::Array<uint32> orderedIds(uint16 tree) const {
+		Common::Array<uint32> ids;
+		uint32 p = 0;
+		V12Page h;
+		for (; header(p, h); p++)
+			if (h.tree == tree && h.level == 0 && h.prev == 0xffffffff)
+				break;
+		for (uint visited = 0; visited < pageCount() && header(p, h); visited++) {
+			leafPageIds(p, h, ids);
+			p = h.next;
+		}
+		return ids;
+	}
+
+	// Record ids in the leaves of an index tree, sorted
 	Common::Array<uint32> leafIds(uint16 tree) const {
 		Common::Array<uint32> ids;
 		for (uint p = 0; p < pageCount(); p++) {
@@ -192,15 +213,7 @@ public:
 			header(p, h);
 			if (h.tree != tree || h.level != 0)
 				continue;
-			const byte *b = page(p);
-			uint o = kV12HeaderSize;
-			for (uint i = 0; i < h.itemCount && o + 7 <= kV12PageSize; i++) {
-				uint len = READ_BE_UINT16(b + o + 1);
-				if (len < 7)
-					break;
-				ids.push_back(READ_BE_UINT32(b + o + 3));
-				o += len;
-			}
+			leafPageIds(p, h, ids);
 		}
 		Common::sort(ids.begin(), ids.end());
 		return ids;
@@ -290,6 +303,18 @@ public:
 	}
 
 private:
+	void leafPageIds(uint32 p, const V12Page &h, Common::Array<uint32> &ids) const {
+		const byte *b = page(p);
+		uint o = kV12HeaderSize;
+		for (uint i = 0; i < h.itemCount && o + 7 <= kV12PageSize; i++) {
+			uint len = READ_BE_UINT16(b + o + 1);
+			if (len < 7)
+				break;
+			ids.push_back(READ_BE_UINT32(b + o + 3));
+			o += len;
+		}
+	}
+
 	static void append(Common::Array<byte> &a, const byte *p, uint32 n) {
 		uint32 old = a.size();
 		a.resize(old + n);
@@ -403,6 +428,8 @@ bool V12Database::load(Common::SeekableReadStream &stream) {
 		Common::String indexName = readCString(*v, o);
 		if (indexName == "_UIDNdx")
 			rowIds[tableName] = reader.leafIds(tree);
+		else if (!rowIds.contains(tableName))
+			rowIds[tableName] = reader.orderedIds(tree);
 	}
 
 	for (uint32 id : reader.leafIds(kV12PropertyTree)) {
@@ -443,6 +470,8 @@ bool V12Database::load(Common::SeekableReadStream &stream) {
 						o += 4;
 					} else if (f.type == kV12String && o < v->size() && (*v)[o] == 0x10) {
 						o++;
+						rec.push_back(Datum(decodeV12String(readCString(*v, o))));
+					} else if (f.type == kV12StringV1) {
 						rec.push_back(Datum(decodeV12String(readCString(*v, o))));
 					} else {
 						warning("V12: %s: cannot decode field %s (type %d) of record %d", fileName.c_str(), f.name.c_str(), f.type, id);

@@ -472,8 +472,8 @@ static const struct XLibProto {
 	XLIBDEF(TenguXObj,			kXObj,			400),	// D4
 	XLIBDEF(TimextraXtra,		kXtraObj,		500),	// D5
 	XLIBDEF(UnitTestXObj,		kXObj,			400),	// D4
-	XLIBDEF(V12dbeXtra,			kXtraObj,					700),	// D7
-	XLIBDEF(V12tableXtra,			kXtraObj,					700),	// D7
+	XLIBDEF(V12dbeXtra,			kXtraObj,					500),	// D5
+	XLIBDEF(V12tableXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(VMPresentXObj,		kXObj,			400),	// D4
 	XLIBDEF(VMisOnXFCN,			kXObj,			400),	// D4
 	XLIBDEF(ValkyrieXObj,		kXObj,			400),	// D4

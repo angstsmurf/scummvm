@@ -28,6 +28,7 @@ namespace Director {
 
 enum V12FieldType {
 	kV12Integer = 4,
+	kV12StringV1 = 10,	// V12 1.x
 	kV12String = 16,
 };
 
