@@ -9019,6 +9019,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	MACGAME1("ispyspooky", "", "Play I Spy Spooky Mansion", "rt:66f2146acecb09b969c599d5ec854e5e", 115778, 602),
 	WINGAME1("ispyspooky", "", "_Spooky.exe", "t:b57f9500220d32301f83c6b20b02fb96", 1568954, 602),
+	WINGAME1_l("ispyspooky", "", "_Spooky.exe", "t:222e6339e793926d6b326b5eea532796", 1774959, Common::FR_FRA, 602),
+	WINGAME1_l("ispyspooky", "", "xn--Le manoir hant.exe-owb", "t:d78605e4bf8877730f255a52a94c9b91", 1774977, Common::FR_FRA, 602),
 
 	MACGAME1("jmmg", "", "Just Me and My Grandpa", "66f1a7078033867061b05f3789c6e5de", 1032378, 602),
 	WINGAME1("jmmg", "", "JMMG.EXE", "t:9801c1217842b39b25e42584cf5f8548", 1704089, 600),
