@@ -461,14 +461,15 @@ static void setWinFontLineHeights(const Common::String &name, int fontId) {
 
 // From Director 4 on, a Windows movie names the Windows fonts themselves.
 // Draw one in its stand-in, on the Windows font's baseline, and under its own
-// name, which the textFont answers. Returns -1 to leave it to the font map
-static int registerWinFont(const Common::String &name) {
+// name, which the textFont answers. Returns -1 to leave it to the font map.
+// With an alias, the Windows font takes the place of a font of that name
+static int registerWinFont(const Common::String &name, const Common::String &alias = "", int preferredId = -1) {
 	const WinFontLineHeights *font = findWinFontLineHeights(name);
-	if (!font || !loadWinStandIn(font->name, font->name))
+	if (!font || !loadWinStandIn(font->name, alias.empty() ? Common::String(font->name) : alias))
 		return -1;
 
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
-	int id = fontMan->registerFontName(font->name);
+	int id = fontMan->registerFontName(alias.empty() ? Common::String(font->name) : alias, preferredId);
 
 	// Bold and italic are fonts of their own, with other heights: a line of
 	// Courier New 18 is 21 pixels high, and 22 in bold (T_TEXT07 in D4).
@@ -649,6 +650,25 @@ static bool hasFontData(Graphics::MacFontManager *fontMan, const Common::String 
 	return font && font != macFont.getFallback();
 }
 
+// The font that a Windows movie gets for one that is missing, such as Slam
+// Dunk Typing's "H Avenir Heavy", which its installer adds. Windows picks
+// System (seen in Director 5), and the textFont then answers that name. There
+// is no stand-in for System, so use Arial. Returns -1 if the font is there
+static int registerMissingWinFont(const Common::String &name, int preferredId = -1) {
+	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
+	Common::Language lang = g_director->getLanguage();
+	if (g_director->getPlatform() != Common::kPlatformWindows || g_director->getVersion() < 400 ||
+			lang == Common::JA_JPN || lang == Common::KO_KOR || lang == Common::ZH_CHN || lang == Common::ZH_TWN ||
+			name.empty() || hasFontData(fontMan, name))
+		return -1;
+	debugC(3, kDebugLoading, "registerMissingWinFont: no font '%s', using Arial", name.c_str());
+	int id = registerWinFont("Arial", name, preferredId);
+	// A font that Windows does have, such as MS Sans Serif, keeps its heights
+	if (id != -1)
+		setWinFontLineHeights(name, id);
+	return id;
+}
+
 // A name ending in " *" is a font cast member (Font Asset Xtra). Its own
 // outlines are used when loadEmbeddedFonts could convert them (this needs
 // FreeType); otherwise draw with the font it was made from, or else a Mac
@@ -735,7 +755,9 @@ void Cast::loadFontMapV4(Common::SeekableReadStreamEndian &stream) {
 			entry->remapChars = xinfo->remapChars;
 			entry->sizeMap = xinfo->sizeMap;
 		} else {
-			entry->toFont = _vm->_wm->_fontMan->registerFontName(substituteFontMember(name), id);
+			Common::String substitute = substituteFontMember(name);
+			int missingFont = registerMissingWinFont(substitute, id);
+			entry->toFont = missingFont != -1 ? missingFont : _vm->_wm->_fontMan->registerFontName(substitute, id);
 		}
 		setWinFontLineHeights(name, entry->toFont);
 		_fontMap[id] = entry;
@@ -765,6 +787,10 @@ int Cast::getFontIdByName(const Common::String &name) {
 		setWinFontLineHeights(name, id);
 		return id;
 	}
+
+	int missingFont = registerMissingWinFont(name);
+	if (missingFont != -1)
+		return missingFont;
 
 	int id = fontMan->getFontIdByName(name);
 
