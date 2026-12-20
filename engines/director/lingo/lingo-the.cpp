@@ -75,6 +75,8 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 	{ kTheControlDown,		"controlDown",		false, 200, true },	// D2 f
 	{ kTheCpuHogTicks,		"cpuHogTicks",		false, 400, true },	//			D4 p, documented in D6
 	{ kTheCurrentSpriteNum,	"currentSpriteNum",	false, 600, true },	//					D6 p
+	{ kTheEnvironment,		"environment",		false, 700, true },	//							D7 f
+	{ kTheSystemDate,		"systemDate",		false, 700, true },	//							D7 f
 	{ kTheDate,				"date",				false, 300, true },	//		D3 f
 	{ kTheDeskTopRectList,	"deskTopRectList",	false, 500, true },	//				D5 p
 	{ kTheDigitalVideoTimeScale,"digitalVideoTimeScale",false, 500, false },//		D5 p
@@ -639,6 +641,12 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		break;
 	case kTheDate:
 		d = getTheDate(field);
+		break;
+	case kTheEnvironment:
+		d = getTheEnvironment();
+		break;
+	case kTheSystemDate:
+		d = getTheSystemDate();
 		break;
 	case kTheDeskTopRectList:
 		d = getTheDeskTopRectList();
@@ -3245,6 +3253,57 @@ static const char *mfull[] = {
 static const char *wday[] = {
 	"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 };
+
+static void addListProp(Datum &list, const char *name, const Datum &value) {
+	Datum prop{Common::String(name)};
+	prop.type = SYMBOL;
+	list.u.parr->arr.push_back(PCell(prop, value));
+}
+
+static Datum makeSymbol(const char *name) {
+	Datum d{Common::String(name)};
+	d.type = SYMBOL;
+	return d;
+}
+
+Datum Lingo::getTheEnvironment() {
+	Datum noId;
+	Datum d;
+	d.type = PARRAY;
+	d.u.parr = new PArray;
+
+	addListProp(d, "platform", getTheEntity(kThePlatform, noId, kTheNOField));
+	addListProp(d, "runMode", getTheEntity(kTheRunMode, noId, kTheNOField));
+	addListProp(d, "colorDepth", getTheEntity(kTheColorDepth, noId, kTheNOField));
+	addListProp(d, "internetConnected", makeSymbol("offline"));
+	addListProp(d, "uiLanguage", Datum(Common::String("English")));
+	addListProp(d, "osLanguage", Datum(Common::String("English")));
+	addListProp(d, "productBuildVersion", getTheEntity(kTheProductVersion, noId, kTheNOField));
+	return d;
+}
+
+// The original gives a date value. We have none, so this is a property list
+// with the same properties: reading them works, calculating with dates doesn't.
+Datum Lingo::getTheSystemDate() {
+	TimeDate t;
+	g_system->getTimeAndDate(t);
+
+	if (g_director->_forceDate.tm_year != -1) {
+		t.tm_year = g_director->_forceDate.tm_year;
+		t.tm_mon = g_director->_forceDate.tm_mon;
+		t.tm_mday = g_director->_forceDate.tm_mday;
+	}
+
+	Datum d;
+	d.type = PARRAY;
+	d.u.parr = new PArray;
+
+	addListProp(d, "year", Datum(t.tm_year + 1900));
+	addListProp(d, "month", Datum(t.tm_mon + 1));
+	addListProp(d, "day", Datum(t.tm_mday));
+	addListProp(d, "seconds", Datum(t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec));
+	return d;
+}
 
 Datum Lingo::getTheDate(int field) {
 	TimeDate t;

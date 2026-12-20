@@ -52,6 +52,8 @@ enum TheEntityType {
 	kTheCpuHogTicks,
 	kTheCurrentSpriteNum,
 	kTheDate,
+	kTheEnvironment,
+	kTheSystemDate,
 	kTheDeskTopRectList,
 	kTheDigitalVideoTimeScale,
 	kTheDoubleClick,
