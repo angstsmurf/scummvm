@@ -88,6 +88,18 @@ static MethodProto xlibMethods[] = {
 	{ nullptr, nullptr, 0, 0, 0 }
 };
 
+// Folders made with CreateDirectory. They only exist here, as the game folder
+// is read-only: FileIO keeps every file it writes as a save file, without
+// its folder.
+static Common::HashMap<Common::String, bool, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> createdDirs;
+
+static Common::String dirKey(const Common::String &dirName) {
+	Common::String key = dirName;
+	while (key.size() > 1 && key.lastChar() == g_director->_dirSeparator)
+		key.deleteLastChar();
+	return key;
+}
+
 static BuiltinProto xlibBuiltins[] = {
 	{ "DriveExists", FileXtra::m_DriveExists, 1, 1, 500, HBLTIN },
 	{ "DrivesToList", FileXtra::m_DrivesToList, 0, 0, 500, HBLTIN },
@@ -126,6 +138,7 @@ Datum FileXtraObject::getProp(const Common::String &propName) {
 }
 
 void FileXtra::open(ObjectType type, const Common::Path &path) {
+    createdDirs.clear();
     FileXtraObject::initMethods(xlibMethods);
     FileXtraObject *xobj = new FileXtraObject(type);
 	if (type == kXtraObj) {
@@ -164,15 +177,41 @@ void FileXtra::m_DirectoryExists(int nargs) {
 	ARGNUMCHECK(1)
 	Common::String dirName = g_lingo->pop().asString();
 
+	if (createdDirs.contains(dirKey(dirName))) {
+		g_lingo->push(Datum(0));
+		return;
+	}
+
 	Common::Path path = findPath(dirName, true, true, true);
-	g_lingo->push(Datum(path.empty() ? -1 : 0));
+	// Checked with the Win16 Xtra (T_FXTR01)
+	g_lingo->push(Datum(path.empty() ? -15 : 0));
 }
 
 void FileXtra::m_DirectoryToList(int nargs) {
 	ARGNUMCHECK(1)
 	Common::String dirName = g_lingo->pop().asString();
 
+	// The Xtra makes the list first and ignores errors, so a missing folder
+	// gives an empty list.
 	Datum result;
+	result.type = ARRAY;
+	result.u.farr = new FArray();
+
+	if (createdDirs.contains(dirKey(dirName))) {
+		Common::String prefix = savePrefix();
+		for (auto &file : listOwnSavefiles(prefix + "*")) {
+			Common::String name = file.substr(prefix.size());
+			// a movie saved over its own file
+			if (name.contains('%'))
+				continue;
+			// FileIO adds .txt to the names of its files
+			if (name.hasSuffixIgnoreCase(".txt") && name.findFirstOf('.') != name.size() - 4)
+				name = name.substr(0, name.size() - 4);
+			result.u.farr->arr.push_back(Datum(name));
+		}
+		g_lingo->push(result);
+		return;
+	}
 
 	Common::Path path = findPath(dirName, true, true, true);
 	if (path.empty()) {
@@ -191,8 +230,6 @@ void FileXtra::m_DirectoryToList(int nargs) {
 		return;
 	}
 
-	result.type = ARRAY;
-	result.u.farr = new FArray();
 	for (auto &node : fslist) {
 		Common::String name = node.getName();
 		if (node.isDirectory())
@@ -203,7 +240,20 @@ void FileXtra::m_DirectoryToList(int nargs) {
 	g_lingo->push(result);
 }
 
-XOBJSTUB(FileXtra::m_CreateDirectory, 0)
+void FileXtra::m_CreateDirectory(int nargs) {
+	ARGNUMCHECK(1)
+	Common::String dirName = g_lingo->pop().asString();
+
+	// The Xtra gives -17 if Windows can't make the folder
+	if (createdDirs.contains(dirKey(dirName)) || !findPath(dirName, true, true, true).empty()) {
+		g_lingo->push(Datum(-17));
+		return;
+	}
+
+	createdDirs[dirKey(dirName)] = true;
+	g_lingo->push(Datum(0));
+}
+
 XOBJSTUB(FileXtra::m_DeleteDirectory, 0)
 XOBJSTUB(FileXtra::m_XDeleteDirectory, 0)
 XOBJSTUB(FileXtra::m_CopyDirectory, 0)
