@@ -73,6 +73,8 @@ Movie::Movie(Window *window) {
 	_mouseDownKept = false;
 	_mouseDownWent = false;
 	_mouseDownFrame = 0;
+	_mouseDownPending = false;
+	_mouseUpDuringDown = false;
 	_mouseDownInField = false;
 	_lastEnteredChannelId = 0;
 	_currentHoveredSpriteId = 0;

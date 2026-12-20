@@ -184,6 +184,8 @@ public:
 	bool _mouseDownKept;       // the mouseDownScript did not pass the mouseDown on
 	bool _mouseDownWent;       // a mouseDown handler went to another frame
 	uint16 _mouseDownFrame;
+	bool _mouseDownPending;    // the handlers of the mouseDown are not done yet
+	bool _mouseUpDuringDown;   // the button was released while they ran
 	bool _mouseDownInField;
 	CastMemberID _currentKeyDownCastID;
 	CastMemberID _currentKeyDownSpriteScriptID;

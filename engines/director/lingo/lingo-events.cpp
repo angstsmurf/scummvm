@@ -147,8 +147,9 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 		} else if (event.event == kEventMouseDown || event.event == kEventRightMouseDown) {
 			_lastClickedSpriteId = spriteId; // the clickOn
 		} else 	if (event.event == kEventMouseUp || event.event == kEventRightMouseUp) {
-			// Do not override when clicked on Score
-			if (spriteId)
+			// Do not override when clicked on Score, or when the mouseUp
+			// goes to the pressed sprite (T_MUPT04)
+			if (spriteId && !(_mouseUpDuringDown && !_mouseDownWent))
 				_lastClickedSpriteId = spriteId;
 		}
 
@@ -159,17 +160,24 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 		event.channelId = spriteId;
 	}
 	bool pressedMember = false;
-	if (_vm->getVersion() >= 400 && _vm->getVersion() < 500 &&
+	const bool isD4 = _vm->getVersion() >= 400 && _vm->getVersion() < 500;
+	if (_vm->getVersion() >= 400 && _vm->getVersion() < 600 &&
 			(event.eventHandlerSourceType == kSpriteHandler || event.eventHandlerSourceType == kCastHandler)) {
 		// A mouseDown that the mouseDownScript keeps with dontPassEvent leaves
 		// the mouseUp to the frame and movie scripts in D4 (T_MUPT03). The text
 		// box in Gus' Sing, Play & Paint is closed that way, and a cast script
 		// must not see the release.
-		if (event.event == kEventMouseUp && _mouseDownKept)
+		if (isD4 && event.event == kEventMouseUp && _mouseDownKept)
 			return;
-		// The sprite and the member of a mouseDown are those at the press,
-		// whatever the mouseDownScript and the sprite script do to them
-		if (event.event == kEventMouseDown && _mouseDownFrame == _score->getCurrentFrameNum()) {
+		// The sprite and the member of a mouseDown are those at the press in
+		// D4, whatever the mouseDownScript and the sprite script do to them
+		// (T_MUPT03). In D4 and D5 they also get the mouseUp, wherever the
+		// mouse is, if the button is released while the mouseDown handler
+		// still runs, such as in a "repeat while the stillDown" loop
+		// (T_MUPT04). The "grab" button of the crane in Gus Goes to
+		// Cyberopolis changes its own member to one without a script that way.
+		if (((isD4 && event.event == kEventMouseDown) || (event.event == kEventMouseUp && _mouseUpDuringDown && !_mouseDownWent)) &&
+				_mouseDownFrame == _score->getCurrentFrameNum()) {
 			event.channelId = _currentMouseDownChannelId;
 			pressedMember = true;
 		}
@@ -354,6 +362,8 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 			// at runtime to find out whatever is under the mouse and use that.
 			// If we're in a mouseUp event, Director will use whatever was
 			// discovered -at the very beginning- of the mouseDown event chain.
+			// (D5 does that only if the button is released while the mouseDown
+			// handler still runs, see above.)
 			// This means e.g. the cast member can be swapped out from underneath in
 			// the mouseDown sprite script and the event passed down, which
 			// will mean the old cast member cast script does not get a mouseDown
@@ -377,11 +387,11 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 			}
 			if ((event.event == kEventKeyUp) || (event.event == kEventKeyDown))
 				targetCast = _currentKeyDownCastID;
-			// D4 and D7 take the member under the mouse at mouseUp as well
-			// (T_MUPT03). When a mouseDown handler went to another frame, D4
+			// D4, D5 and D7 take the member under the mouse at mouseUp as well
+			// (T_MUPT03, T_MUPT04). When a mouseDown handler went to another frame, D4
 			// keeps the one that was pressed (T_EVNT06, T_EVNT08).
 			bool currentMember = (_vm->getVersion() >= 700 ||
-					(_vm->getVersion() >= 400 && _vm->getVersion() < 500 && !_mouseDownWent)) &&
+					(_vm->getVersion() >= 400 && _vm->getVersion() < 600 && !_mouseDownWent)) &&
 				(event.event == kEventMouseUp || event.event == kEventRightMouseUp);
 			if ((event.event == kEventMouseDown) || (event.event == kEventRightMouseDown) ||
 				(event.event == kEventMouseEnter) || (event.event == kEventMouseLeave) || currentMember) {
@@ -654,6 +664,10 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 			_mouseDownInMovie = true;
 			// The release can be queued before this press is handled
 			_currentMouseDownSpriteImmediate = sprite && sprite->_immediate;
+			_mouseDownPending = _vm->getVersion() >= 400 && _vm->getVersion() < 600 && !_currentMouseDownSpriteImmediate;
+			_mouseUpDuringDown = false;
+		} else if (event == kEventMouseUp) {
+			_mouseUpDuringDown = _mouseDownPending;
 		}
 		//
 		// The same goes for the release of a press in an editable field, in D4
@@ -955,6 +969,9 @@ void Lingo::processEvents(Common::Queue<LingoEvent> &queue, bool isInputEvent) {
 	while (!chain.empty() || !queue.empty()) {
 		LingoEvent el = chain.empty() ? queue.pop() : chain.pop();
 
+		if (isInputEvent && el.event != kEventMouseDown)
+			movie->_mouseDownPending = false;
+
 		if (sc->_playState == kPlayStopped && el.event != kEventStopMovie)
 			continue;
 
@@ -1059,6 +1076,9 @@ void Lingo::processEvents(Common::Queue<LingoEvent> &queue, bool isInputEvent) {
 		}
 
 	}
+
+	if (isInputEvent && queue.empty() && chain.empty() && _currentInputEvent.type == VOIDSYM)
+		movie->_mouseDownPending = false;
 
 	// Keep the handlers that are left for when the frozen one is done
 	if (!chain.empty()) {
