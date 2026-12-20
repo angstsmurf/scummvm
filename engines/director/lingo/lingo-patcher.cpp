@@ -639,6 +639,251 @@ on mInitInView me, mode\r\
 end\r\
 ";
 
+/*
+ * Gus Goes to Cyberopolis: the crane in the Recycling game moves 3 pixels per
+ * updateStage for as long as a button is held down, and grabs in steps of 20 pixels.
+ * The original does about 60 steps per second on a 486.
+ */
+const char *const gusolisCraneSpeed = "\
+on moveleft\r\
+  global snag, trigger\r\
+  set load to the locH of sprite snag\r\
+  set goleft to the locH of sprite 35\r\
+  repeat while the stillDown\r\
+    set startTicks to the ticks\r\
+    set goleft to goleft - 3\r\
+    set load to load - 3\r\
+    if goleft < 0 then\r\
+      exit\r\
+    end if\r\
+    set the locH of sprite 35 to goleft\r\
+    set the locH of sprite snag to load\r\
+    set the locH of sprite trigger to load\r\
+    updateStage()\r\
+    repeat while the ticks < startTicks + 1\r\
+      nothing\r\
+    end repeat\r\
+  end repeat\r\
+end\r\
+\r\
+on moveRight\r\
+  global snag, trigger\r\
+  set load to the locH of sprite snag\r\
+  set goright to the locH of sprite 35\r\
+  repeat while the stillDown\r\
+    set startTicks to the ticks\r\
+    set goright to goright + 3\r\
+    set load to load + 3\r\
+    if goright > 640 then\r\
+      exit\r\
+    end if\r\
+    set the locH of sprite 35 to goright\r\
+    set the locH of sprite snag to load\r\
+    set the locH of sprite trigger to load\r\
+    updateStage()\r\
+    repeat while the ticks < startTicks + 1\r\
+      nothing\r\
+    end repeat\r\
+  end repeat\r\
+end\r\
+\r\
+on moveFor\r\
+  global grabob, snag, trigger\r\
+  set loadv to the locV of sprite snag\r\
+  set goforv to the locV of sprite 35\r\
+  if grabob = 1 then\r\
+    repeat while the stillDown\r\
+      set startTicks to the ticks\r\
+      set loadv to loadv + 3\r\
+      set goforv to goforv + 3\r\
+      if goforv > -75 then\r\
+        exit\r\
+      end if\r\
+      set the locV of sprite snag to loadv\r\
+      set the locV of sprite trigger to loadv\r\
+      set the locV of sprite 35 to goforv\r\
+      updateStage()\r\
+      repeat while the ticks < startTicks + 1\r\
+        nothing\r\
+      end repeat\r\
+    end repeat\r\
+  else\r\
+    repeat while the stillDown\r\
+      set startTicks to the ticks\r\
+      set goforv to goforv + 3\r\
+      if goforv > 30 then\r\
+        exit\r\
+      end if\r\
+      set the locV of sprite 35 to goforv\r\
+      updateStage()\r\
+      repeat while the ticks < startTicks + 1\r\
+        nothing\r\
+      end repeat\r\
+    end repeat\r\
+  end if\r\
+end\r\
+\r\
+on moveback\r\
+  global grabob, snag, trigger\r\
+  set loadv to the locV of sprite snag\r\
+  set gobackv to the locV of sprite 35\r\
+  if grabob = 1 then\r\
+    repeat while the stillDown\r\
+      set startTicks to the ticks\r\
+      set loadh to loadh - 3\r\
+      set loadv to loadv - 3\r\
+      set gobackv to gobackv - 3\r\
+      if the locV of sprite 35 < -180 then\r\
+        exit\r\
+      end if\r\
+      set the locV of sprite snag to loadv\r\
+      set the locV of sprite trigger to loadv\r\
+      set the locV of sprite 35 to gobackv\r\
+      updateStage()\r\
+      repeat while the ticks < startTicks + 1\r\
+        nothing\r\
+      end repeat\r\
+    end repeat\r\
+  else\r\
+    repeat while the stillDown\r\
+      set startTicks to the ticks\r\
+      set gobackv to gobackv - 3\r\
+      if the locV of sprite 35 < -30 then\r\
+        exit\r\
+      end if\r\
+      set the locV of sprite 35 to gobackv\r\
+      updateStage()\r\
+      repeat while the ticks < startTicks + 1\r\
+        nothing\r\
+      end repeat\r\
+    end repeat\r\
+  end if\r\
+end\r\
+\r\
+on grabdownbot\r\
+  set cranev to the locV of sprite 35\r\
+  repeat with i = 1 to 5\r\
+    set startTicks to the ticks\r\
+    set cranev to cranev + 20\r\
+    set the locV of sprite 35 to cranev\r\
+    updateStage()\r\
+    repeat while the ticks < startTicks + 1\r\
+      nothing\r\
+    end repeat\r\
+  end repeat\r\
+  set the castNum of sprite 35 to cast \"jawsClosed\"\r\
+  updateStage()\r\
+  getobjdown()\r\
+end\r\
+\r\
+on grabup\r\
+  global snag, trigger\r\
+  set load to the locV of sprite trigger\r\
+  set cranev to the locV of sprite 35\r\
+  repeat with i = 1 to 5\r\
+    set startTicks to the ticks\r\
+    set cranev to cranev - 20\r\
+    set load to load - 20\r\
+    set the locV of sprite 35 to cranev\r\
+    set the locV of sprite snag to load\r\
+    set the locV of sprite trigger to load\r\
+    updateStage()\r\
+    repeat while the ticks < startTicks + 1\r\
+      nothing\r\
+    end repeat\r\
+  end repeat\r\
+end\r\
+";
+
+/*
+ * Gus Goes to the Kooky Carnival: the arrows of the icon bar in the Creature Creator
+ * scroll by one icon per updateStage for as long as the mouse button is held down.
+ * The original does about 36 steps per second on a 486.
+ */
+const char *const guscarnScrollLeft = "\
+global gIconBarCHan8, gIconBarChan1, gActiveTool, gNumofIcons\r\
+\r\
+on mouseDown\r\
+  if (gActiveTool = \"face\") or (gActiveTool = \"music\") then\r\
+    nothing()\r\
+  else\r\
+    set the castNum of sprite the clickOn to cast \"scrollleftdown\"\r\
+    puppetSound(\"click.aif\")\r\
+    updateStage()\r\
+    set tCheckCastString to \"s\" & gActiveTool & \"1\"\r\
+    puppetSound(\"wind.aif\")\r\
+    repeat while the stillDown\r\
+      set startTicks to the ticks\r\
+      repeat with n = 0 to 6\r\
+        set the castNum of sprite (gIconBarCHan8 - n) to the castNum of sprite (gIconBarCHan8 - n - 1)\r\
+      end repeat\r\
+      if the name of cast the castNum of sprite gIconBarChan1 = tCheckCastString then\r\
+        set the castNum of sprite gIconBarChan1 to cast (\"s\" & gActiveTool & gNumofIcons)\r\
+      else\r\
+        set the castNum of sprite gIconBarChan1 to the castNum of sprite gIconBarChan1 - 1\r\
+      end if\r\
+      updateStage()\r\
+      repeat while the ticks < startTicks + 2\r\
+        nothing\r\
+      end repeat\r\
+    end repeat\r\
+    repeat with n = 0 to 6\r\
+      set the castNum of sprite (gIconBarCHan8 - n) to the castNum of sprite (gIconBarCHan8 - n - 1)\r\
+    end repeat\r\
+    if the name of cast the castNum of sprite gIconBarChan1 = (\"s\" & gActiveTool & \"1\") then\r\
+      set the castNum of sprite gIconBarChan1 to cast (\"s\" & gActiveTool & gNumofIcons)\r\
+    else\r\
+      set the castNum of sprite gIconBarChan1 to the castNum of sprite gIconBarChan1 - 1\r\
+    end if\r\
+    set the castNum of sprite the clickOn to cast \"scrollleft\"\r\
+    puppetSound(\"click.aif\")\r\
+    updateStage()\r\
+  end if\r\
+end\r\
+";
+
+const char *const guscarnScrollRight = "\
+global gIconBarCHan8, gIconBarChan1, gActiveTool, gNumofIcons\r\
+\r\
+on mouseDown\r\
+  if (gActiveTool = \"face\") or (gActiveTool = \"music\") then\r\
+    nothing()\r\
+  else\r\
+    set the castNum of sprite the clickOn to cast \"scrollrightdown\"\r\
+    puppetSound(\"click.aif\")\r\
+    updateStage()\r\
+    set tCheckCastString to \"s\" & gActiveTool & gNumofIcons\r\
+    puppetSound(\"wind.aif\")\r\
+    repeat while the stillDown\r\
+      set startTicks to the ticks\r\
+      repeat with n = 0 to 6\r\
+        set the castNum of sprite (gIconBarChan1 + n) to the castNum of sprite (gIconBarChan1 + n + 1)\r\
+      end repeat\r\
+      if the name of cast the castNum of sprite gIconBarCHan8 = tCheckCastString then\r\
+        set the castNum of sprite gIconBarCHan8 to cast (\"s\" & gActiveTool & \"1\")\r\
+      else\r\
+        set the castNum of sprite gIconBarCHan8 to the castNum of sprite gIconBarCHan8 + 1\r\
+      end if\r\
+      updateStage()\r\
+      repeat while the ticks < startTicks + 2\r\
+        nothing\r\
+      end repeat\r\
+    end repeat\r\
+    repeat with n = 0 to 6\r\
+      set the castNum of sprite (gIconBarChan1 + n) to the castNum of sprite (gIconBarChan1 + n + 1)\r\
+    end repeat\r\
+    if the name of cast the castNum of sprite gIconBarCHan8 = (\"s\" & gActiveTool & gNumofIcons) then\r\
+      set the castNum of sprite gIconBarCHan8 to cast (\"s\" & gActiveTool & \"1\")\r\
+    else\r\
+      set the castNum of sprite gIconBarCHan8 to the castNum of sprite gIconBarCHan8 + 1\r\
+    end if\r\
+    set the castNum of sprite the clickOn to cast \"scrollright\"\r\
+    puppetSound(\"click.aif\")\r\
+    updateStage()\r\
+  end if\r\
+end\r\
+";
+
 struct ScriptHandlerPatch {
 	const char *gameId;
 	const char *extra;
@@ -691,6 +936,11 @@ struct ScriptHandlerPatch {
 	{"meancityspanish", nullptr, kPlatformMacintosh, "Copy folder to desktop:mcres.cst", kMovieScript, 1, 2, &meancityMacDriveCheck},
 	{"darkeye", nullptr, kPlatformWindows, "DKYDATA\\DIRFILES\\TH.DIR", kScoreScript, 4620, DEFAULT_CAST_LIB, &darkeyeCandleFix},
 	{"darkeye", nullptr, kPlatformMacintosh, "DKYData:DirFiles:TH.Dir", kScoreScript, 4620, DEFAULT_CAST_LIB, &darkeyeCandleFix},
+	{"gusolis", nullptr, kPlatformUnknown, "RECY", kMovieScript, 37, DEFAULT_CAST_LIB, &gusolisCraneSpeed},
+	{"guscarn", nullptr, kPlatformWindows, "CREATURE.DIR", kScoreScript, 12, DEFAULT_CAST_LIB, &guscarnScrollLeft},
+	{"guscarn", nullptr, kPlatformWindows, "CREATURE.DIR", kScoreScript, 13, DEFAULT_CAST_LIB, &guscarnScrollRight},
+	{"guscarn", nullptr, kPlatformPippin, "creature", kScoreScript, 12, DEFAULT_CAST_LIB, &guscarnScrollLeft},
+	{"guscarn", nullptr, kPlatformPippin, "creature", kScoreScript, 13, DEFAULT_CAST_LIB, &guscarnScrollRight},
 	{nullptr, nullptr, kPlatformUnknown, nullptr, kNoneScript, 0, 0, nullptr},
 
 };
