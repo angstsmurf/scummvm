@@ -183,6 +183,66 @@ bool Sprite::operator==(const Sprite &sprite) {
 		getDrawThickness() == sprite.getDrawThickness();
 }
 
+bool Sprite::hasSameData(const Sprite &sprite) const {
+	if (_frame != sprite._frame ||
+			_score != sprite._score ||
+			_movie != sprite._movie ||
+			_scriptId != sprite._scriptId ||
+			_colorcode != sprite._colorcode ||
+			_blendAmount != sprite._blendAmount ||
+			_unk3 != sprite._unk3 ||
+			_enabled != sprite._enabled ||
+			_castId != sprite._castId ||
+			_pattern != sprite._pattern ||
+			_spriteType != sprite._spriteType ||
+			_inkData != sprite._inkData ||
+			_ink != sprite._ink ||
+			_trails != sprite._trails ||
+			_cast != sprite._cast ||
+			_thickness != sprite._thickness ||
+			_locZSet != sprite._locZSet ||
+			_locZ != sprite._locZ ||
+			_startPoint != sprite._startPoint ||
+			_width != sprite._width ||
+			_height != sprite._height ||
+			_reportedWidth != sprite._reportedWidth ||
+			_reportedHeight != sprite._reportedHeight ||
+			_moveable != sprite._moveable ||
+			_editable != sprite._editable ||
+			_puppet != sprite._puppet ||
+			_autoPuppet != sprite._autoPuppet ||
+			_immediate != sprite._immediate ||
+			_backColor != sprite._backColor ||
+			_foreColor != sprite._foreColor ||
+			_backColorIndex != sprite._backColorIndex ||
+			_foreColorIndex != sprite._foreColorIndex ||
+			_volume != sprite._volume ||
+			_stretch != sprite._stretch ||
+			_spriteListIdx != sprite._spriteListIdx ||
+			_flags != sprite._flags ||
+			_fgColorG != sprite._fgColorG ||
+			_fgColorB != sprite._fgColorB ||
+			_bgColorG != sprite._bgColorG ||
+			_bgColorB != sprite._bgColorB ||
+			_angleRot != sprite._angleRot ||
+			_angleSkew != sprite._angleSkew ||
+			_hasQuad != sprite._hasQuad)
+		return false;
+
+	if (_hasQuad && memcmp(_quad, sprite._quad, sizeof(_quad)))
+		return false;
+
+	if (!(_spriteInfo == sprite._spriteInfo) || _behaviors.size() != sprite._behaviors.size())
+		return false;
+
+	for (uint i = 0; i < _behaviors.size(); i++) {
+		if (!(_behaviors[i] == sprite._behaviors[i]))
+			return false;
+	}
+
+	return true;
+}
+
 Sprite::Sprite(const Sprite &sprite) {
 	_matte = nullptr;
 	*this = sprite;

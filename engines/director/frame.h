@@ -181,6 +181,9 @@ class Frame {
 public:
 	Frame(Score *score, int numChannels);
 	Frame(const Frame &frame);
+	// A copy which shares the sprites that are the same in prevFrame.
+	// prevFrame must be deleted after it, and the sprites not be changed.
+	Frame(const Frame &frame, const Frame *prevFrame);
 	~Frame();
 
 	void reset();
@@ -236,6 +239,9 @@ public:
 	Common::Array<uint16> _spritesRead; // channels read since clearGarbageSizes()
 	Score *_score;
 	DirectorEngine *_vm;
+
+private:
+	const Frame *_sharedWith; // owns the sprites found in both frames
 };
 
 void readSpriteDataD2(Common::SeekableReadStreamEndian &stream, Sprite &sprite, int startPosition, int finishPosition);

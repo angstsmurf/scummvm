@@ -124,8 +124,9 @@ Score::~Score() {
 
 	delete _labels;
 
-	for (auto &it : _scoreCache)
-		delete it;
+	// Each frame may share sprites with the one before it
+	for (int i = (int)_scoreCache.size() - 1; i >= 0; i--)
+		delete _scoreCache[i];
 
 	if (_framesStream)
 		delete _framesStream;
@@ -2632,7 +2633,9 @@ void Score::loadFrames(Common::SeekableReadStreamEndian &stream, uint16 version,
 	// numOfFrames in the header is often incorrect
 	_tempoSnapshots.clear();
 	for (_numFrames = 1; loadFrame(_numFrames, loadSprites); _numFrames++) {
-		_scoreCache.push_back(new Frame(*_currentFrame));
+		// Most sprites stay the same for many frames. Sharing them saves a lot
+		// of memory in long scores (Just Me & My Dad, bug #16674).
+		_scoreCache.push_back(new Frame(*_currentFrame, _scoreCache.empty() ? nullptr : _scoreCache.back()));
 
 		// A snapshot for each tenth of the score data
 		if (isWindowsD3() && _tempoSnapshots.size() < 10 &&

@@ -34,6 +34,7 @@ Frame::Frame(Score *score, int numChannels) {
 	_score = score;
 	_vm = score->getMovie()->getVM();
 	_numChannels = numChannels;
+	_sharedWith = nullptr;
 
 	reset();
 }
@@ -53,7 +54,11 @@ void Frame::reset() {
 	}
 }
 
-Frame::Frame(const Frame &frame) {
+Frame::Frame(const Frame &frame) : Frame(frame, nullptr) {
+}
+
+Frame::Frame(const Frame &frame, const Frame *prevFrame) {
+	_sharedWith = prevFrame;
 	_vm = frame._vm;
 	_numChannels = frame._numChannels;
 	_mainChannels.actionId = frame._mainChannels.actionId;
@@ -103,13 +108,18 @@ Frame::Frame(const Frame &frame) {
 	_sprites.resize(_numChannels + 1);
 
 	for (uint16 i = 0; i <= _numChannels; i++) {
-		_sprites[i] = new Sprite(*frame._sprites[i]);
+		if (prevFrame && i < prevFrame->_sprites.size() && prevFrame->_sprites[i]->hasSameData(*frame._sprites[i]))
+			_sprites[i] = prevFrame->_sprites[i];
+		else
+			_sprites[i] = new Sprite(*frame._sprites[i]);
 	}
 }
 
 Frame::~Frame() {
-	for (uint16 i = 0; i < _sprites.size(); i++)
-		delete _sprites[i];
+	for (uint16 i = 0; i < _sprites.size(); i++) {
+		if (!_sharedWith || i >= _sharedWith->_sprites.size() || _sprites[i] != _sharedWith->_sprites[i])
+			delete _sprites[i];
+	}
 }
 
 void Frame::readChannel(Common::MemoryReadStreamEndian &stream, uint16 offset, uint16 size, uint16 version) {

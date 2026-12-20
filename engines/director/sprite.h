@@ -111,6 +111,8 @@ public:
 	Sprite(const Sprite &sprite);
 	Sprite& operator=(const Sprite &sprite);
 	bool operator==(const Sprite &sprite);
+	// Compares everything that is copied, except _copyBackMask
+	bool hasSameData(const Sprite &sprite) const;
 	~Sprite();
 
 	Frame *getFrame() const { return _frame; }

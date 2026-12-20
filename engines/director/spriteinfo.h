@@ -31,6 +31,11 @@ struct TweenInfo {
 	int32 easeOut = 0;
 	int32 padding = 0;
 
+	bool operator==(const TweenInfo &other) const {
+		return curvature == other.curvature && flags == other.flags && easeIn == other.easeIn &&
+			easeOut == other.easeOut && padding == other.padding;
+	}
+
 	void read(Common::ReadStreamEndian &stream) {
 		curvature = (int32)stream.readUint32();
 		flags = (int32)stream.readUint32();
@@ -51,6 +56,12 @@ struct SpriteInfo {
     Common::Array<int32> keyFrames;
 
 	Common::String name; // Sits in a separate item
+
+	bool operator==(const SpriteInfo &other) const {
+		return startFrame == other.startFrame && endFrame == other.endFrame && xtraInfo == other.xtraInfo &&
+			flags == other.flags && channelNum == other.channelNum && tweenInfo == other.tweenInfo &&
+			keyFrames == other.keyFrames && name == other.name;
+	}
 
 	void read(Common::ReadStreamEndian &stream) {
 		startFrame = (int32)stream.readUint32();
@@ -88,6 +99,11 @@ struct BehaviorElement {
 	CastMemberID memberID;
 	int32 initializerIndex = 0;
 	Common::String initializerParams;
+
+	bool operator==(const BehaviorElement &other) const {
+		return memberID == other.memberID && initializerIndex == other.initializerIndex &&
+			initializerParams == other.initializerParams;
+	}
 
 	void read(Common::ReadStreamEndian &stream) {
 		memberID.castLib = (int16)stream.readUint16();
