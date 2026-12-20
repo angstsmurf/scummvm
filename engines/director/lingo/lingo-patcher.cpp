@@ -579,6 +579,16 @@ end\r\
 ";
 
 /*
+ * The Paula games run a Windows program, datedir.exe, which checks the date of the CD and
+ * leaves it in the registry. Without it they quit. Skip the check.
+ */
+const char *const paulaDiscCheck = "\
+on exitFrame me\r\
+  go(1, \"ini2\")\r\
+end\r\
+";
+
+/*
  * Noir: A Shadowy Thriller checks a file to determine if CD 1 or 2 is inserted.
  * We assume all the files are in the same path.
  */
@@ -952,6 +962,8 @@ struct ScriptHandlerPatch {
 	{"getaheadmath", nullptr, kPlatformWindows, "HDFILES\\CHANNELS\\BASE.CST", kParentScript, 69, 2, &getaheadmathDiskFix},
 	{"jman", "v1.2", kPlatformMacintosh, "Support Files:Mars ESG Upper 03", kMovieScript, 322, DEFAULT_CAST_LIB, &jmanInventory},
 	{"alldogsactivity", nullptr, kPlatformWindows, "START95.EXE", kMovieScript, 43, DEFAULT_CAST_LIB, &alldogsInstallCheck},
+	{"paulaafrica", nullptr, kPlatformWindows, "ini.dxr", kScoreScript, 11, DEFAULT_CAST_LIB, &paulaDiscCheck},
+	{"paularoma", nullptr, kPlatformWindows, "ini.dxr", kScoreScript, 11, DEFAULT_CAST_LIB, &paulaDiscCheck},
 	{"noir", nullptr, kPlatformWindows, "SHARED.CST", kMovieScript, 9, 2, &noirCDCheck},
 	{"meancityspanish", nullptr, kPlatformWindows, "DKCODE\\Meancity.dir", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
 	{"meancityspanish", nullptr, kPlatformMacintosh, "Copy folder to desktop:MEANCITY.DIR", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
