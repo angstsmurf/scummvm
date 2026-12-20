@@ -785,8 +785,25 @@ Common::Path resolvePathInner(const Common::String &path, const Common::Path &ba
 	return Common::Path();
 }
 
+// On the Mac, a file without a data fork can still have a resource fork.
+static bool isEmptyWindowsFile(const Common::Path &path) {
+	if (g_director->getPlatform() != Common::kPlatformWindows)
+		return false;
+	Common::File file;
+	return file.open(path) && file.size() == 0;
+}
+
 Common::Path resolvePath(const Common::String &path, const Common::Path &base, bool directory, const char **exts) {
 	Common::Path result = resolvePathInner(path, base, directory);
+	if (!result.empty() && !directory && exts && isEmptyWindowsFile(result)) {
+		// Gus Goes to Cybertown has an empty PETS next to PETS.MMM, and
+		// the same for most of its other movies.
+		for (int i = 0; exts[i]; i++) {
+			Common::Path withExt = resolvePathInner(path + exts[i], base, directory);
+			if (!withExt.empty())
+				return withExt;
+		}
+	}
 	if (result.empty() && !directory && exts) {
 		Common::String fileBase = path;
 		if (hasExtension(fileBase))
