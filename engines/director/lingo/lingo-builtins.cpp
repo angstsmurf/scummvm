@@ -4546,12 +4546,6 @@ void LB::b_beep(int nargs) {
 	g_lingo->func_beep(repeat);
 }
 
-void LB::b_isPastCuePoint(int nargs) {
-	g_lingo->printSTUBWithArglist("b_isPastCuePoint", nargs);
-	g_lingo->dropStack(nargs);
-	g_lingo->push(Datum());
-}
-
 void LB::b_mci(int nargs) {
 	Datum d = g_lingo->pop();
 
@@ -4605,6 +4599,38 @@ public:
 
 	int _channel;
 };
+
+void LB::b_isPastCuePoint(int nargs) {
+	Datum cue = g_lingo->pop();
+	Datum source = g_lingo->pop();
+	Common::StringArray names;
+	uint passed = 0;
+
+	if (source.type == OBJECT && source.u.obj->getName().equalsIgnoreCase("SoundChannel")) {
+		passed = g_director->getCurrentWindow()->getSoundManager()->getPassedCuePoints(static_cast<SoundChannelObject *>(source.u.obj)->_channel, names);
+	} else if (source.type == SPRITEREF) {
+		Channel *channel = g_director->getCurrentMovie()->getScore()->getChannelById(source.u.i);
+		CastMember *member = (channel && channel->_sprite) ? channel->_sprite->_cast : nullptr;
+		if (member && member->_type == kCastDigitalVideo) {
+			names = ((DigitalVideoCastMember *)member)->_cuePointNames;
+			passed = ((DigitalVideoCastMember *)member)->getPassedCuePoints();
+		}
+	} else {
+		warning("LB::b_isPastCuePoint(): Unhandled source of type %s", source.type2str());
+	}
+
+	// With a name, count how often a cue point of that name was passed
+	int result = 0;
+	if (cue.type == STRING || cue.type == SYMBOL) {
+		for (uint i = 0; i < passed && i < names.size(); i++) {
+			if (names[i].equalsIgnoreCase(cue.asString()))
+				result++;
+		}
+	} else {
+		result = (cue.asInt() >= 1 && (uint)cue.asInt() <= passed) ? 1 : 0;
+	}
+	g_lingo->push(Datum(result));
+}
 
 static MethodProto soundChannelMethods[] = {
 	{ "play",		SoundChannelObject::m_play,		0, 1, 700 },

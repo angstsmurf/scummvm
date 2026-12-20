@@ -75,7 +75,9 @@ void SoundCastMember::load() {
 	if (_external) {
 		Common::String res = _cast->getLinkedPath(_castId);
 		debugC(2, kDebugLoading, "****** Loading file '%s', cast id: %d", res.c_str(), _castId);
-		_audio = new AudioFileDecoder(res);
+		AudioFileDecoder *audio = new AudioFileDecoder(res);
+		audio->readCuePoints(_cuePoints, _cuePointNames);
+		_audio = audio;
 		_loaded = true;
 		return;
 	}
@@ -178,6 +180,7 @@ void SoundCastMember::load() {
 
 			debugC(2, kDebugLoading, "****** Loading file '%s', cast id: %d", res.c_str(), sndId);
 			AudioFileDecoder *audio = new AudioFileDecoder(res);
+			audio->readCuePoints(_cuePoints, _cuePointNames);
 			_audio = audio;
 
 			// Linked sound files always have the loop flag disabled

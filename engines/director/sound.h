@@ -286,6 +286,7 @@ public:
 	bool hasLoopToRelease(int soundChannel);
 	SoundID getLastPlayedSound(int soundChannel);
 	uint32 getChannelElapsedTime(int soundChannel);
+	uint getPassedCuePoints(int soundChannel, Common::StringArray &names);
 	uint32 getChannelEndTime(int soundChannel);
 	uint8 getChannelVolume(int soundChannel);
 	void setChannelVolume(int channel, uint8 volume);
@@ -370,6 +371,9 @@ public:
 	bool isValidFile();
 
 	void setPath(Common::String &path);
+
+	// The markers of the file, in milliseconds and in order of time
+	void readCuePoints(Common::Array<int32> &cuePoints, Common::StringArray &names);
 
 	Audio::AudioStream *getAudioStream(bool looping = false, bool forPuppet = false, DisposeAfterUse::Flag disposeAfterUse = DisposeAfterUse::YES) override;
 

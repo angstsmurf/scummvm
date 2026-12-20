@@ -690,6 +690,30 @@ uint32 DirectorSound::getChannelElapsedTime(int soundChannel) {
 	return streamElapsedTime(_channels[soundChannel]);
 }
 
+// How many cue points the last sound of the channel has reached, and the
+// names of all its cue points
+uint DirectorSound::getPassedCuePoints(int soundChannel, Common::StringArray &names) {
+	if (!assertChannel(soundChannel))
+		return 0;
+
+	SoundChannel *channel = _channels[soundChannel];
+	if (channel->lastPlayedSound.type != kSoundCast)
+		return 0;
+	CastMemberID memberID(channel->lastPlayedSound.u.cast.member, channel->lastPlayedSound.u.cast.castLib);
+	Movie *movie = sourceMovie(channel->lastPlayedWindow);
+	CastMember *member = movie ? movie->getCastMember(memberID) : nullptr;
+	if (!member || member->_type != kCastSound)
+		return 0;
+
+	SoundCastMember *soundCast = (SoundCastMember *)member;
+	names = soundCast->_cuePointNames;
+	uint passed = channel->lastCuePointIndex + 1;
+	int32 elapsed = getChannelElapsedTime(soundChannel);
+	while (passed < soundCast->_cuePoints.size() && elapsed && soundCast->_cuePoints[passed] <= elapsed)
+		passed++;
+	return passed;
+}
+
 // the endTime of sound(n), D8: where the current sound ends, in
 // milliseconds. Both are 0 on an idle channel, which games test for
 // (Rhem 4 restarts its ambient sounds when endTime = elapsedTime)
@@ -877,6 +901,7 @@ void DirectorSound::changingMovie() {
 
 void DirectorSound::setLastPlayedSound(int soundChannel, SoundID soundId, bool stopOnZero) {
 	_channels[soundChannel]->lastPlayedSound = soundId;
+	_channels[soundChannel]->lastCuePointIndex = -1;
 	_channels[soundChannel]->stopOnZero = stopOnZero;
 	_channels[soundChannel]->movieChanged = false;
 }
@@ -1698,6 +1723,108 @@ bool AudioFileDecoder::isValidFile() {
 		(magic2 == MKTAG('A', 'I', 'F', 'F') || magic2 == MKTAG('A', 'I', 'F', 'C')))
 		return true;
 	return false;
+}
+
+void AudioFileDecoder::readCuePoints(Common::Array<int32> &cuePoints, Common::StringArray &names) {
+	cuePoints.clear();
+	names.clear();
+
+	if (_path.empty())
+		return;
+
+	Common::ScopedPtr<Common::SeekableReadStream> stream(Common::MacResManager::openFileOrDataFork(findAudioPath(_path)));
+	if (!stream)
+		return;
+
+	struct Marker {
+		uint32 id;
+		uint32 sample;
+		Common::String name;
+	};
+	Common::Array<Marker> markers;
+	uint32 rate = 0;
+
+	uint32 magic1 = stream->readUint32BE();
+	stream->readUint32BE();
+	uint32 magic2 = stream->readUint32BE();
+	bool wav = magic1 == MKTAG('R', 'I', 'F', 'F') && magic2 == MKTAG('W', 'A', 'V', 'E');
+	bool aiff = magic1 == MKTAG('F', 'O', 'R', 'M') && (magic2 == MKTAG('A', 'I', 'F', 'F') || magic2 == MKTAG('A', 'I', 'F', 'C'));
+	if (!wav && !aiff)
+		return;
+
+	while (stream->pos() + 8 <= stream->size()) {
+		uint32 tag = stream->readUint32BE();
+		uint32 size = wav ? stream->readUint32LE() : stream->readUint32BE();
+		int64 start = stream->pos();
+		int64 end = MIN<int64>(start + size, stream->size());
+
+		if (wav && tag == MKTAG('f', 'm', 't', ' ') && size >= 8) {
+			stream->skip(4);
+			rate = stream->readUint32LE();
+		} else if (wav && tag == MKTAG('c', 'u', 'e', ' ')) {
+			uint32 count = stream->readUint32LE();
+			for (uint32 i = 0; i < count && stream->pos() + 24 <= end; i++) {
+				Marker marker;
+				marker.id = stream->readUint32LE();
+				stream->skip(16);
+				marker.sample = stream->readUint32LE();
+				markers.push_back(marker);
+			}
+		} else if (wav && tag == MKTAG('L', 'I', 'S', 'T') && stream->readUint32BE() == MKTAG('a', 'd', 't', 'l')) {
+			// The labels follow the cue chunk
+			while (stream->pos() + 8 <= end) {
+				uint32 subTag = stream->readUint32BE();
+				uint32 subSize = stream->readUint32LE();
+				int64 next = stream->pos() + (int64)subSize + (subSize & 1);
+				if (subTag == MKTAG('l', 'a', 'b', 'l') && subSize > 4 && next <= end + 1) {
+					uint32 id = stream->readUint32LE();
+					Common::String name = stream->readString('\0', subSize - 4);
+					for (auto &it : markers)
+						if (it.id == id)
+							it.name = name;
+				}
+				if (next > end)
+					break;
+				stream->seek(next);
+			}
+		} else if (aiff && tag == MKTAG('C', 'O', 'M', 'M') && size >= 18) {
+			stream->skip(8);
+			// 80-bit float: exponent and the top half of the mantissa
+			int shift = 0x401e - stream->readUint16BE();
+			uint32 mantissa = stream->readUint32BE();
+			rate = shift >= 0 && shift < 32 ? mantissa >> shift : 0;
+		} else if (aiff && tag == MKTAG('M', 'A', 'R', 'K')) {
+			uint16 count = stream->readUint16BE();
+			for (uint16 i = 0; i < count && stream->pos() + 7 <= end; i++) {
+				Marker marker;
+				marker.id = stream->readUint16BE();
+				marker.sample = stream->readUint32BE();
+				marker.name = stream->readPascalString(false);
+				if (!(marker.name.size() & 1))
+					stream->skip(1);
+				markers.push_back(marker);
+			}
+		}
+
+		int64 next = start + (int64)size + (size & 1);
+		if (next >= stream->size())
+			break;
+		stream->seek(next);
+	}
+
+	if (!rate)
+		return;
+
+	// Editors append new markers at the end of the list
+	Common::sort(markers.begin(), markers.end(), [](const Marker &a, const Marker &b) {
+		return a.sample < b.sample;
+	});
+
+	for (auto &it : markers) {
+		cuePoints.push_back((int32)((uint64)it.sample * 1000 / rate));
+		names.push_back(it.name);
+	}
+	debugC(3, kDebugLoading, "AudioFileDecoder::readCuePoints(): %d cue points in %s", markers.size(), _path.c_str());
 }
 
 Audio::AudioStream *AudioFileDecoder::getAudioStream(bool looping, bool forPuppet, DisposeAfterUse::Flag disposeAfterUse) {
