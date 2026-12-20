@@ -256,6 +256,7 @@ void TextCastMember::redrawSpritesNow() {
 	bool shown = false;
 	for (auto &channel : score->_channels) {
 		if (channel->_sprite && channel->_sprite->_cast == this) {
+			channel->_contentChanged = true;
 			channel->replaceWidget();
 			channel->setNeedsDraw();
 			shown = true;

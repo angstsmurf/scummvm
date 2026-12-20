@@ -1909,6 +1909,9 @@ Common::Array<bool> Score::modifiedMembers() {
 	for (uint16 i = 0; i < _channels.size(); i++) {
 		CastMember *cast = _channels[i]->_sprite ? _channels[i]->_sprite->_cast : nullptr;
 		modified[i] = cast && cast->isModified();
+		// Not a bitmap that only needs dithering again
+		if (cast && (cast->_type == kCastText || cast->_type == kCastBitmap) && cast->CastMember::isModified())
+			_channels[i]->_contentChanged = true;
 	}
 	return modified;
 }

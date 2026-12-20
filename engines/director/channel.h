@@ -165,6 +165,10 @@ public:
 	bool _hasMemberlessBbox;
 	Common::Rect _memberlessBbox;
 	bool _lastTrail;
+	// The member of the last draw, and whether its text or picture has changed
+	// since, see keepsOldArea()
+	CastMemberID _lastRenderedCastId;
+	bool _contentChanged = false;
 
 	// D2-D5: position a moveable sprite was dragged to, kept across frames
 	bool _hasDragPosition;

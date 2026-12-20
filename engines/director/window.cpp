@@ -216,6 +216,11 @@ static bool keepsVideo(Channel *chan) {
 // is a digital video: never on Windows, nor when keepsVideo() says so, and
 // otherwise not when it has trails now.
 static bool keepsOldArea(Channel *chan) {
+	// A new text or picture in the member itself replaces the old one even
+	// with trails (T_TRLF01: the word labels of Me & My World)
+	if (g_director->getVersion() < 600 && chan->_contentChanged && chan->_sprite->_cast &&
+			chan->_lastRenderedCastId == chan->_sprite->_castId)
+		return false;
 	if (chan->_lastTrail || keepsVideo(chan))
 		return true;
 	if (!chan->_sprite->_cast || chan->_sprite->_cast->_type != kCastDigitalVideo)
@@ -389,6 +394,8 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 				addMergedArea(areas, bbox);
 			chan->_needsDraw = false;
 			chan->_lastRenderedBbox = bbox;
+			chan->_lastRenderedCastId = chan->_sprite->_castId;
+			chan->_contentChanged = false;
 			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
 		}
 
@@ -405,6 +412,8 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 		for (auto &chan : score->_channels) {
 			chan->_needsDraw = false;
 			chan->_lastRenderedBbox = chan->getBbox();
+			chan->_lastRenderedCastId = chan->_sprite->_castId;
+			chan->_contentChanged = false;
 			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
 		}
 	}
