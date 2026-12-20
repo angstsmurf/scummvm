@@ -292,6 +292,18 @@ static void quirkMcLuhanWin() {
 	fontMan->loadWindowsFont("MCLUHAN/SYSTEM/MCL1N___.FON");
 }
 
+static void quirkMyWorldWin() {
+	// Installed into Windows by the setup program
+	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
+	fontMan->loadWindowsFont("VARIOUS/MYWLD18.FON");
+	fontMan->loadWindowsFont("VARIOUS/MYWLD20.FON");
+	fontMan->loadWindowsFont("VARIOUS/MYWLD24.FON");
+	// The projector sets them as the textFont of a field, to see if they exist
+	fontMan->registerFontName("Tom 18-serif condensed");
+	fontMan->registerFontName("Tom 20-serif light");
+	fontMan->registerFontName("Tom 24-serif light");
+}
+
 // Safecracker's European releases name each language's projector after a
 // language code: "sc_fra.exe" on Windows, "SafeCracker (FRA)" on Mac
 static const char *safecrackerLangCode(Common::Language language) {
@@ -528,6 +540,7 @@ const struct Quirk {
 	{ "jollypost2", Common::kPlatformUnknown, &quirkJollyPost },
 
 	{ "mcluhan", Common::kPlatformWindows, &quirkMcLuhanWin },
+	{ "myworld", Common::kPlatformWindows, &quirkMyWorldWin },
 	{ "mcluhan", Common::kPlatformMacintosh, &quirkMcLuhanMac },
 
 	// Safecracker can run straight from the installers on its CDs
