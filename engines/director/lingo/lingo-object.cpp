@@ -211,6 +211,7 @@
 #include "director/lingo/xtras/s/staytoonedober.h"
 #include "director/lingo/xtras/s/staytoonedtoon.h"
 #include "director/lingo/xtras/s/setmouse.h"
+#include "director/lingo/xtras/s/systemtools.h"
 #include "director/lingo/xtras/t/table.h"
 #include "director/lingo/xtras/t/timextra.h"
 #include "director/lingo/xtras/v/v12dbe.h"
@@ -449,6 +450,7 @@ static const struct XLibProto {
 	XLIBDEF(StayToonedOberXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(StayToonedToonXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SysColorXObj,		kXObj,			400),	// D4
+	XLIBDEF(SystemToolsXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(TableXtra,			kXtraObj,					700),	// D7
 	XLIBDEF(TemnotaXObj,			kXObj,					400),	// D4
 	XLIBDEF(TenguXObj,			kXObj,			400),	// D4

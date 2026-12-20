@@ -253,6 +253,7 @@ MODULE_OBJS = \
 	lingo/xtras/s/staytoonedhigh.o \
 	lingo/xtras/s/staytoonedober.o \
 	lingo/xtras/s/staytoonedtoon.o \
+	lingo/xtras/s/systemtools.o \
 	lingo/xtras/t/table.o \
 	lingo/xtras/t/timextra.o \
 	lingo/xtras/v/v12dbe.o \
