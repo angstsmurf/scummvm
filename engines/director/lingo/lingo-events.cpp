@@ -160,23 +160,23 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 		event.channelId = spriteId;
 	}
 	bool pressedMember = false;
-	const bool isD4 = _vm->getVersion() >= 400 && _vm->getVersion() < 500;
+	const bool isD4orD5 = _vm->getVersion() >= 400 && _vm->getVersion() < 600;
 	if (_vm->getVersion() >= 400 && _vm->getVersion() < 600 &&
 			(event.eventHandlerSourceType == kSpriteHandler || event.eventHandlerSourceType == kCastHandler)) {
 		// A mouseDown that the mouseDownScript keeps with dontPassEvent leaves
-		// the mouseUp to the frame and movie scripts in D4 (T_MUPT03). The text
+		// the mouseUp to the frame and movie scripts in D4 and D5 (T_MUPT03). The text
 		// box in Gus' Sing, Play & Paint is closed that way, and a cast script
 		// must not see the release.
-		if (isD4 && event.event == kEventMouseUp && _mouseDownKept)
+		if (isD4orD5 && event.event == kEventMouseUp && _mouseDownKept)
 			return;
 		// The sprite and the member of a mouseDown are those at the press in
-		// D4, whatever the mouseDownScript and the sprite script do to them
+		// D4 and D5, whatever the mouseDownScript and the sprite script do to them
 		// (T_MUPT03). In D4 and D5 they also get the mouseUp, wherever the
 		// mouse is, if the button is released while the mouseDown handler
 		// still runs, such as in a "repeat while the stillDown" loop
 		// (T_MUPT04). The "grab" button of the crane in Gus Goes to
 		// Cyberopolis changes its own member to one without a script that way.
-		if (((isD4 && event.event == kEventMouseDown) || (event.event == kEventMouseUp && _mouseUpDuringDown && !_mouseDownWent)) &&
+		if (((isD4orD5 && event.event == kEventMouseDown) || (event.event == kEventMouseUp && _mouseUpDuringDown && !_mouseDownWent)) &&
 				_mouseDownFrame == _score->getCurrentFrameNum()) {
 			event.channelId = _currentMouseDownChannelId;
 			pressedMember = true;
@@ -540,11 +540,11 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 	 * [see: www.columbia.edu/itc/visualarts/r4110/s2001/handouts
 	 * /03_03_Event_Hierarchy.pdf]
 	 */
-	// D4 handles the whole click on an immediate sprite at mouseDown, and
+	// D4 and D5 handle the whole click on an immediate sprite at mouseDown, and
 	// the release then sends nothing, not even to the mouseUpScript or to
-	// the sprite under the mouse (T_MUPT01 in D4-unit). In The Apartment's
+	// the sprite under the mouse (T_MUPT01 in D4-unit and D5-unit). In The Apartment's
 	// Gravity Ball, dropping the ball over the Back button went back.
-	if (event == kEventMouseUp && _vm->getVersion() >= 400 && _vm->getVersion() < 500 &&
+	if (event == kEventMouseUp && _vm->getVersion() >= 400 && _vm->getVersion() < 600 &&
 			_currentMouseDownSpriteImmediate)
 		return;
 
@@ -655,10 +655,10 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		uint16 spriteId = _score->getMouseSpriteIDFromPos(pos);
 		Sprite *sprite = _score->getSpriteById(spriteId);
 
-		// D4 sends the release of a press made in another movie (one
+		// D4 and D5 send the release of a press made in another movie (one
 		// whose mouseDown went to another movie) only to the frame and
 		// movie scripts, never to the sprite under the mouse (T_MUPT02 in
-		// D4-unit). In MediaBand, the bus in the playroom starts the
+		// D4-unit and D5-unit). In MediaBand, the bus in the playroom starts the
 		// Macaroni Man trailer at mouseDown, and the trailer's full-screen
 		// sprite skips it on mouseUp.
 		if (event == kEventMouseDown) {
@@ -674,7 +674,7 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		// The same goes for the release of a press in an editable field, in D4
 		// and D5 (T_SEL01).
 		if (event == kEventMouseUp && _vm->getVersion() < 600 &&
-				((_vm->getVersion() < 500 && !_mouseDownInMovie) || _mouseDownInField)) {
+				(!_mouseDownInMovie || _mouseDownInField)) {
 			_mouseDownInField = false;
 			queue.push(LingoEvent(event, eventId, kFrameHandler, false, pos));
 			queue.push(LingoEvent(event, eventId, kMovieHandler, false, pos));
@@ -685,8 +685,8 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		case kEventKeyUp:
 		case kEventKeyDown:
 		case kEventMouseUp:
-			// D4 sends a release over an immediate sprite to it as usual
-			if (sprite && sprite->_immediate && !(event == kEventMouseUp && _vm->getVersion() < 500)) {
+			// D4 and D5 send a release over an immediate sprite to it as usual
+			if (sprite && sprite->_immediate && !(event == kEventMouseUp && _vm->getVersion() < 600)) {
 				break;
 			}
 			// fall through
@@ -696,8 +696,8 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 				queue.push(LingoEvent(kEventMouseDown, eventId, kCastHandler, false, pos, spriteId));
 				_nextEventId++;
 				int mouseUpEventId = _nextEventId;
-				// D4 runs the mouseUpScript at the press as well (T_MUPT01)
-				if (_vm->getVersion() < 500)
+				// D4 and D5 run the mouseUpScript at the press as well (T_MUPT01)
+				if (_vm->getVersion() < 600)
 					queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kPrimaryHandler, true, pos));
 				queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kSpriteHandler, false, pos, spriteId));
 				queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kCastHandler, false, pos, spriteId));
