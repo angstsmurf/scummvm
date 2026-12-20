@@ -142,6 +142,8 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "cybergrannies",		"Cyber Grannies" },
 	{ "daedalus",			"The Daedalus Encounter" },
 	{ "darkeye",			"The Dark Eye" },
+	{ "darkfall",			"Dark Fall: The Journal" },
+	{ "darkfall2",			"Dark Fall II: Lights Out" },
 	{ "dazzeloids",			"Dazzeloids" },
 	{ "dcanyon",			"Devil's Canyon: A Dinamation Adventure" },
 	{ "deathstar",			"Death Star Destructo" },
@@ -10441,6 +10443,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME2("csi", "", "CSI.exe", 		"t:027e2a77a0da8fb1ac22bd7de7939d89", 6194150,
 						"MainMenu.cxt", "t:7d5ea35cc9e1cdbb7d7b999a378b589f", 34049,   851),
 
+	WINGAME1f("darkfall", "", "darkfall.exe", "t:b3e79a8462d15620663cec47daa691d3", 2626094, 800, GF_TRUECOLOR),
+	WINGAME1f_l("darkfall2", "", "DarkFall2.exe", "t:e5d9321da0df146865afc86ec2fda157", 3471428, Common::IT_ITA, 800, GF_TRUECOLOR),
 
 	// Distributed by Océano Multimedia (Colombia) of Cota, Cundinamarca (2000)
 	WINGAME2_l("deportes", "", "start.exe",    "c163f36141579ee374f7b4b2bddee95a", 2383840,
