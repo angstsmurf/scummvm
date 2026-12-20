@@ -552,7 +552,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		d = *g_director->getCurrentWindow()->_actorList;
 		break;
 	case kTheAlertHook:
-		warning("STUB: the alertHook");
+		d = _alertHook;
 		break;
 	case kTheApplicationName:
 	case kTheApplicationPath: {
@@ -1329,7 +1329,7 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 			warning("Lingo::setTheEntity(): the actorList needs a list, got %s", d.type2str());
 		break;
 	case kTheAlertHook:
-		warning("STUB: the alertHook");
+		_alertHook = d;
 		break;
 	case kTheBeepOn:
 		movie->_isBeepOn = (bool)d.u.i;

@@ -798,6 +798,21 @@ bool Lingo::execute(int targetFrame) {
 	_freezePlay = false;
 	_playDone = false;
 
+	// A script error went to the alertHook: call its handler once the
+	// script that failed has been dropped
+	if (_alertPending && _state->callstack.empty()) {
+		_alertPending = false;
+		if (_alertHook.type == OBJECT) {
+			Datum hook = _alertHook;
+			_inAlertHook = true;
+			push(hook);
+			push(Datum("Script runtime error"));
+			push(Datum(_pendingAlert));
+			executeHandler("alertHook", 3);
+			_inAlertHook = false;
+		}
+	}
+
 	g_debugger->stepHook();
 	// return true if execution finished, false if the context froze for later
 	return result;
@@ -857,6 +872,10 @@ void Lingo::lingoError(const char *s, ...) {
 			error("Uncaught Lingo error");
 		}
 		_abort = true;
+		if (_alertHook.type == OBJECT && !_inAlertHook && !_alertPending) {
+			_pendingAlert = buf;
+			_alertPending = true;
+		}
 	}
 }
 

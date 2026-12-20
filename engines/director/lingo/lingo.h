@@ -606,6 +606,13 @@ public:
 
 	// The running timeout objects (D7+), in the order they were made
 	Common::Array<Datum> _timeoutObjects;
+
+	// the alertHook (D6+): an object whose alertHook handler is told of
+	// script errors instead of an alert
+	Datum _alertHook;
+	Common::String _pendingAlert;
+	bool _alertPending = false;
+	bool _inAlertHook = false;
 	void updateTimeoutObjects();
 	void clearTimeoutObjects();
 	XLibOpenerFuncHash _xlibOpeners;
