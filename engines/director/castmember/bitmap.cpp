@@ -406,8 +406,8 @@ Graphics::MacWidget *BitmapCastMember::createWidget(Common::Rect &bbox, Channel 
 			_ditheredImg->free();
 			delete _ditheredImg;
 			_ditheredImg = nullptr;
-			_ditheredTargetClut = CastMemberID(0, 0);
 		}
+		_ditheredTargetClut = CastMemberID(0, 0);
 
 		if (dstBpp == 1) {
 			// ScummVM using 8-bit video
@@ -561,6 +561,10 @@ Graphics::Surface *BitmapCastMember::getDitherImg() {
 			const byte *palPtr = _external ? _picture->_palette : srcPal.palette;
 			int palCount = _external ? _picture->getPaletteCount() : srcPal.length;
 			dither = _picture->_surface.convertTo(g_director->_wm->_pixelformat, palPtr, palCount, dstPalette, dstPaletteCount, Graphics::kDitherNaive);
+		} else if (castPaletteId == currentPaletteId) {
+			// The screen has the palette of the image, so there is nothing to
+			// remap. Remember that, as a palette change needs a remap.
+			_ditheredTargetClut = currentPaletteId;
 		}
 		break;
 	default:
