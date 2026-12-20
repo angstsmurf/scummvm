@@ -177,6 +177,7 @@ void b_closeDA(int nargs);
 void b_closeResFile(int nargs);
 void b_closeXlib(int nargs);
 void b_getNthFileNameInFolder(int nargs);
+void b_quickTimeVersion(int nargs);
 void b_open(int nargs);
 void b_openDA(int nargs);
 void b_openResFile(int nargs);

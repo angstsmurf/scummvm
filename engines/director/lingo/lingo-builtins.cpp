@@ -117,6 +117,7 @@ static const BuiltinProto builtins[] = {
 	{ "closeDA",	 	LB::b_closeDA, 		0, 0, 200, CBLTIN },	// D2 c
 	{ "closeResFile",	LB::b_closeResFile,	0, 1, 200, CBLTIN },	// D2 c
 	{ "closeXlib",		LB::b_closeXlib,	0, 1, 200, CBLTIN },	// D2 c
+	{ "quickTimeVersion",	LB::b_quickTimeVersion,		0, 0, 600, FBLTIN },	//				D6 f, from the QT3 Xtra
 	{ "getNthFileNameInFolder",LB::b_getNthFileNameInFolder,2,2,400,FBLTIN }, //D4 f
 	{ "open",			LB::b_open,			1, 2, 200, CBLTIN },	// D2 c
 	{ "openDA",	 		LB::b_openDA, 		1, 1, 200, CBLTIN },	// D2 c
@@ -1849,6 +1850,11 @@ void LB::b_closeXlib(int nargs) {
 	Datum d = g_lingo->pop();
 	Common::String xlibName = getFileName(d.asString());
 	g_lingo->closeXLib(xlibName);
+}
+
+void LB::b_quickTimeVersion(int nargs) {
+	// Games ask for 3 or later
+	g_lingo->push(Datum(5.0));
 }
 
 void LB::b_getNthFileNameInFolder(int nargs) {
