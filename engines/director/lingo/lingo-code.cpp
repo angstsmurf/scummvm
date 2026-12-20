@@ -1762,12 +1762,30 @@ void LC::call(const Common::String &name, int nargs, bool allowRetVal) {
 		}
 	}
 
-	// Asset Xtra sprite method: sprite(n).MMSetOrg(x, y)
+	// Sprite method: of a behavior, or of an asset Xtra as in
+	// sprite(n).MMSetOrg(x, y)
 	if (nargs > 0 && g_director->getVersion() >= 600) {
 		Datum firstArg = g_lingo->_state->stack[g_lingo->_state->stack.size() - nargs];
 		if (firstArg.type == SPRITEREF) {
 			Movie *movie = g_director->getCurrentMovie();
 			Channel *channel = movie ? movie->getScore()->getChannelById(firstArg.u.i) : nullptr;
+
+			// sprite(n).handler() in D7: the first behavior of the sprite
+			// that has the handler runs it
+			if (channel && g_director->getVersion() >= 700) {
+				for (auto &it : channel->scriptInstances()) {
+					if (it.type != OBJECT)
+						continue;
+					funcSym = it.u.obj->getMethod(name);
+					if (funcSym.type == VOIDSYM)
+						continue;
+					Datum instance = it;
+					g_lingo->_state->stack[g_lingo->_state->stack.size() - nargs] = instance;
+					call(funcSym, nargs, allowRetVal);
+					return;
+				}
+			}
+
 			CastMember *member = (channel && channel->_sprite) ? movie->getCastMember(channel->_sprite->_castId) : nullptr;
 			if (member && (member->_type == kCastXtra || member->_type == kCastDigitalVideo)) {
 				Common::Array<Datum> args;
