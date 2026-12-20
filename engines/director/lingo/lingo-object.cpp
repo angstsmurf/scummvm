@@ -288,11 +288,13 @@ void Lingo::initMethods() {
 		_methods[mtd->name] = sym;
 	}
 	Window::initMethods(windowMethods);
+	initObjectMethods();
 }
 
 void Lingo::cleanupMethods() {
 	_methods.clear();
 	Window::cleanupMethods();
+	cleanupObjectMethods();
 }
 
 #define XLIBDEF(class, flags, version) \

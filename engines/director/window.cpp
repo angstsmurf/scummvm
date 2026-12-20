@@ -997,6 +997,8 @@ bool Window::step() {
 			return (_vm->getGameGID() == GID_TESTALL);
 
 		g_lingo->resetLingo();
+		if (_isStage)
+			g_lingo->clearTimeoutObjects();
 		g_director->_lastPalette = CastMemberID();
 	}
 

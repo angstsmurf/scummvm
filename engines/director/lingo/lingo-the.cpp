@@ -192,6 +192,7 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 	{ kTheTimeoutKeyDown,	"timeoutKeyDown",	false, 200, false },// D2 p
 	{ kTheTimeoutLapsed,	"timeoutLapsed",	false, 200, false },// D2 p
 	{ kTheTimeoutLength,	"timeoutLength",	false, 200, false },// D2 p
+	{ kTheTimeoutList,		"timeoutList",		false, 700, false },//							D7 p
 	{ kTheTimeoutMouse,		"timeoutMouse",		false, 200, false },// D2 p
 	{ kTheTimeoutPlay,		"timeoutPlay",		false, 200, false },// D2 p
 	{ kTheTimeoutScript,	"timeoutScript",	false, 200, false },// D2 p
@@ -1220,6 +1221,12 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		break;
 	case kTheTimeoutLength:
 		d = (int)movie->_timeOutLength;
+		break;
+	case kTheTimeoutList:
+		d.type = ARRAY;
+		d.u.farr = new FArray;
+		for (auto &it : _timeoutObjects)
+			d.u.farr->arr.push_back(it);
 		break;
 	case kTheTimeoutMouse:
 		d = movie->_timeOutMouse;

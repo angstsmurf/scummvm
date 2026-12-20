@@ -250,6 +250,7 @@ static const BuiltinProto builtins[] = {
 	{ "isPastCuePoint",LB::b_isPastCuePoint,2, 2, 600, FBLTIN },	// 					D6 f
 	{ "mci",	 		LB::b_mci,			1, 1, 300, CBLTIN },	//		D3.1 c
 	{ "mciwait",		LB::b_mciwait,		1, 1, 300, CBLTIN },	//		D3.1 c
+	{ "timeout",		LB::b_timeout,		1, 1, 700, FBLTIN },	//							D7 f
 	{ "sound",			LB::b_sound,		1, 3, 300, HBLTIN },	//		D3 c, D7 f
 	{ "soundBusy",		LB::b_soundBusy,	1, 1, 300, FBLTIN },	//		D3 f
 	// Constants
@@ -4488,6 +4489,151 @@ void LB::b_mciwait(int nargs) {
 	g_lingo->func_mciwait(d.asString());
 }
 
+// timeout("name") in D7 and later: an object that calls a handler again
+// and again, every "period" milliseconds, until it is told to forget
+class TimeoutObject : public Object<TimeoutObject> {
+public:
+	TimeoutObject(const Common::String &name) : Object<TimeoutObject>("timeout"), _timeoutName(name) {
+		_objType = kXtraObj;
+	}
+
+	// new starts the object it is called on, not a copy
+	AbstractObject *clone() override { return this; }
+
+	Common::String asString() override {
+		return Common::String::format("timeout(\"%s\")", _timeoutName.c_str());
+	}
+
+	bool hasProp(const Common::String &propName) override {
+		return propName.equalsIgnoreCase("name") || propName.equalsIgnoreCase("period") ||
+			propName.equalsIgnoreCase("persistent") || propName.equalsIgnoreCase("target") ||
+			propName.equalsIgnoreCase("time") || propName.equalsIgnoreCase("timeoutHandler");
+	}
+	Datum getProp(const Common::String &propName) override {
+		if (propName.equalsIgnoreCase("name"))
+			return Datum(_timeoutName);
+		if (propName.equalsIgnoreCase("period"))
+			return Datum(_period);
+		if (propName.equalsIgnoreCase("persistent"))
+			return Datum(_persistent ? 1 : 0);
+		if (propName.equalsIgnoreCase("target"))
+			return _target;
+		if (propName.equalsIgnoreCase("time"))
+			return Datum((int)_nextTime);
+		if (propName.equalsIgnoreCase("timeoutHandler")) {
+			Datum d(_handler);
+			d.type = SYMBOL;
+			return d;
+		}
+		return Datum();
+	}
+	void setProp(const Common::String &propName, const Datum &value, bool force) override {
+		if (propName.equalsIgnoreCase("period")) {
+			_period = MAX(1, value.asInt());
+			_nextTime = g_system->getMillis() + _period;
+		} else if (propName.equalsIgnoreCase("persistent")) {
+			_persistent = value.asInt() != 0;
+		} else if (propName.equalsIgnoreCase("target")) {
+			_target = value;
+		} else if (propName.equalsIgnoreCase("time")) {
+			_nextTime = value.asInt();
+		} else if (propName.equalsIgnoreCase("timeoutHandler")) {
+			_handler = value.asString();
+		}
+	}
+
+	static int indexOf(const Common::String &name) {
+		for (uint i = 0; i < g_lingo->_timeoutObjects.size(); i++) {
+			if (static_cast<TimeoutObject *>(g_lingo->_timeoutObjects[i].u.obj)->_timeoutName.equalsIgnoreCase(name))
+				return i;
+		}
+		return -1;
+	}
+
+	static void m_new(int nargs);
+	static void m_forget(int nargs);
+
+	Common::String _timeoutName;
+	Common::String _handler;
+	Datum _target;
+	int _period = 0;
+	uint32 _nextTime = 0;
+	bool _persistent = false;
+};
+
+static MethodProto timeoutMethods[] = {
+	{ "new",		TimeoutObject::m_new,		2, 3, 700 },
+	{ "forget",		TimeoutObject::m_forget,	0, 0, 700 },
+	{ nullptr, nullptr, 0, 0, 0 }
+};
+
+// new(period, #handler {, target})
+void TimeoutObject::m_new(int nargs) {
+	Datum me = g_lingo->_state->me;
+	TimeoutObject *timeout = static_cast<TimeoutObject *>(me.u.obj);
+	timeout->_target = nargs > 2 ? g_lingo->pop() : Datum();
+	timeout->_handler = g_lingo->pop().asString();
+	timeout->_period = MAX(1, g_lingo->pop().asInt());
+	timeout->_nextTime = g_system->getMillis() + timeout->_period;
+
+	int index = indexOf(timeout->_timeoutName);
+	if (index >= 0)
+		g_lingo->_timeoutObjects[index] = me;
+	else
+		g_lingo->_timeoutObjects.push_back(me);
+	g_lingo->push(me);
+}
+
+void TimeoutObject::m_forget(int nargs) {
+	TimeoutObject *timeout = static_cast<TimeoutObject *>(g_lingo->_state->me.u.obj);
+	int index = indexOf(timeout->_timeoutName);
+	if (index >= 0)
+		g_lingo->_timeoutObjects.remove_at(index);
+	g_lingo->pushVoid();
+}
+
+void LB::b_timeout(int nargs) {
+	Common::String name = g_lingo->pop().asString();
+	int index = TimeoutObject::indexOf(name);
+	if (index >= 0)
+		g_lingo->push(g_lingo->_timeoutObjects[index]);
+	else
+		g_lingo->push(Datum(new TimeoutObject(name)));
+}
+
+// Call the handlers of the timeout objects that are due
+void Lingo::updateTimeoutObjects() {
+	if (_timeoutObjects.empty())
+		return;
+
+	// The handlers may start and forget timeout objects
+	Common::Array<Datum> objects = _timeoutObjects;
+	uint32 now = g_system->getMillis();
+	for (auto &it : objects) {
+		TimeoutObject *timeout = static_cast<TimeoutObject *>(it.u.obj);
+		int index = TimeoutObject::indexOf(timeout->_timeoutName);
+		if (index < 0 || _timeoutObjects[index].u.obj != timeout || (int32)(now - timeout->_nextTime) < 0)
+			continue;
+
+		timeout->_nextTime = now + timeout->_period;
+		int nargs = 1;
+		if (timeout->_target.type == OBJECT) {
+			push(timeout->_target);
+			nargs++;
+		}
+		push(it);
+		executeHandler(timeout->_handler, nargs);
+	}
+}
+
+// Another movie only keeps the persistent timeout objects
+void Lingo::clearTimeoutObjects() {
+	for (int i = (int)_timeoutObjects.size() - 1; i >= 0; i--) {
+		if (!static_cast<TimeoutObject *>(_timeoutObjects[i].u.obj)->_persistent)
+			_timeoutObjects.remove_at(i);
+	}
+}
+
 // sound(n) in D7 and later: the object of a sound channel, which
 // takes the play, stop, fadeIn and fadeOut methods
 class SoundChannelObject : public Object<SoundChannelObject> {
@@ -4666,17 +4812,23 @@ void SoundChannelObject::m_fadeOut(int nargs) {
 	soundChannelFade(nargs, false);
 }
 
+// The methods of the objects that the builtins return
+void Lingo::initObjectMethods() {
+	TimeoutObject::initMethods(timeoutMethods);
+	SoundChannelObject::initMethods(soundChannelMethods);
+}
+
+void Lingo::cleanupObjectMethods() {
+	TimeoutObject::cleanupMethods();
+	SoundChannelObject::cleanupMethods();
+}
+
 void LB::b_sound(int nargs) {
 	if (nargs == 1) {
 		Datum channel = g_lingo->pop();
 		if (g_director->getVersion() < 700) {
 			warning("b_sound: expected 2 or 3 args, not 1");
 			return;
-		}
-		static bool methodsReady = false;
-		if (!methodsReady) {
-			SoundChannelObject::initMethods(soundChannelMethods);
-			methodsReady = true;
 		}
 		g_lingo->push(Datum(new SoundChannelObject(channel.asInt())));
 		return;

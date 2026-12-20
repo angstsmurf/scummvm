@@ -433,6 +433,8 @@ public:
 	void cleanupFuncs();
 	void initBytecode();
 	void initMethods();
+	void initObjectMethods();
+	void cleanupObjectMethods();
 	void cleanupMethods();
 	void initXLibs();
 	void cleanupXLibs();
@@ -586,6 +588,10 @@ public:
 	// without an argument starts. Only the first is kept: the rest of the
 	// queue (and setPlayList) is not supported
 	Common::HashMap<int, Datum> _soundQueue;
+	// The running timeout objects (D7+), in the order they were made
+	Common::Array<Datum> _timeoutObjects;
+	void updateTimeoutObjects();
+	void clearTimeoutObjects();
 	XLibOpenerFuncHash _xlibOpeners;
 	XLibCloserFuncHash _xlibClosers;
 	XLibTypeHash _xlibTypes;
