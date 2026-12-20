@@ -2556,6 +2556,12 @@ void Lingo::setTheCast(Datum &id1, int field, Datum &d) {
 	CastMember *member = movie->getCastMember(id);
 
 	if (!member) {
+		// D4 ignores the scriptText of an empty slot, D5 stops the handler
+		// with "Script error: Error" (T_SCRT01 in D4-unit and D5-unit)
+		if (field == kTheScriptText && _vm->getVersion() >= 500 && _vm->getVersion() < 600) {
+			g_lingo->lingoError("Lingo::setTheCast(): cannot set the scriptText of empty %s", id.asString().c_str());
+			return;
+		}
 		if (id.member >= 1 && id.member <= movie->getMaxCastID()) {
 			debugC(1, kDebugLingoExec,
 				  "Lingo::setTheCast(): %s not found, ignoring (empty slot within cast bounds)",
@@ -3173,8 +3179,12 @@ void Lingo::setObjectProp(Datum &obj, Common::String &propName, Datum &val) {
 			bool emptyAllowed = false;
 			if (_theEntityFields.contains(key)) {
 				switch (_theEntityFields[key]->field) {
-				case kTheFileName:
 				case kTheScriptText:
+					// D4 ignores it, D5 stops the handler with "Script error:
+					// Error" (T_SCRT01 in D4-unit and D5-unit)
+					emptyAllowed = _vm->getVersion() < 500 || _vm->getVersion() >= 600;
+					break;
+				case kTheFileName:
 				case kTheLoaded:
 				case kThePurgePriority:
 				case kTheCenter:
