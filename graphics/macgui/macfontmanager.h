@@ -289,7 +289,7 @@ private:
 	bool _japaneseFontsLoaded;
 	uint32 _mode;
 	Common::Language _language;
-	Common::HashMap<Common::String, Graphics::Font *> _winFontRegistry;
+	Common::HashMap<Common::String, Graphics::Font *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _winFontRegistry; // Windows ignores the case of font names
 	Common::HashMap<Common::String, MacFont *> _fontRegistry;
 	Common::Array<MacFontFamily *> _fontFamilies;
 
