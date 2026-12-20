@@ -88,6 +88,10 @@ struct CachedFile {
 		"NCC1701D.INI",
 			(const byte *)"cdromdrive=D\n", -1
 	},
+	{ "myneighborhood", Common::kPlatformWindows,
+		"MNHood.PRF",	// Written by the installer
+			(const byte *)"Drive=D", -1
+	},
 	{ "wolfgang", Common::kPlatformUnknown,
 		"WOLFGANG.dat",	// It needs an empty file
 			(const byte *)"", 0
