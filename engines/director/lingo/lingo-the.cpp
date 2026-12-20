@@ -901,11 +901,12 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		break;
 	case kTheMouseCast:
 		{
-			// TODO: How is this handled with multiple casts in D5?
 			// Real D4 (T_ROLL01) answers -1 over no sprite, honours the
-			// matte, and still finds a sprite whose visible is off
+			// matte, and still finds a sprite whose visible is off. Real D5
+			// skips such a sprite (T_ROLL01 in D5-unit).
 			Common::Point pos = g_director->getCurrentWindow()->getMousePos();
-			uint16 spriteId = score->getSpriteIDFromPos(pos, g_director->getVersion() >= 400);
+			uint16 spriteId = score->getSpriteIDFromPos(pos,
+				g_director->getVersion() >= 400 && g_director->getVersion() < 500);
 			if (spriteId) {
 				d = score->getSpriteById(spriteId)->_castId.toMultiplex();
 			} else {
