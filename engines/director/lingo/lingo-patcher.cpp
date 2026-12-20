@@ -250,6 +250,13 @@ struct ScriptPatch {
 			1, "Are you sure to cut off  KANJI Talk", ""},
 
 
+	// The title in the intro (frames 4 to 9) is scored at 20 fps, but Director 3 took 1.1 to 1.4 s
+	// to draw each of these frames on a Mac IIci. Without that, the animation gets far ahead of
+	// the CD music. Hold each frame for 66 ticks. The No CD hack has its own delays.
+	{"the7colors", "", kPlatformMacintosh, "Opening:Opening3", kMovieScript, 0, DEFAULT_CAST_LIB,
+			30, "end Nmovie", "end Nmovie\n\non stepMovie\n  if the frame > 3 and the frame < 10 then delay 66\nend stepMovie"},
+
+
 	{nullptr, nullptr, kPlatformUnknown, nullptr, kNoneScript, 0, 0, 0, nullptr, nullptr}
 };
 
