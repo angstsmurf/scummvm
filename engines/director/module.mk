@@ -134,6 +134,7 @@ MODULE_OBJS = \
 	lingo/xlibs/j/jwxini.o \
 	lingo/xlibs/l/labeldrvxobj.o \
 	lingo/xlibs/l/listdev.o \
+	lingo/xlibs/m/magxobj.o \
 	lingo/xlibs/m/maniacbg.o \
 	lingo/xlibs/m/mapnavigatorxobj.o \
 	lingo/xlibs/m/mazexobj.o \
@@ -183,6 +184,7 @@ MODULE_OBJS = \
 	lingo/xlibs/s/screenwidthxfcn.o \
 	lingo/xlibs/s/serialportxobj.o \
 	lingo/xlibs/s/setbleedwindowcolorxcmd.o \
+	lingo/xlibs/s/shelxobj.o \
 	lingo/xlibs/s/smallutil.o \
 	lingo/xlibs/s/soundjam.o \
 	lingo/xlibs/s/spacemgr.o \

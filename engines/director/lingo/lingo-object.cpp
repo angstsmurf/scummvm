@@ -98,6 +98,7 @@
 #include "director/lingo/xlibs/j/jitdraw3.h"
 #include "director/lingo/xlibs/l/labeldrvxobj.h"
 #include "director/lingo/xlibs/l/listdev.h"
+#include "director/lingo/xlibs/m/magxobj.h"
 #include "director/lingo/xlibs/m/maniacbg.h"
 #include "director/lingo/xlibs/m/mapnavigatorxobj.h"
 #include "director/lingo/xlibs/m/memcheckxobj.h"
@@ -146,6 +147,7 @@
 #include "director/lingo/xlibs/s/screenwidthxfcn.h"
 #include "director/lingo/xlibs/s/serialportxobj.h"
 #include "director/lingo/xlibs/s/setbleedwindowcolorxcmd.h"
+#include "director/lingo/xlibs/s/shelxobj.h"
 #include "director/lingo/xlibs/s/smallutil.h"
 #include "director/lingo/xlibs/s/soundjam.h"
 #include "director/lingo/xlibs/s/spacemgr.h"
@@ -376,6 +378,7 @@ static const struct XLibProto {
 	XLIBDEF(MBoxXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(MMAPIXtra,			kXtraObj,					700),	// D7
 	XLIBDEF(MMovieXObj,			kXObj,			400),	// D4
+	XLIBDEF(MagXObj,			kXObj,			400),	// D4
 	XLIBDEF(ManiacBgXObj,		kXObj,			300),	// D3
 	XLIBDEF(MapNavigatorXObj,	kXObj,			400),	// D4
 	XLIBDEF(MasterAppXtra,		kXtraObj,		500),	// D5
@@ -438,6 +441,7 @@ static const struct XLibProto {
 	XLIBDEF(SetBleedWindowColorXCMD,kXObj,		300),	// D3
 	XLIBDEF(SetMouseXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SmackerXtra,			kXtraObj,					500),	// D5
+	XLIBDEF(ShelXObj,			kXObj,			400),	// D4
 	XLIBDEF(SmallUtilXObj,		kXObj,			400),	// D4
 	XLIBDEF(SoundJam,			kXObj,			400),	// D4
 	XLIBDEF(SpaceMgr,			kXObj,			400),	// D4
