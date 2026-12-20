@@ -21,6 +21,7 @@
 
 #include "common/system.h"
 #include "common/fs.h"
+#include "common/savefile.h"
 
 #include "director/director.h"
 #include "director/util.h"
@@ -167,11 +168,48 @@ XOBJSTUB(FileXtra::m_DriveFreeSpace, 0)
 XOBJSTUB(FileXtra::m_DriveIsCDROM, 0)
 XOBJSTUB(FileXtra::m_FileOpenDialog, 0)
 XOBJSTUB(FileXtra::m_FileSaveAsDialog, 0)
-XOBJSTUB(FileXtra::m_FileExists, 0)
 XOBJSTUB(FileXtra::m_RenameFile, 0)
-XOBJSTUB(FileXtra::m_DeleteFile, 0)
 XOBJSTUB(FileXtra::m_CopyFile, 0)
 XOBJSTUB(FileXtra::m_GetFileModDate, 0)
+
+// The name of a file written with FileIO, or an empty string if there is none
+static Common::String findSavedFile(const Common::String &fileName) {
+	Common::String name = saveNameForPath(fileName, g_director->_dirSeparator);
+	if (!name.hasSuffixIgnoreCase(".txt"))
+		name += ".txt";
+	return listOwnSavefiles(name).empty() ? Common::String() : name;
+}
+
+// The return values of FileExists and DeleteFile are from the Win16 Xtra
+// (T_FXTR02)
+void FileXtra::m_FileExists(int nargs) {
+	ARGNUMCHECK(1)
+	Common::String fileName = g_lingo->pop().asString();
+
+	int result = -7;
+	if (fileName.empty())
+		result = -51;
+	else if (fileName.lastChar() == g_director->_dirSeparator)
+		result = -7;
+	else if (!findSavedFile(fileName).empty() || !findPath(fileName).empty())
+		result = 0;
+	else if (createdDirs.contains(dirKey(fileName)) || !findPath(fileName, true, true, true).empty())
+		result = -8;
+	g_lingo->push(Datum(result));
+}
+
+void FileXtra::m_DeleteFile(int nargs) {
+	ARGNUMCHECK(1)
+	Common::String fileName = g_lingo->pop().asString();
+
+	// Only files written by the game can be deleted
+	Common::String saved = fileName.empty() ? Common::String() : findSavedFile(fileName);
+	if (saved.empty() || !g_system->getSavefileManager()->removeSavefile(saved)) {
+		g_lingo->push(Datum(-5));
+		return;
+	}
+	g_lingo->push(Datum(1));
+}
 
 void FileXtra::m_DirectoryExists(int nargs) {
 	ARGNUMCHECK(1)
