@@ -281,7 +281,8 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 			bool immediate = false;
 			Common::String initializerParams;
 			// Before D4, mouseUp goes to the mouseDown sprite; from D4 on it goes
-			// to the sprite under the mouse at release (see T_EVNT21 in D4-unit).
+			// to the sprite under the mouse at release, unless the button is released
+			// while the mouseDown handler still runs (see T_MUPT04 in D4-unit).
 			if (((event.event == kEventMouseUp) || (event.event == kEventRightMouseUp)) && _vm->getVersion() < 400) {
 				scriptId = _currentMouseDownSpriteScriptID;
 				immediate = _currentMouseDownSpriteImmediate;
