@@ -23,7 +23,9 @@
 #include "common/system.h"
 
 #include "director/director.h"
+#include "director/sound.h"
 #include "director/util.h"
+#include "director/window.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/lingo-utils.h"
@@ -379,7 +381,21 @@ void BudAPIXtra::m_new(int nargs) {
 	g_lingo->push(g_lingo->_state->me);
 }
 
-XOBJSTUB(BudAPIXtra::m_baVersion, 0)
+void BudAPIXtra::m_baVersion(int nargs) {
+	Common::String type = g_lingo->pop().asString();
+	bool isWin = g_director->getPlatform() == Common::kPlatformWindows;
+
+	Common::String version;
+	if (isWin && type.equalsIgnoreCase("os"))
+		version = "Win98";
+	else if (isWin && type.equalsIgnoreCase("windows"))
+		version = "4.10";
+	else if (!isWin && type.equalsIgnoreCase("mac"))
+		version = "8.6";
+	else
+		warning("BudAPIXtra::m_baVersion: unknown type '%s'", type.c_str());
+	g_lingo->push(Datum(version));
+}
 void BudAPIXtra::m_baSysFolder(int nargs) {
 	Common::String folderType = g_lingo->pop().asString();
 
@@ -420,7 +436,22 @@ void BudAPIXtra::m_baSysFolder(int nargs) {
 	warning("BudAPIXtra::m_baSysFolder: unknown folder type '%s'", folderType.c_str());
 	g_lingo->push(Datum(Common::String()));
 }
-XOBJSTUB(BudAPIXtra::m_baCpuInfo, 0)
+void BudAPIXtra::m_baCpuInfo(int nargs) {
+	// A Pentium III: fast enough for the games that pick a colour depth by speed
+	Common::String type = g_lingo->pop().asString();
+	if (type.equalsIgnoreCase("vendor")) {
+		g_lingo->push(Datum(Common::String("GenuineIntel")));
+	} else if (type.equalsIgnoreCase("speed")) {
+		g_lingo->push(Datum(500));
+	} else if (type.equalsIgnoreCase("type")) {
+		g_lingo->push(Datum(6));
+	} else if (type.equalsIgnoreCase("model")) {
+		g_lingo->push(Datum(7));
+	} else {
+		warning("BudAPIXtra::m_baCpuInfo: unknown type '%s'", type.c_str());
+		g_lingo->push(Datum(0));
+	}
+}
 void BudAPIXtra::m_baDiskInfo(int nargs) {
 	Common::String infoType = g_lingo->pop().asString();
 	Common::String disk = g_lingo->pop().asString();
@@ -441,7 +472,18 @@ void BudAPIXtra::m_baDiskInfo(int nargs) {
 	else
 		g_lingo->push(Datum(Common::String("")));
 }
-XOBJSTUB(BudAPIXtra::m_baMemoryInfo, 0)
+void BudAPIXtra::m_baMemoryInfo(int nargs) {
+	// In bytes
+	Common::String type = g_lingo->pop().asString();
+	if (type.equalsIgnoreCase("ram")) {
+		g_lingo->push(Datum(256 * 1024 * 1024));
+	} else if (type.equalsIgnoreCase("free ram") || type.equalsIgnoreCase("free")) {
+		g_lingo->push(Datum(128 * 1024 * 1024));
+	} else {
+		warning("BudAPIXtra::m_baMemoryInfo: unknown type '%s'", type.c_str());
+		g_lingo->push(Datum(0));
+	}
+}
 XOBJSTUB(BudAPIXtra::m_baFindApp, 0)
 void BudAPIXtra::m_baReadIni(int nargs) {
 	ARGNUMCHECK(4);
@@ -499,11 +541,11 @@ XOBJSTUB(BudAPIXtra::m_baWriteRegNumber, 0)
 XOBJSTUB(BudAPIXtra::m_baDeleteReg, 0)
 XOBJSTUB(BudAPIXtra::m_baRegKeyList, 0)
 XOBJSTUB(BudAPIXtra::m_baRegValueList, 0)
-XOBJSTUB(BudAPIXtra::m_baSoundCard, 0)
+XOBJSTUB(BudAPIXtra::m_baSoundCard, 1)
 XOBJSTUB(BudAPIXtra::m_baFontInstalled, 0)
 XOBJSTUB(BudAPIXtra::m_baFontList, 0)
 XOBJSTUB(BudAPIXtra::m_baFontStyleList, 0)
-XOBJSTUB(BudAPIXtra::m_baCommandArgs, 0)
+XOBJSTUB(BudAPIXtra::m_baCommandArgs, "")
 XOBJSTUB(BudAPIXtra::m_baPrevious, 0)
 XOBJSTUB(BudAPIXtra::m_baScreenInfo, 0)
 XOBJSTUB(BudAPIXtra::m_baDisableDiskErrors, 0)
@@ -529,8 +571,26 @@ XOBJSTUB(BudAPIXtra::m_baDecryptText, 0)
 XOBJSTUB(BudAPIXtra::m_baPlaceCursor, 0)
 XOBJSTUB(BudAPIXtra::m_baRestrictCursor, 0)
 XOBJSTUB(BudAPIXtra::m_baFreeCursor, 0)
-XOBJSTUB(BudAPIXtra::m_baSetVolume, 0)
-XOBJSTUB(BudAPIXtra::m_baGetVolume, 0)
+// Volumes go from 0 to 100. All of them are the computer's volume here, which
+// Director keeps in 8 steps.
+void BudAPIXtra::m_baSetVolume(int nargs) {
+	int volume = CLIP(g_lingo->pop().asInt(), 0, 100);
+	Common::String type = g_lingo->pop().asString();
+	if (type.hasSuffixIgnoreCase("mute")) {
+		warning("STUB: BudAPIXtra::m_baSetVolume: '%s'", type.c_str());
+	} else {
+		g_director->getCurrentWindow()->getSoundManager()->setSoundLevel((volume * 7 + 50) / 100);
+	}
+	g_lingo->push(Datum(1));
+}
+
+void BudAPIXtra::m_baGetVolume(int nargs) {
+	Common::String type = g_lingo->pop().asString();
+	if (type.hasSuffixIgnoreCase("mute"))
+		g_lingo->push(Datum(0));
+	else
+		g_lingo->push(Datum(g_director->getCurrentWindow()->getSoundManager()->getSoundLevel() * 100 / 7));
+}
 XOBJSTUB(BudAPIXtra::m_baInstallFont, 0)
 XOBJSTUB(BudAPIXtra::m_baKeyIsDown, 0)
 XOBJSTUB(BudAPIXtra::m_baKeyBeenPressed, 0)
@@ -552,8 +612,16 @@ void BudAPIXtra::m_baFileExists(int nargs) {
 	Common::String name = g_lingo->pop().asString();
 	g_lingo->push(Datum(findPath(name, true, true, false).empty() ? 0 : 1));
 }
-XOBJSTUB(BudAPIXtra::m_baFolderExists, 0)
-XOBJSTUB(BudAPIXtra::m_baCreateFolder, 0)
+void BudAPIXtra::m_baFolderExists(int nargs) {
+	Common::String name = g_lingo->pop().asString();
+	g_lingo->push(Datum(findPath(name, true, true, true).empty() ? 0 : 1));
+}
+
+void BudAPIXtra::m_baCreateFolder(int nargs) {
+	// Files are saved without their folder, so there is nothing to create
+	g_lingo->pop();
+	g_lingo->push(Datum(1));
+}
 XOBJSTUB(BudAPIXtra::m_baDeleteFolder, 0)
 XOBJSTUB(BudAPIXtra::m_baRenameFile, 0)
 XOBJSTUB(BudAPIXtra::m_baDeleteFile, 0)
@@ -567,7 +635,23 @@ XOBJSTUB(BudAPIXtra::m_baRecycleFile, 0)
 XOBJSTUB(BudAPIXtra::m_baCopyFile, 0)
 XOBJSTUB(BudAPIXtra::m_baCopyXFiles, 0)
 XOBJSTUB(BudAPIXtra::m_baXCopy, 0)
-XOBJSTUB(BudAPIXtra::m_baFileList, 0)
+void BudAPIXtra::m_baFileList(int nargs) {
+	Common::String pattern = g_lingo->pop().asString();
+	Common::String folder = g_lingo->pop().asString();
+
+	// On the Mac this is a file type, which we don't look at
+	if (g_director->getPlatform() != Common::kPlatformWindows || pattern == "*.*")
+		pattern = "*";
+
+	Datum res;
+	res.type = ARRAY;
+	res.u.farr = new FArray;
+	for (auto &it : listFolder(folder, true)) {
+		if (it.matchString(pattern, true))
+			res.u.farr->arr.push_back(Datum(it));
+	}
+	g_lingo->push(res);
+}
 XOBJSTUB(BudAPIXtra::m_baFolderList, 0)
 XOBJSTUB(BudAPIXtra::m_baFindFirstFile, 0)
 XOBJSTUB(BudAPIXtra::m_baFindNextFile, 0)
@@ -576,7 +660,16 @@ XOBJSTUB(BudAPIXtra::m_baGetFilename, 0)
 XOBJSTUB(BudAPIXtra::m_baGetFolder, 0)
 XOBJSTUB(BudAPIXtra::m_baFileVersion, 0)
 XOBJSTUB(BudAPIXtra::m_baEncryptFile, 0)
-XOBJSTUB(BudAPIXtra::m_baFindDrive, 0)
+void BudAPIXtra::m_baFindDrive(int nargs) {
+	ARGNUMCHECK(2);
+	Common::String fileName = g_lingo->pop().asString();
+	/* startDrive */ g_lingo->pop();
+
+	// The letter alone, or nothing if no drive has the file. All game files
+	// count as being on the CD, which is drive E: in baDiskInfo
+	bool found = !fileName.empty() && !findPath(fileName, true, true, false).empty();
+	g_lingo->push(Datum(Common::String(found ? "E" : "")));
+}
 XOBJSTUB(BudAPIXtra::m_baOpenFile, 0)
 XOBJSTUB(BudAPIXtra::m_baOpenURL, 0)
 XOBJSTUB(BudAPIXtra::m_baPrintFile, 0)
