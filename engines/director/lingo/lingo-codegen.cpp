@@ -1243,6 +1243,11 @@ bool LingoCompiler::visitFuncNode(FuncNode *node) {
 	NodeStore store(node);
 	if (node->name->equalsIgnoreCase("field") && node->args->size() >= 1) {
 		COMPILE((*node->args)[0]);
+		if (g_director->getVersion() >= 500) {
+			// c_field and c_fieldref expect a cast library, 0 being any
+			code1(LC::c_intpush);
+			codeInt(0);
+		}
 		if (_refMode) {
 			code1(LC::c_fieldref);
 		} else {
