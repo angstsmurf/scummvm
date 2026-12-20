@@ -483,6 +483,11 @@ void MacText::enforceTextFont(uint16 fontId) {
 		}
 	}
 
+	// getTextFont() answers this one
+	_defaultFormatting.fontId = fontId;
+	_defaultFormatting.font = nullptr;
+	_defaultFormatting.getFont();
+
 	// The runs measure differently in the new font
 	_canvas.reflow();
 	recalcDims();
@@ -497,6 +502,10 @@ void MacText::setTextSize(int textSize) {
 			_canvas._text[i].chunks[j].fontSize = textSize;
 		}
 	}
+
+	_defaultFormatting.fontSize = textSize;
+	_defaultFormatting.font = nullptr;
+	_defaultFormatting.getFont();
 
 	// The runs measure differently in the new font
 	_canvas.reflow();
@@ -688,6 +697,10 @@ void MacText::enforceTextSlant(int textSlant) {
 			_canvas._text[i].chunks[j].getFont();
 		}
 	}
+
+	_defaultFormatting.textSlant = textSlant;
+	_defaultFormatting.font = nullptr;
+	_defaultFormatting.getFont();
 
 	// The runs measure differently in the new font
 	_canvas.reflow();
