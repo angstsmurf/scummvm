@@ -766,10 +766,12 @@ Common::String TextCastMember::getTextFont(int start, int end) {
 }
 
 void TextCastMember::setTextFont(const Common::String &fontName) {
+	int fontId = _cast->getFontIdByName(fontName);
 	Graphics::MacText *target = getWidget();
+	_fontId = fontId;
 	if (!target)
 		return;
-	target->enforceTextFont((uint16) _cast->getFontIdByName(fontName));
+	target->enforceTextFont((uint16)fontId);
 	_ftext = target->getTextChunk(0, 0, -1, -1, true);
 	setModified(true);
 	redrawSpritesNow();
@@ -860,6 +862,7 @@ void TextCastMember::setTextStyle(const Common::String &textStyle) {
 		_ftext = target->getTextChunk(0, 0, -1, -1, true);
 		target->draw();
 	}
+	_textSlant = slant;
 	setModified(true);
 	redrawSpritesNow();
 }
