@@ -558,6 +558,20 @@ macro InventoryArrowsClicked\r\
 ";
 
 /*
+ * All Dogs Go To Heaven Activity Center looks for its Start Menu shortcut, and when it
+ * is missing offers only to install the game, which makes the shortcut, runs the QuickTime
+ * installer and quits. Go to the menu that an installed copy starts with.
+ */
+const char *const alldogsInstallCheck = "\
+on startMovie\r\
+  global gWindowsDirectory, gActualInstalledFolder\r\
+  set gWindowsDirectory to \"C:\\Windows\\\"\r\
+  set gActualInstalledFolder to \"C:\\Windows\\Start Menu\\Programs\\MGM Interactive\\\"\r\
+  go(\"Main\")\r\
+end\r\
+";
+
+/*
  * Noir: A Shadowy Thriller checks a file to determine if CD 1 or 2 is inserted.
  * We assume all the files are in the same path.
  */
@@ -930,6 +944,7 @@ struct ScriptHandlerPatch {
 	{"gordak", nullptr, kPlatformWindows, "GORDAKCD.EXE", kMovieScript, 2, DEFAULT_CAST_LIB, &gordakDetectionFix},
 	{"getaheadmath", nullptr, kPlatformWindows, "HDFILES\\CHANNELS\\BASE.CST", kParentScript, 69, 2, &getaheadmathDiskFix},
 	{"jman", "v1.2", kPlatformMacintosh, "Support Files:Mars ESG Upper 03", kMovieScript, 322, DEFAULT_CAST_LIB, &jmanInventory},
+	{"alldogsactivity", nullptr, kPlatformWindows, "START95.EXE", kMovieScript, 43, DEFAULT_CAST_LIB, &alldogsInstallCheck},
 	{"noir", nullptr, kPlatformWindows, "SHARED.CST", kMovieScript, 9, 2, &noirCDCheck},
 	{"meancityspanish", nullptr, kPlatformWindows, "DKCODE\\Meancity.dir", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
 	{"meancityspanish", nullptr, kPlatformMacintosh, "Copy folder to desktop:MEANCITY.DIR", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
