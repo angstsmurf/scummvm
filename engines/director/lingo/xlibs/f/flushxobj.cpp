@@ -81,7 +81,7 @@ static const MethodProto xlibMethods[] = {
 	{ "AddToMask",			FlushXObj::m_addToMask,			 2, 2,	400 },	// D4
 	{ "ClearMask",			FlushXObj::m_clearMask,			 0, 0,	400 },	// D4
 	{ "Flush",				FlushXObj::m_flush,				 0, 0,  300 },	// D3
-	{ "FlushEvents",		FlushXObj::m_flushEvents,		 2, 2,  400 },	// D4
+	{ "FlushEvents",		FlushXObj::m_flushEvents,		 0, 2,  400 },	// D4
 	{ nullptr, nullptr, 0, 0, 0 }
 };
 
@@ -138,6 +138,12 @@ void FlushXObj::m_flush(int nargs) {
 }
 
 void FlushXObj::m_flushEvents(int nargs) {
+	if (nargs < 2) {
+		// Me & My World's Windows DLL: "Delete Mouse Events from queue"
+		g_lingo->dropStack(nargs);
+		flushEvents(0x6);	// mDownMask + mUpMask
+		return;
+	}
 	g_lingo->pop();	// stopMask
 	flushEvents(g_lingo->pop().asInt());
 }
