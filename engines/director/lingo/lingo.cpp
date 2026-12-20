@@ -1796,9 +1796,12 @@ void Lingo::executePerFrameHook(int frame, int subframe, bool stepFrame) {
 			Symbol method = actor.u.obj->getMethod("stepFrame");
 			if (method.type != VOIDSYM) {
 				debugC(1, kDebugLingoExec, "Executing perFrameHook : <%s>, frame %d, subframe %d", actor.asString(true).c_str(), frame, subframe);
-				if (method.nargs == 1)
+				// The object is the only argument; a handler which declares
+				// more gets void for the rest (Umezma: on stepFrame me, f, s)
+				int nargs = method.nargs > 0 ? 1 : 0;
+				if (nargs)
 					push(actor);
-				LC::call(method, method.nargs, false);
+				LC::call(method, nargs, false);
 				execute();
 			}
 		}
