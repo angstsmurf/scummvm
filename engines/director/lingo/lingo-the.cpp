@@ -1155,7 +1155,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		}
 		break;
 	case kTheSoundDevice:
-		d = _soundDevice;
+		d = _vm->getCurrentWindow()->getSoundManager()->usesMacroMix() ? Common::String("MacroMix") : _soundDevice;
 		break;
 	case kTheSoundKeepDevice:
 		// System property; for Windows only, prevents the sound driver from unloading

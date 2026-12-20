@@ -41,6 +41,7 @@ namespace Common {
 namespace Director {
 
 class AudioDecoder;
+class MacroMixStream;
 class Movie;
 class Window;
 
@@ -187,6 +188,12 @@ struct SoundChannel {
 	// a stop at the end of a loop.
 	Audio::LoopableAudioStream *loopPtr;
 
+	// The stream in the handle when MacroMix plays it, else nullptr. Only
+	// valid while the handle is active: see DirectorSound::lockedMixStream()
+	MacroMixStream *mixStream = nullptr;
+	// The silence before the sound in milliseconds, see mixDelay()
+	uint32 startDelay = 0;
+
 	// The sound came from the FPlay XCMD, whose loops only FPlay itself ends
 	bool fromFPlay;
 
@@ -225,6 +232,11 @@ private:
 	uint8 _soundLevel = 7;
 
 	Common::Array<AudioDecoder *> _sampleSounds[kNumSampledMenus];
+
+	// MacroMix: when the device started, and the sounds that have been
+	// stopped or replaced but are still in its buffers
+	uint32 _mixStartTime = 0;
+	Common::Array<Audio::SoundHandle> _mixTails;
 
 public:
 	DirectorSound(Window *window);
@@ -268,6 +280,8 @@ public:
 	void registerFade(int soundChannel, bool fadeIn, int ticks, bool autoStop = false);
 	bool fadeChannels();
 
+	bool usesMacroMix() const;
+
 	bool isChannelActive(int soundChannel);
 	bool hasLoopToRelease(int soundChannel);
 	SoundID getLastPlayedSound(int soundChannel);
@@ -299,6 +313,12 @@ private:
 	uint8 mixerVolume(int volume) const;
 	bool assertChannel(int soundChannel);
 	void cancelFade(int soundChannel);
+
+	void startStream(Audio::AudioStream *stream, int soundChannel);
+	void endStream(int soundChannel);
+	uint32 mixDelay();
+	MacroMixStream *lockedMixStream(SoundChannel *channel);
+	uint32 streamElapsedTime(SoundChannel *channel);
 };
 
 class AudioDecoder {

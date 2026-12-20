@@ -27,6 +27,7 @@
 #include "common/algorithm.h"
 #include "common/file.h"
 #include "common/macresman.h"
+#include "common/ptr.h"
 #include "common/substream.h"
 
 #include "audio/decoders/wave.h"
@@ -44,6 +45,63 @@
 #include "director/castmember/sound.h"
 
 namespace Director {
+
+// A sound that MacroMix plays: it can start with silence and end early, both
+// when the mixing buffers reach that point
+class MacroMixStream : public Audio::AudioStream {
+public:
+	MacroMixStream(Audio::AudioStream *stream, uint32 delay, int pitchShiftPercent) :
+			_stream(stream), _rate(stream->getRate() * pitchShiftPercent / 100), _limit(-1) {
+		_silence = toSamples(delay);
+	}
+
+	int readBuffer(int16 *buffer, const int numSamples) override {
+		int wanted = _limit < 0 ? numSamples : (int)MIN<int64>(numSamples, _limit);
+		int done = (int)MIN<int64>(wanted, _silence);
+		memset(buffer, 0, done * sizeof(int16));
+		_silence -= done;
+
+		if (done < wanted) {
+			int read = _stream->readBuffer(buffer + done, wanted - done);
+			if (read > 0)
+				done += read;
+		}
+		if (_limit >= 0)
+			_limit -= done;
+		return done;
+	}
+
+	bool isStereo() const override { return _stream->isStereo(); }
+	int getRate() const override { return _stream->getRate(); }
+	bool endOfData() const override { return !_limit || (!_silence && _stream->endOfData()); }
+	bool endOfStream() const override { return !_limit || (!_silence && _stream->endOfStream()); }
+
+	// End the sound after this many milliseconds
+	void stopAfter(uint32 delay) {
+		int64 limit = toSamples(delay);
+		if (_limit < 0 || limit < _limit)
+			_limit = limit;
+	}
+
+	// The counterpart of Audio::Mixer::loopChannel()
+	void loop() {
+		Audio::RewindableAudioStream *stream = dynamic_cast<Audio::RewindableAudioStream *>(_stream.get());
+		if (!stream)
+			return;
+		_stream.release();
+		_stream.reset(new Audio::LoopingAudioStream(stream, 0, DisposeAfterUse::YES, false));
+	}
+
+private:
+	int64 toSamples(uint32 ms) const {
+		return (int64)ms * _rate / 1000 * (_stream->isStereo() ? 2 : 1);
+	}
+
+	Common::ScopedPtr<Audio::AudioStream> _stream;
+	int _rate; // the rate it plays at
+	int64 _silence; // samples left before the sound starts
+	int64 _limit; // samples left until the sound is cut off, or -1
+};
 
 DirectorSound::DirectorSound(Window *window) : _window(window) {
 	uint numChannels = 2;
@@ -97,12 +155,7 @@ void DirectorSound::playFile(Common::String filename, int soundChannel) {
 	setChannelDefaultVolume(soundChannel);
 	stopSound(soundChannel);
 
-	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, sound, -1, mixerVolume(_channels[soundChannel]->volume));
-	_channels[soundChannel]->lengthMs = streamLengthMs(sound);
-	_channels[soundChannel]->originalRate = (int)_mixer->getChannelRate(_channels[soundChannel]->handle);
-	if (_channels[soundChannel]->pitchShiftPercent != 100) {
-		_mixer->setChannelRate(_channels[soundChannel]->handle, _channels[soundChannel]->originalRate*_channels[soundChannel]->pitchShiftPercent/100);
-	}
+	startStream(sound, soundChannel);
 
 	// Set the last played sound so that cast member 0 in the sound channel doesn't stop this file.
 	setLastPlayedSound(soundChannel, SoundID(), false);
@@ -180,20 +233,126 @@ void DirectorSound::setChannelPitchShift(int soundChannel, int pitchShiftPercent
 	}
 }
 
+// Whether the sounds go through MacroMix, the software mixer of Director for
+// Windows. Director 3 has none. DirectSound replaced it as the default in
+// Director 7.0.1.
+bool DirectorSound::usesMacroMix() const {
+	if (g_director->getPlatform() != Common::kPlatformWindows)
+		return false;
+
+	// A projector can also play movies made with an earlier version
+	int version = MAX(g_director->getVersion(), g_director->getDescriptionVersion());
+	return version >= 400 && (version < 700 || (version < 800 && g_director->_isDirector700));
+}
+
+// MacroMix fills a queue of buffers ahead of time, so a change is heard when
+// the first buffer that is not yet filled gets its turn. The times are from
+// recordings of real Win D4, D5, D6 and D7 (T_SLAT01): sounds start 0.4 to
+// 0.7 s late while another one plays, always a whole number of buffers after
+// the device started.
+// Returns the time until that buffer in milliseconds, and starts the device
+// if it is idle: then there is no delay.
+uint32 DirectorSound::mixDelay() {
+	bool running = false;
+	for (auto &it : _channels)
+		running |= _mixer->isSoundHandleActive(it._value->handle);
+	for (int i = (int)_mixTails.size() - 1; i >= 0; i--) {
+		if (_mixer->isSoundHandleActive(_mixTails[i]))
+			running = true;
+		else
+			_mixTails.remove_at(i);
+	}
+
+	uint32 now = g_system->getMillis();
+	if (!running) {
+		_mixStartTime = now;
+		return 0;
+	}
+
+	// Sounds that start together all make it into the first buffer
+	const uint32 kTogetherMs = 50;
+	uint32 elapsed = now - _mixStartTime;
+	if (elapsed < kTogetherMs)
+		return 0;
+
+	// The sound already queued, and the length of a buffer: 2048 samples
+	// at 11025 Hz
+	const uint32 queued = g_director->getVersion() < 600 ? 430 : 490;
+	const uint64 kBufferUs = 2048 * (uint64)1000000 / 11025;
+	uint64 buffer = ((uint64)(elapsed + queued) * 1000 + kBufferUs - 1) / kBufferUs;
+	return (uint32)(buffer * kBufferUs / 1000) - elapsed;
+}
+
+// The channel's MacroMix stream while it plays. The mixer deletes it when it
+// ends, so hold the mixer's mutex around this call and the use of the result.
+MacroMixStream *DirectorSound::lockedMixStream(SoundChannel *channel) {
+	return _mixer->isSoundHandleActive(channel->handle) ? channel->mixStream : nullptr;
+}
+
+// Stop the channel's stream. MacroMix resets the device when this was the
+// last sound. Otherwise the part already in its buffers is still heard.
+void DirectorSound::endStream(int soundChannel) {
+	SoundChannel *channel = _channels[soundChannel];
+
+	bool othersPlaying = false;
+	for (auto &it : _channels) {
+		if (it._value != channel && _mixer->isSoundHandleActive(it._value->handle))
+			othersPlaying = true;
+	}
+
+	if (othersPlaying && usesMacroMix()) {
+		uint32 delay = mixDelay();
+		Common::StackLock lock(_mixer->mutex());
+		MacroMixStream *stream = lockedMixStream(channel);
+		if (stream && delay) {
+			stream->stopAfter(delay);
+			_mixTails.push_back(channel->handle);
+			channel->handle = Audio::SoundHandle();
+		}
+	}
+
+	_mixer->stopHandle(channel->handle);
+	channel->mixStream = nullptr;
+
+	if (!othersPlaying) {
+		for (auto &tail : _mixTails)
+			_mixer->stopHandle(tail);
+		_mixTails.clear();
+	}
+}
+
+void DirectorSound::startStream(Audio::AudioStream *stream, int soundChannel) {
+	SoundChannel *channel = _channels[soundChannel];
+
+	channel->lengthMs = streamLengthMs(stream);
+	channel->mixStream = nullptr;
+	channel->startDelay = 0;
+	if (stream && usesMacroMix()) {
+		channel->startDelay = mixDelay();
+		channel->mixStream = new MacroMixStream(stream, channel->startDelay, channel->pitchShiftPercent);
+		stream = channel->mixStream;
+		debugC(5, kDebugSound, "DirectorSound::startStream(): channel %d starts after %d ms", soundChannel, channel->startDelay);
+	}
+
+	_mixer->playStream(Audio::Mixer::kSFXSoundType, &channel->handle, stream, -1, mixerVolume(channel->volume));
+	channel->originalRate = (int)_mixer->getChannelRate(channel->handle);
+	if (channel->pitchShiftPercent != 100)
+		_mixer->setChannelRate(channel->handle, channel->originalRate * channel->pitchShiftPercent / 100);
+}
+
+// How long the channel's sound has been heard, in milliseconds
+uint32 DirectorSound::streamElapsedTime(SoundChannel *channel) {
+	uint32 elapsed = _mixer->getSoundElapsedTime(channel->handle);
+	return elapsed > channel->startDelay ? elapsed - channel->startDelay : 0;
+}
 
 void DirectorSound::playStream(Audio::AudioStream &stream, int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return;
 
 	setChannelDefaultVolume(soundChannel);
-	_mixer->stopHandle(_channels[soundChannel]->handle);
-
-	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_channels[soundChannel]->handle, &stream, -1, mixerVolume(_channels[soundChannel]->volume));
-	_channels[soundChannel]->lengthMs = streamLengthMs(&stream);
-	_channels[soundChannel]->originalRate = (int)_mixer->getChannelRate(_channels[soundChannel]->handle);
-	if (_channels[soundChannel]->pitchShiftPercent != 100) {
-		_mixer->setChannelRate(_channels[soundChannel]->handle, _channels[soundChannel]->originalRate*_channels[soundChannel]->pitchShiftPercent/100);
-	}
+	endStream(soundChannel);
+	startStream(&stream, soundChannel);
 	_channels[soundChannel]->fromLastMovie = false;
 	_channels[soundChannel]->fromFPlay = false;
 }
@@ -528,7 +687,7 @@ void DirectorSound::cancelFade(int soundChannel) {
 uint32 DirectorSound::getChannelElapsedTime(int soundChannel) {
 	if (!isChannelActive(soundChannel))
 		return 0;
-	return _mixer->getSoundElapsedTime(_channels[soundChannel]->handle);
+	return streamElapsedTime(_channels[soundChannel]);
 }
 
 // the endTime of sound(n), D8: where the current sound ends, in
@@ -700,7 +859,12 @@ void DirectorSound::changingMovie() {
 				Movie *movie = sourceMovie(it._value->lastPlayedWindow);
 				CastMember *soundCast = movie ? movie->getCastMember(memberID) : nullptr;
 				if (soundCast && soundCast->_type == kCastSound && static_cast<SoundCastMember *>(soundCast)->_looping) {
-					_mixer->loopChannel(it._value->handle);
+					Common::StackLock lock(_mixer->mutex());
+					MacroMixStream *stream = lockedMixStream(it._value);
+					if (stream)
+						stream->loop();
+					else
+						_mixer->loopChannel(it._value->handle);
 				}
 			}
 
@@ -735,7 +899,7 @@ void DirectorSound::stopSound(int soundChannel) {
 	// Lingo's fades go on without a sound
 	if (_channels[soundChannel]->fade && !_channels[soundChannel]->fade->scripted)
 		cancelFade(soundChannel);
-	_mixer->stopHandle(_channels[soundChannel]->handle);
+	endStream(soundChannel);
 	setLastPlayedSound(soundChannel, SoundID());
 	_channels[soundChannel]->fromLastMovie = false;
 	return;
@@ -755,6 +919,9 @@ void DirectorSound::stopSound() {
 		setLastPlayedSound(it._key, SoundID());
 		it._value->fromLastMovie = false;
 	}
+	for (auto &tail : _mixTails)
+		_mixer->stopHandle(tail);
+	_mixTails.clear();
 
 	_mixer->stopHandle(_scriptSound);
 	_speaker->quit();
@@ -1130,7 +1297,7 @@ void DirectorSound::processCuePoints() {
 			if (soundCast->_cuePoints.empty())
 				continue;
 
-			uint32 elapsedTime = _mixer->getSoundElapsedTime(channel->handle);
+			uint32 elapsedTime = streamElapsedTime(channel);
 
 			if (!elapsedTime)
 				continue;
