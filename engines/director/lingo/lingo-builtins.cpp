@@ -94,7 +94,7 @@ static const BuiltinProto builtins[] = {
 	{ "deleteAt",		LB::b_deleteAt,		2, 2, 400, HBLTIN_LIST },	//			D4 h
 	{ "deleteOne",		LB::b_deleteOne,	2, 2, 400, HBLTIN_LIST },	//			D4 h, documented in D5
 	{ "deleteProp",		LB::b_deleteProp,	2, 2, 400, HBLTIN_LIST },	//			D4 h
-	{ "duplicate",		LB::b_duplicateList,1, 1, 500, FBLTIN_LIST },	//				D5 f
+	{ "duplicate",		LB::b_duplicateList,1, 2, 500, FBLTIN_LIST },	//				D5 f
 	{ "findPos",		LB::b_findPos,		2, 2, 400, FBLTIN_LIST },	//			D4 f
 	{ "findPosNear",	LB::b_findPosNear,	2, 2, 400, FBLTIN_LIST },	//			D4 f
 	{ "getaProp",		LB::b_getaProp,		2, 2, 400, FBLTIN_LIST },	//			D4 f
@@ -1066,6 +1066,34 @@ void LB::b_deleteProp(int nargs) {
 
 
 void LB::b_duplicateList(int nargs) {
+	// member(x).duplicate([position]) in D7; unlike the command, it gives
+	// a member reference
+	if (g_lingo->peek(nargs - 1).type == CASTREF) {
+		CastMemberID from = *g_lingo->peek(nargs - 1).u.cast;
+		if (nargs == 2 && g_lingo->peek(0).type == INT) {
+			// the position is in the cast of the source
+			int position = g_lingo->pop().asInt();
+			g_lingo->push(Datum(CastMemberID(position, from.castLib)));
+		}
+		if (nargs == 1) {
+			Movie *movie = g_director->getCurrentMovie();
+			if (movie->getCasts()->contains(from.castLib)) {
+				Cast *cast = movie->getCasts()->getVal(from.castLib);
+				g_lingo->push(Datum(CastMemberID(cast->getNextUnusedID(), from.castLib)));
+				nargs++;
+			}
+		}
+		CastMemberID to = g_lingo->peek(0).asMemberID();
+		b_duplicate(nargs);
+		g_lingo->pop();
+		g_lingo->push(Datum(to));
+		return;
+	}
+	if (nargs > 1) {
+		g_lingo->dropStack(nargs - 1);
+		nargs = 1;
+	}
+
 	Datum list = g_lingo->pop();
 	TYPECHECK2(list, ARRAY, PARRAY);
 	g_lingo->push(list.clone());
@@ -2971,7 +2999,8 @@ void LB::b_duplicate(int nargs) {
 		error("b_duplicate(): expected at least 1 argument");
 	}
 
-	if (!movie->duplicateCastMember(*from.u.cast, *to.u.cast)) {
+	// Copying a member onto itself leaves it as it is
+	if (*from.u.cast != *to.u.cast && !movie->duplicateCastMember(*from.u.cast, *to.u.cast)) {
 		warning("b_duplicate(): failed to copy cast member %s to %s", from.u.cast->asString().c_str(), to.u.cast->asString().c_str());
 	}
 
