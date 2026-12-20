@@ -459,6 +459,7 @@ public:
 	bool execute(int targetFrame = -1);
 	void switchStateFromWindow();
 	bool isHandlerRunning();
+	bool isHandlerUnfinished();
 	void freezeState();
 	void freezePlayState();
 	void requeuePlayState();

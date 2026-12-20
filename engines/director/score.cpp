@@ -469,7 +469,9 @@ void Score::step() {
 		if (_version >= kFileVer600 || _window != g_director->getStage())
 			processQueuedInput();
 		if (_version >= kFileVer300 && !_window->_newMovieStarted && _playState != kPlayStopped) {
-			// Like input events, idle is only sent when no Lingo is mid-execution.
+			// Like input events, idle is only sent when no Lingo is mid-execution,
+			// in this window or any other one (Gus Goes to the Megarific Museum
+			// jumps to another area from the idle handler of the stage).
 			// Otherwise a handler frozen by "go" (e.g. one called from idle itself)
 			// can be overtaken by a re-entrant idle before it resumes.
 			//
@@ -491,7 +493,7 @@ void Score::step() {
 			// The pass that finds the delay over goes on to the next frame,
 			// so no idle is sent then either.
 			bool delayed = delayBlocksIdle() && _nextFrameDelay;
-			if (!_skipIdle && !_window->frozenLingoStateCount() && !pollFirst && !delayed) {
+			if (!_skipIdle && !g_lingo->isHandlerUnfinished() && !pollFirst && !delayed) {
 				_movie->processEvent(kEventIdle);
 				_idleWentToFrame = goFromIdleRestartsTimer() && _nextFrame != 0 && !_window->hasPendingMovieSwitch();
 			}

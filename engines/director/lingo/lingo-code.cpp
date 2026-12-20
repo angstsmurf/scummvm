@@ -252,6 +252,18 @@ bool Lingo::isHandlerRunning() {
 	return false;
 }
 
+// Whether a handler is running in any window, or waits there for the frame
+// that its "go" went to.
+bool Lingo::isHandlerUnfinished() {
+	if (isHandlerRunning() || _vm->getStage()->frozenLingoStateCount())
+		return true;
+	for (auto *window : *_vm->getWindowList()) {
+		if (window->frozenLingoStateCount())
+			return true;
+	}
+	return false;
+}
+
 void Lingo::pushContext(const Symbol funcSym, bool allowRetVal, Datum defaultRetVal, int paramCount, int nargs) {
 	Common::Array<CFrame *> &callstack = _state->callstack;
 
