@@ -111,7 +111,7 @@ static const BuiltinProto builtins[] = {
 	{ "min",			LB::b_min,			-1,0, 400, FBLTIN_LIST },	//			D4 f
 	{ "setaProp",		LB::b_setaProp,		3, 3, 400, HBLTIN_LIST },	//			D4 h
 	{ "setAt",			LB::b_setAt,		3, 3, 400, HBLTIN_LIST },	//			D4 h
-	{ "setProp",		LB::b_setProp,		3, 3, 400, HBLTIN_LIST },	//			D4 h
+	{ "setProp",		LB::b_setProp,		3, 4, 400, HBLTIN_LIST },	//			D4 h
 	{ "sort",			LB::b_sort,			1, 1, 400, HBLTIN_LIST },	//			D4 h
 	// Files
 	{ "closeDA",	 	LB::b_closeDA, 		0, 0, 200, CBLTIN },	// D2 c
@@ -1385,8 +1385,16 @@ void LB::b_getProp(int nargs) {
 				isChunk = false;
 		}
 		if (!isChunk) {
-			g_lingo->lingoError("BUILDBOT: b_getProp: Unhandled call with %d args on %s, %s", nargs, src.type2str(), prop.asString(true).c_str());
-			g_lingo->push(Datum());
+			if (nargs > 3 || (prop.type != SYMBOL && prop.type != STRING)) {
+				g_lingo->lingoError("BUILDBOT: b_getProp: Unhandled call with %d args on %s, %s", nargs, src.type2str(), prop.asString(true).c_str());
+				g_lingo->push(Datum());
+				return;
+			}
+			// vObject.vList[index]
+			Common::String propName = prop.asString();
+			g_lingo->getObjectProp(src, propName);
+			g_lingo->push(indexFrom);
+			b_getAt(2);
 			return;
 		}
 		g_lingo->push(LC::chunkRef(chunkType, indexFrom.asInt(), indexTo.asInt(), src).eval());
@@ -1688,6 +1696,25 @@ void LB::b_setAt(int nargs) {
 
 void LB::b_setProp(int nargs) {
 	Datum value = g_lingo->pop();
+
+	// D7 compiles vObject.vList[index] = value to
+	// setProp(vObject, #vList, index, value)
+	if (nargs > 3) {
+		Datum index = g_lingo->pop();
+		Datum listProp = g_lingo->pop();
+		Datum src = g_lingo->pop();
+		if (listProp.type != SYMBOL && listProp.type != STRING) {
+			g_lingo->lingoError("BUILDBOT: b_setProp(): symbol expected, got %s", listProp.type2str());
+			return;
+		}
+		Common::String propName = listProp.asString();
+		g_lingo->getObjectProp(src, propName);
+		g_lingo->push(index);
+		g_lingo->push(value);
+		b_setAt(3);
+		return;
+	}
+
 	Datum prop = g_lingo->pop();
 	Datum list = g_lingo->pop();
 
