@@ -2868,6 +2868,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	MACDEMO1_l("granmarmalade", "Demo", "GranMarmalade", "f5277c53bacd27936158dd3867e587e2", 1076950, Common::JA_JPN, 311),
 
+	MACGAME2("gustown", "Retail",         "GUS",            "7f443f2e63fd497a9ad85b10dc880a91",   384206,
+	                                      "Cyber",          "12be4f0b704a2c0d0d140c23efd87238",   215329,  313),
 	WINGAME2("gustown", "Retail",         "GUS.EXE",        "t:9f8421d38173ad8f6957dcc9b08a07cc", 369999,
 	                                      "CYBER.MMM",      "d:c3b0a84cd1a8ae966c38a3deceed6496", 237702,  310),
 	WINGAME2("gustown", "Retail Revised", "GUS.EXE",        "t:0334eb4d4e54a7585838520019fa1f9d", 684211,
@@ -4689,6 +4691,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	MACGAME1("gusbuds", "",		"MMV Product Demos for PowerMac", "r:692f6732b6d7deaa00c9b3df57bb30ce", 60068, 404),
 	WINGAME1("gusbuds", "",		"MMVDEMOS.EXE",					  "d:71d4ad9e9dc92a81561476d4d9813492", 692037, 404),
+	// From the Golden Master disc of Gus Goes to Cybertown
+	WINGAME1("gusbuds", "Golden Master", "MMVDEMOS.EXE",			  "d:2e62abdad839e42068afdcd0644d7dcf", 1020513, 404),
 
 	MACGAME2("guscarn", "", "Gus Goes to the Kooky Carnival", "r:e6833f1ce3b022f0128e4c80a55bcd46", 285310,
 				"Title.dxr", "t:ceadd61bd30a8602a6ed112a2cc31366", 202112, 404),
@@ -4734,6 +4738,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME1("gussing", "",		"Sing, Play & Paint (16Mb)", "r:ef792a31f891e75f30cdad3784af8a90", 486740, 404),
 	MACGAME1("gussing", "",		"Sing, Play & Paint (8Mb)", "r:ef792a31f891e75f30cdad3784af8a90", 486740, 404),
 	WINGAME1("gussing", "",		"SPP.EXE", "t:e4a96bebd906cf58b2c3551713fc11cb", 688875, 404),
+	WINDEMO1("gussing", "Demo", "SPPDEMO.EXE", "t:91bff0abccbcd3a0b03f0343e42553db", 2040631, 404),
 
 	MACDEMO1("gustown", "Demo", "Gus Goes To CyberTown DEMO", "r:77f4098988d5386794d1530065f514cd", 303961, 404),
 	// Guus in Cyberstad (demo)
