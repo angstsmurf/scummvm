@@ -10437,6 +10437,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 						"MainMenu.cxt", "t:4193d3e3d3efaa05f02211d952f4b82d", 34045,   851),
 	WINGAME2("csi", "", "CSI.exe", 		"t:027e2a77a0da8fb1ac22bd7de7939d89", 6135258,
 						"MainMenu.cxt", "t:7d5ea35cc9e1cdbb7d7b999a378b589f", 34045,   851),
+	// TRAC report #16201
+	WINGAME2("csi", "", "CSI.exe", 		"t:027e2a77a0da8fb1ac22bd7de7939d89", 6194150,
+						"MainMenu.cxt", "t:7d5ea35cc9e1cdbb7d7b999a378b589f", 34049,   851),
+
 
 	// Distributed by Océano Multimedia (Colombia) of Cota, Cundinamarca (2000)
 	WINGAME2_l("deportes", "", "start.exe",    "c163f36141579ee374f7b4b2bddee95a", 2383840,
