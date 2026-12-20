@@ -394,7 +394,8 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 			break;
 	}
 
-	if (!hasText && !findXMEDText(data, doc.text))
+	// An empty member has no text record, only the styles
+	if (!hasText && styles.empty() && !findXMEDText(data, doc.text))
 		return false;
 
 	if (!parJustifications.empty()) {
