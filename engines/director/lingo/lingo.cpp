@@ -1444,8 +1444,11 @@ Common::String Datum::asString(bool printonly) const {
 		s = Common::String::format("menu(%d, %d)", u.menu->menuIdNum, u.menu->menuItemIdNum);
 		break;
 	case PICTUREREF:
-		// D4 prints a handle number, like <5 158>
-		s = Common::String::format("<5 %d>", (int)(((uintptr)u.picture->_picture >> 4) & 0x3ff));
+		// D4 prints a handle number, like <5 158>, D5 <Picture:170> (T_LING10)
+		if (g_director->getVersion() >= 500 && g_director->getVersion() < 600)
+			s = Common::String::format("<Picture:%d>", (int)(((uintptr)u.picture->_picture >> 4) & 0x3ff));
+		else
+			s = Common::String::format("<5 %d>", (int)(((uintptr)u.picture->_picture >> 4) & 0x3ff));
 		break;
 	case COLORREF:
 		if (u.color->isRGB)
