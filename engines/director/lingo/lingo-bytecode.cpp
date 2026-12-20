@@ -1630,7 +1630,18 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 				return v;
 			};
 
-			if (opcode == 0x44 || opcode == 0x84) {
+			if (wide && opcode == 0xb1) {
+				// D8 pushFloat32 (0xf1): the argument is the float itself
+				offsetList.push_back(_currentAssembly->size());
+				byteOffsets.push_back(_currentAssembly->size());
+				code1(LC::c_floatpush);
+				for (int k = 0; k < 4; k++) {
+					offsetList.push_back(_currentAssembly->size());
+					byteOffsets.push_back(_currentAssembly->size());
+				}
+				codeFloat(READ_BE_FLOAT32(&codeStore[pointer]));
+				pointer += 4;
+			} else if (opcode == 0x44 || opcode == 0x84) {
 				// Opcode for pushing a value from the constants table.
 				// Rewrite these to inline the constant into our bytecode.
 				offsetList.push_back(_currentAssembly->size());
