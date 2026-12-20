@@ -427,6 +427,10 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "oslotg",				"Adventures with Oslo: Tools and Gadgets" },
 	{ "oztma",				"Oz: The Magical Adventure" },
 	{ "paparazzi",			"Paparazzi!: Tales of Tinseltown" },
+	{ "paulaafrica",		"Paula en África" },
+	{ "paulaegipto",		"Paula en Egipto" },
+	{ "paulamayas",			"Paula y los Mayas" },
+	{ "paularoma",			"Paula y el Imperio Romano" },
 	{ "paws",				"P.A.W.S.: Personal Automated Wagging System" },
 	{ "pbbear",				"P. B. Bear's Birthday Party" },
 	{ "pecosbill",			"Pecos Bill" },
@@ -10722,6 +10726,17 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	WINGAME1t_l("janoschpanama", "", "Setup/WinRoot/JanoschPanama/panama.exe", "25d1a9fb6c8067953888719e07dc29bd", 2384444, Common::DE_DEU, 800),
 	WINGAME1t_l("janoschverkehr", "", "Setup/WinRoot/JanoschVerkehr/verkehr.exe", "fa749c7798f69f4aa615d35b2b991348", 2294886, Common::DE_DEU, 851),
+
+	WINGAME1_l("paulaafrica", "", "Paula.exe", "t:23fe41290d32adecb34ca2657077102b", 1186652, Common::ES_ESP, 851),
+	// Paula.exe is only a launcher
+	WINGAME1f_l("paulaegipto", "", "MNMENU.DTR", "t:5c95362ce10ae78ad49f0be2ccc452e9", 2116220, Common::ES_ESP, 851, GF_TRUECOLOR),
+	WINGAME2_l("paulamayas", "", "Paula.exe", "t:f590952d3aae87d7f207884ae78210fe", 2290820,
+								 "ini.dxr",	  "835527efd019689f40ffd55b1817be81", 11148, Common::ES_ESP, 851),
+	// Also on the discs of the other Paula games
+	WINDEMO2_l("paulamayas", "Demo", "Paula.exe", "t:f590952d3aae87d7f207884ae78210fe", 2290820,
+									 "ini.dxr",	  "f1e8c3d9ccdf7f35e1497bad4c79b068", 11136, Common::ES_ESP, 851),
+	WINGAME2_l("paularoma", "", "Paula.exe", "t:f590952d3aae87d7f207884ae78210fe", 2290820,
+								"ini.dxr",	 "d185d0d6a363111120386bee07b7bfee", 32612, Common::ES_ESP, 851),
 
 	WINGAME1("pcformat", "PCF132 CD 02/02", "PCF132.exe", "e24d4bab978b1a5c2326d2c56cf4d781", 4722596, 800),
 
