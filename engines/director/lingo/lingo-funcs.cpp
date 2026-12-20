@@ -176,8 +176,12 @@ void Lingo::func_play(Datum &frame, Datum &movie) {
 			return;
 		}
 		_playDone = true;
-		if (stage->_movieStack.empty()) {	// No op if no nested movies
-
+		if (stage->_movieStack.empty()) {
+			// Without a "play" to return from, Director goes to frame 1 of the
+			// movie and drops the rest of the handler. Mylk leaves its last
+			// page that way.
+			Datum m, f(1);
+			func_goto(f, m);
 			return;
 		}
 		ref = stage->_movieStack.back();
