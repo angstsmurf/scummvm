@@ -229,6 +229,8 @@ public:
 	int _spriteNum = 0;
 
 private:
+	AbstractObject *findAncestor(const Common::String &name, bool isMethod);
+
 	friend class Cast;	// clears _cast directly in ~Cast
 
 	DatumHash _properties;

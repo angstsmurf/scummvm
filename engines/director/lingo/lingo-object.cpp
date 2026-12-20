@@ -26,6 +26,8 @@
 #include "director/director.h"
 #include "director/cast.h"
 #include "director/movie.h"
+#include "director/score.h"
+#include "director/channel.h"
 #include "director/picture.h"
 #include "director/window.h"
 #include "director/lingo/lingo-ast.h"
@@ -740,6 +742,32 @@ Symbol ScriptContext::define(const Common::String &name, ScriptData *code, Commo
 	return sym;
 }
 
+// The object behind the ancestor property that knows a method or property,
+// nullptr if none. The ancestor can also be a sprite, which stands for the
+// behaviors attached to it (the name fields in Mia's Math Adventure).
+AbstractObject *ScriptContext::findAncestor(const Common::String &name, bool isMethod) {
+	if (!_properties.contains("ancestor"))
+		return nullptr;
+
+	const Datum &ancestor = _properties["ancestor"];
+	if (ancestor.type == OBJECT)
+		return (ancestor.u.obj->getObjType() & (kScriptObj | kXtraObj)) ? ancestor.u.obj : nullptr;
+
+	if (ancestor.type == SPRITEREF) {
+		Movie *movie = g_director->getCurrentMovie();
+		Channel *channel = movie ? movie->getScore()->getChannelById(ancestor.u.i) : nullptr;
+		if (!channel)
+			return nullptr;
+		for (auto &it : channel->scriptInstances()) {
+			if (it.type != OBJECT || it.u.obj == this)
+				continue;
+			if (isMethod ? it.u.obj->getMethod(name).type != VOIDSYM : it.u.obj->hasProp(name))
+				return it.u.obj;
+		}
+	}
+	return nullptr;
+}
+
 Symbol ScriptContext::getMethod(const Common::String &methodName) {
 	Symbol sym;
 
@@ -754,10 +782,9 @@ Symbol ScriptContext::getMethod(const Common::String &methodName) {
 		return sym;
 
 	if (_objType == kScriptObj) {
-		if (_properties.contains("ancestor") && _properties["ancestor"].type == OBJECT
-				&& (_properties["ancestor"].u.obj->getObjType() & (kScriptObj | kXtraObj))) {
+		if (AbstractObject *ancestor = findAncestor(methodName, true)) {
 			// ancestor method
-			sym = _properties["ancestor"].u.obj->getMethod(methodName);
+			sym = ancestor->getMethod(methodName);
 			if (sym.type != VOIDSYM)
 				debugC(3, kDebugLingoExec, "Calling method '%s' on ancestor: <%s>", methodName.c_str(), _properties["ancestor"].asString(true).c_str());
 		}
@@ -774,9 +801,8 @@ bool ScriptContext::hasProp(const Common::String &propName) {
 		return true;
 	}
 	if (_objType == kScriptObj) {
-		if (_properties.contains("ancestor") && _properties["ancestor"].type == OBJECT
-				&& (_properties["ancestor"].u.obj->getObjType() & (kScriptObj | kXtraObj))) {
-			return _properties["ancestor"].u.obj->hasProp(propName);
+		if (AbstractObject *ancestor = findAncestor(propName, false)) {
+			return ancestor->hasProp(propName);
 		}
 
 		// This is used by behaviors
@@ -801,10 +827,9 @@ Datum ScriptContext::getProp(const Common::String &propName) {
 		if (_spriteNum && propName.equalsIgnoreCase("spriteNum"))
 			return Datum(_spriteNum);
 
-		if (_properties.contains("ancestor") && _properties["ancestor"].type == OBJECT
-				&& (_properties["ancestor"].u.obj->getObjType() & (kScriptObj | kXtraObj))) {
+		if (AbstractObject *ancestor = findAncestor(propName, false)) {
 			debugC(3, kDebugLingoExec, "Getting prop '%s' from ancestor: <%s>", propName.c_str(), _properties["ancestor"].asString(true).c_str());
-			return _properties["ancestor"].u.obj->getProp(propName);
+			return ancestor->getProp(propName);
 		}
 
 		// This is used by behaviors
@@ -844,10 +869,9 @@ void ScriptContext::setProp(const Common::String &propName, const Datum &value, 
 		_propertyNames.push_back(propName);
 		_properties[propName] = value;
 	} else if (_objType == kScriptObj) {
-		if (_properties.contains("ancestor") && _properties["ancestor"].type == OBJECT
-				&& (_properties["ancestor"].u.obj->getObjType() & (kScriptObj | kXtraObj))) {
+		if (AbstractObject *ancestor = findAncestor(propName, false)) {
 			debugC(3, kDebugLingoExec, "Getting prop '%s' from ancestor: <%s>", propName.c_str(), _properties["ancestor"].asString(true).c_str());
-			_properties["ancestor"].u.obj->setProp(propName, value, force);
+			ancestor->setProp(propName, value, force);
 		}
 	} else if (_objType == kFactoryObj) {
 		// D3 style anonymous objects/factories, set whatever properties you like
