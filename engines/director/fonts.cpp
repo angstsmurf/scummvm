@@ -607,7 +607,7 @@ void Cast::loadFontMap(Common::SeekableReadStreamEndian &stream) {
 // "QuickType Mono *", which the font map and text runs then use
 void Cast::loadEmbeddedFonts() {
 #ifdef USE_FREETYPE2
-	Common::Array<uint16> ids = _castArchive->getResourceIDList(MKTAG('X', 'M', 'E', 'D'));
+	Common::Array<uint32> ids = _castArchive->getResourceIDList(MKTAG('X', 'M', 'E', 'D'));
 	for (auto id : ids) {
 		Common::SeekableReadStreamEndian *r = _castArchive->getResource(MKTAG('X', 'M', 'E', 'D'), id);
 		if (!r)

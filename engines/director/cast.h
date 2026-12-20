@@ -143,7 +143,7 @@ public:
 	const Stxt *getStxt(int castId);
 	Common::String getLinkedPath(int castId);
 	Common::String getVideoPath(int castId);
-	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint16 id);
+	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint32 id);
 	void loadResourceNames();
 	void rebuildCastNameCache();
 

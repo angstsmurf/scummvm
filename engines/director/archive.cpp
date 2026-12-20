@@ -123,7 +123,7 @@ bool Archive::hasResource(uint32 tag, int id) const {
 	if (id == -1)
 		return true;
 
-	return _types[tag].contains(id);
+	return _types[tag].contains(resKey(id));
 }
 
 bool Archive::hasResource(uint32 tag, const Common::String &resName) const {
@@ -147,57 +147,57 @@ Common::SeekableReadStreamEndian *Archive::getFirstResource(uint32 tag, uint32 p
 	return getResource(tag, getResourceIDList(tag)[0]);
 }
 
-Common::SeekableReadStreamEndian *Archive::getResource(uint32 tag, uint16 id) {
+Common::SeekableReadStreamEndian *Archive::getResource(uint32 tag, uint32 id) {
 	if (!_types.contains(tag))
 		error("Archive::getResource(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("Archive::getResource(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	const Resource &res = resMap[id];
+	const Resource &res = resMap[resKey(id)];
 	auto stream = new Common::SeekableSubReadStream(_stream, res.offset, res.offset + res.size, DisposeAfterUse::NO);
 
-	_types[tag][id].accessed = true; // Mark it as accessed
+	_types[tag][resKey(id)].accessed = true; // Mark it as accessed
 
 	return new Common::SeekableReadStreamEndianWrapper(stream, _isBigEndian, DisposeAfterUse::YES);
 }
 
-Resource Archive::getResourceDetail(uint32 tag, uint16 id) {
+Resource Archive::getResourceDetail(uint32 tag, uint32 id) {
 	if (!_types.contains(tag))
 		error("Archive::getResourceDetail(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("Archive::getResourceDetail(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	return resMap[id];
+	return resMap[resKey(id)];
 }
 
-uint32 Archive::getOffset(uint32 tag, uint16 id) const {
+uint32 Archive::getOffset(uint32 tag, uint32 id) const {
 	if (!_types.contains(tag))
 		error("Archive::getOffset(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("Archive::getOffset(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	return resMap[id].offset;
+	return resMap[resKey(id)].offset;
 }
 
-uint Archive::getResourceSize(uint32 tag, uint16 id) const {
+uint Archive::getResourceSize(uint32 tag, uint32 id) const {
 	if (!_types.contains(tag))
 		error("Archive::getResourceSize(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("Archive::getResourceSize(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	return resMap[id].size;
+	return resMap[resKey(id)].size;
 }
 
 uint16 Archive::findResourceID(uint32 tag, const Common::String &resName, bool ignoreCase) const {
@@ -213,16 +213,16 @@ uint16 Archive::findResourceID(uint32 tag, const Common::String &resName, bool i
 	return 0xFFFF;
 }
 
-Common::String Archive::getName(uint32 tag, uint16 id) const {
+Common::String Archive::getName(uint32 tag, uint32 id) const {
 	if (!_types.contains(tag))
 		error("Archive::getName(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("Archive::getName(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	return resMap[id].name;
+	return resMap[resKey(id)].name;
 }
 
 Common::SeekableReadStreamEndian *Archive::getMovieResourceIfPresent(uint32 tag) {
@@ -246,8 +246,8 @@ Common::Array<uint32> Archive::getResourceTypeList() const {
 	return typeList;
 }
 
-Common::Array<uint16> Archive::getResourceIDList(uint32 type) const {
-	Common::Array<uint16> idList;
+Common::Array<uint32> Archive::getResourceIDList(uint32 type) const {
+	Common::Array<uint32> idList;
 
 	if (!_types.contains(type))
 		return idList;
@@ -423,7 +423,7 @@ void MacArchive::readTags() {
 	}
 }
 
-Common::SeekableReadStreamEndian *MacArchive::getResource(uint32 tag, uint16 id) {
+Common::SeekableReadStreamEndian *MacArchive::getResource(uint32 tag, uint32 id) {
 	assert(_resFork);
 	Common::SeekableReadStream *stream = _resFork->getResource(tag, id);
 
@@ -431,7 +431,7 @@ Common::SeekableReadStreamEndian *MacArchive::getResource(uint32 tag, uint16 id)
 		error("MacArchive::getResource(): Archive does not contain '%s' %d", tag2str(tag), id);
 	}
 
-	_types[tag][id].accessed = true; // Mark it as accessed
+	_types[tag][resKey(id)].accessed = true; // Mark it as accessed
 
 	return new Common::SeekableReadStreamEndianWrapper(stream, true, DisposeAfterUse::YES);
 }
@@ -515,7 +515,7 @@ bool RIFFArchive::openStream(Common::SeekableReadStream *stream, uint32 startOff
 
 		debugC(3, kDebugLoading, "Found RIFF resource '%s' %d: %d @ 0x%08x (0x%08x)", tag2str(tag), id, size, offset, startOffset + offset);
 
-		Resource &res = _types[tag][id];
+		Resource &res = _types[tag][(uint16)id];
 		res.index = id;
 		res.offset = offset;
 		res.size = size;
@@ -540,16 +540,16 @@ bool RIFFArchive::openStream(Common::SeekableReadStream *stream, uint32 startOff
 	return true;
 }
 
-Common::SeekableReadStreamEndian *RIFFArchive::getResource(uint32 tag, uint16 id) {
+Common::SeekableReadStreamEndian *RIFFArchive::getResource(uint32 tag, uint32 id) {
 	if (!_types.contains(tag))
 		error("RIFFArchive::getResource(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("RIFFArchive::getResource(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	const Resource &res = resMap[id];
+	const Resource &res = resMap[resKey(id)];
 
 	// Adjust to skip the resource header
 	// FourCC, size and id (all 4 bytes each)
@@ -575,7 +575,7 @@ Common::SeekableReadStreamEndian *RIFFArchive::getResource(uint32 tag, uint16 id
 
 	debugC(4, kDebugLoading, "RIFFArchive::getResource() tag: %s id: %i offset: %i size: %i", tag2str(tag), id, res.offset, res.size);
 
-	_types[tag][id].accessed = true; // Mark it as accessed
+	_types[tag][resKey(id)].accessed = true; // Mark it as accessed
 
 	auto stream = new Common::SeekableSubReadStream(_stream, _startOffset + offset, _startOffset + offset + size, DisposeAfterUse::NO);
 	return new Common::SeekableReadStreamEndianWrapper(stream, true, DisposeAfterUse::YES);
@@ -729,7 +729,7 @@ bool RIFXArchive::openStream(Common::SeekableReadStream *stream, uint32 startOff
 	if (_rifxType == MKTAG('A', 'P', 'P', 'L')) {
 		if (hasResource(MKTAG('F', 'i', 'l', 'e'), -1)) {
 			// Replace this archive with the embedded archive.
-			Common::Array<uint16> subFiles = getResourceIDList(MKTAG('F', 'i', 'l', 'e'));
+			Common::Array<uint32> subFiles = getResourceIDList(MKTAG('F', 'i', 'l', 'e'));
 			uint numFile;
 			int32 fileOffset = 0;
 			for (numFile = 0; numFile < subFiles.size(); numFile++) {
@@ -1092,7 +1092,7 @@ void RIFXArchive::readKeyTable(Common::SeekableReadStreamEndian &keyStream) {
 
 	ResourceMap &castResMap = _types[MKTAG('C', 'A', 'S', 't')];
 
-	for (uint16 i = 0; i < _keyTableUsedCount; i++) {
+	for (uint32 i = 0; i < _keyTableUsedCount; i++) {
 		uint32 childIndex = keyStream.readUint32();
 		uint32 parentIndex = keyStream.readUint32();
 		uint32 childTag = keyStream.readUint32();
@@ -1152,22 +1152,22 @@ Common::SeekableReadStreamEndian *RIFXArchive::getFirstResource(uint32 tag, uint
 }
 
 
-Common::SeekableReadStreamEndian *RIFXArchive::getResource(uint32 tag, uint16 id) {
+Common::SeekableReadStreamEndian *RIFXArchive::getResource(uint32 tag, uint32 id) {
 	return getResource(tag, id, false);
 }
 
-Common::SeekableReadStreamEndian *RIFXArchive::getResource(uint32 tag, uint16 id, bool fileEndianness) {
+Common::SeekableReadStreamEndian *RIFXArchive::getResource(uint32 tag, uint32 id, bool fileEndianness) {
 	if (!_types.contains(tag))
 		error("RIFXArchive::getResource(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("RIFXArchive::getResource(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	_types[tag][id].accessed = true; // Mark it as accessed
+	_types[tag][resKey(id)].accessed = true; // Mark it as accessed
 
-	const Resource &res = resMap[id];
+	const Resource &res = resMap[resKey(id)];
 	bool bigEndian = fileEndianness ? _isBigEndian : true;
 
 	if (_rifxType == MKTAG('F', 'G', 'D', 'M') || _rifxType == MKTAG('F', 'G', 'D', 'C')) {
@@ -1210,16 +1210,16 @@ Common::SeekableReadStreamEndian *RIFXArchive::getResource(uint32 tag, uint16 id
 	return new Common::SeekableReadStreamEndianWrapper(stream, bigEndian, DisposeAfterUse::YES);
 }
 
-Resource RIFXArchive::getResourceDetail(uint32 tag, uint16 id) {
+Resource RIFXArchive::getResourceDetail(uint32 tag, uint32 id) {
 	if (!_types.contains(tag))
 		error("RIFXArchive::getResourceDetail(): Archive does not contain '%s' %d", tag2str(tag), id);
 
 	const ResourceMap &resMap = _types[tag];
 
-	if (!resMap.contains(id))
+	if (!resMap.contains(resKey(id)))
 		error("RIFXArchive::getResourceDetail(): Archive does not contain '%s' %d", tag2str(tag), id);
 
-	return resMap[id];
+	return resMap[resKey(id)];
 }
 
 Common::String RIFXArchive::formatArchiveInfo() {

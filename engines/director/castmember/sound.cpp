@@ -83,7 +83,7 @@ void SoundCastMember::load() {
 	}
 
 	uint32 tag = 0;
-	uint16 sndId = 0;
+	uint32 sndId = 0;
 
 	MoaSoundFormatDecoder *sndFormat = nullptr;
 

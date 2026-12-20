@@ -118,18 +118,18 @@ public:
 
 	bool hasResource(uint32 tag, int id) const;
 	bool hasResource(uint32 tag, const Common::String &resName) const;
-	virtual Common::SeekableReadStreamEndian *getResource(uint32 tag, uint16 id);
+	virtual Common::SeekableReadStreamEndian *getResource(uint32 tag, uint32 id);
 	virtual Common::SeekableReadStreamEndian *getFirstResource(uint32 tag);
 	virtual Common::SeekableReadStreamEndian *getFirstResource(uint32 tag, uint32 parentId);
-	virtual Resource getResourceDetail(uint32 tag, uint16 id);
-	uint32 getOffset(uint32 tag, uint16 id) const;
-	uint getResourceSize(uint32 tag, uint16 id) const;
+	virtual Resource getResourceDetail(uint32 tag, uint32 id);
+	uint32 getOffset(uint32 tag, uint32 id) const;
+	uint getResourceSize(uint32 tag, uint32 id) const;
 	uint16 findResourceID(uint32 tag, const Common::String &resName, bool ignoreCase = false) const;
-	Common::String getName(uint32 tag, uint16 id) const;
+	Common::String getName(uint32 tag, uint32 id) const;
 	Common::SeekableReadStreamEndian *getMovieResourceIfPresent(uint32 tag);
 
 	Common::Array<uint32> getResourceTypeList() const;
-	Common::Array<uint16> getResourceIDList(uint32 type) const;
+	Common::Array<uint32> getResourceIDList(uint32 type) const;
 	bool _isBigEndian;
 	static uint32 convertTagToUppercase(uint32 tag);
 
@@ -140,7 +140,11 @@ public:
 protected:
 	void dumpChunk(Resource &res, Common::DumpFile &out);
 	Common::SeekableReadStream *_stream;
-	typedef Common::HashMap<uint16, Resource> ResourceMap;
+	// RIFX files number all their chunks, which can be more than 65536
+	typedef Common::HashMap<uint32, Resource> ResourceMap;
+
+	// Mac resource IDs are signed 16-bit values, and are stored unsigned
+	static uint32 resKey(uint32 id) { return id >= 0xFFFF8000 ? (id & 0xFFFF) : id; }
 	typedef Common::HashMap<uint32, ResourceMap> TypeMap;
 	typedef Common::HashMap<uint32, uint32> MovieChunkMap;
 	TypeMap _types;
@@ -158,7 +162,7 @@ public:
 	void close() override;
 	bool openFile(const Common::Path &path) override;
 	bool openStream(Common::SeekableReadStream *stream, uint32 startOffset = 0) override;
-	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint16 id) override;
+	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint32 id) override;
 	Common::String formatArchiveInfo() override;
 
 private:
@@ -173,7 +177,7 @@ public:
 	~RIFFArchive() override {}
 
 	bool openStream(Common::SeekableReadStream *stream, uint32 startOffset = 0) override;
-	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint16 id) override;
+	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint32 id) override;
 	Common::String formatArchiveInfo() override;
 
 	uint32 _startOffset;
@@ -190,9 +194,9 @@ public:
 	Common::SeekableReadStreamEndian *getFirstResource(uint32 tag) override;
 	virtual Common::SeekableReadStreamEndian *getFirstResource(uint32 tag, bool fileEndianness);
 	Common::SeekableReadStreamEndian *getFirstResource(uint32 tag, uint32 parentId) override;
-	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint16 id) override;
-	virtual Common::SeekableReadStreamEndian *getResource(uint32 tag, uint16 id, bool fileEndianness);
-	Resource getResourceDetail(uint32 tag, uint16 id) override;
+	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint32 id) override;
+	virtual Common::SeekableReadStreamEndian *getResource(uint32 tag, uint32 id, bool fileEndianness);
+	Resource getResourceDetail(uint32 tag, uint32 id) override;
 	Common::String formatArchiveInfo() override;
 
 	// Offset of the RIFX data in its file; non-zero for a movie embedded in a projector
@@ -224,9 +228,9 @@ private:
 	void readKeyTable(Common::SeekableReadStreamEndian &keyStream);
 
 	static const uint32 kNoParent = 0xFFFFFFFF;
-	uint32 findParentIndex(uint32 tag, uint16 index);	// kNoParent when absent
-	CastMember *findResourceOwner(Movie *movie, uint32 tag, uint16 index);	// nullptr when unresolvable
-	CastMember *findChangedOwner(Movie *movie, uint32 tag, uint16 index);	// nullptr when kept verbatim
+	uint32 findParentIndex(uint32 tag, uint32 index);	// kNoParent when absent
+	CastMember *findResourceOwner(Movie *movie, uint32 tag, uint32 index);	// nullptr when unresolvable
+	CastMember *findChangedOwner(Movie *movie, uint32 tag, uint32 index);	// nullptr when kept verbatim
 	Cast *findCast(Movie *movie, uint32 libResourceId);	// the movie's cast stored in this archive
 	Cast *findConfigCast(Movie *movie);	// the cast whose config this archive holds
 

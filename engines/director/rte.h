@@ -55,13 +55,13 @@ public:
 
 class RTE2 {
 public:
-	RTE2(Cast *cast, Common::SeekableReadStreamEndian &stream, uint16 id);
+	RTE2(Cast *cast, Common::SeekableReadStreamEndian &stream, uint32 id);
 	~RTE2();
 
 	Graphics::ManagedSurface *createSurface(uint32 foreColor, uint32 bgColor, const Graphics::PixelFormat &pf, bool renderBg) const;
 
 	Cast *_cast;
-	uint16 _id;
+	uint32 _id;
 	uint16 _width;
 	uint16 _height;
 	uint32 _bpp;

@@ -603,7 +603,7 @@ bool RIFXArchive::writeCast(Common::SeekableWriteStream *writeStream, uint32 off
 	writeStream->writeUint32LE(MKTAG('C', 'A', 'S', '*'));
 	writeStream->writeUint32LE(casSize);
 
-	Common::HashMap<uint16, uint16> castIndexes;
+	Common::HashMap<uint32, uint32> castIndexes;
 
 	// We can't just write all the 'CASt' indices randomly, we have to sort them by castId
 	// Since the order they appear matters, they are given castIds accordingly
@@ -678,7 +678,7 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 				if (!res) {
 					// If the castId is new, create a new resource
 					// Assigning the next available index to the resource
-					uint16 newResIndex = _resources.size();
+					uint32 newResIndex = _resources.size();
 					res = &castResMap[newResIndex];
 					res->tag = MKTAG('C', 'A', 'S', 't');
 					res->accessed = true;
@@ -697,7 +697,7 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 					for (auto child : jt._value->_children) {
 						if (child.tag == MKTAG('S', 'T', 'X', 'T') || child.tag == MKTAG('B', 'I', 'T', 'D') ||
 								child.tag == MKTAG('C', 'L', 'U', 'T') || child.tag == MKTAG('S', 'C', 'V', 'W')) {
-							uint16 childIndex = _resources.size();
+							uint32 childIndex = _resources.size();
 							Resource &newChild = _types[child.tag][childIndex];
 							newChild = child;
 							newChild.index = childIndex;
@@ -962,7 +962,7 @@ void dumpFile(Common::String fileName, uint32 id, uint32 tag, byte *dumpData, ui
 	}
 }
 
-uint32 RIFXArchive::findParentIndex(uint32 tag, uint16 index) {
+uint32 RIFXArchive::findParentIndex(uint32 tag, uint32 index) {
 	// We have to find the parent
 	// Look into the keyData, for all parents of resource tag
 	// If the parent contains this resource's index, that's our parent
@@ -980,7 +980,7 @@ uint32 RIFXArchive::findParentIndex(uint32 tag, uint16 index) {
 
 // Resolves the cast member owning a child resource (BITD, STXT, CLUT,
 // SCVW); nullptr when the parent or member is missing
-CastMember *RIFXArchive::findResourceOwner(Movie *movie, uint32 tag, uint16 index) {
+CastMember *RIFXArchive::findResourceOwner(Movie *movie, uint32 tag, uint32 index) {
 	uint32 parentIndex = findParentIndex(tag, index);
 	if (parentIndex == kNoParent)
 		return nullptr;
@@ -1014,7 +1014,7 @@ static bool ownerWritesTag(const CastMember *member, uint32 tag) {
 
 // The owner of a child resource when it has changed and its writer can
 // re-serialize the resource; nullptr when the original bytes are kept
-CastMember *RIFXArchive::findChangedOwner(Movie *movie, uint32 tag, uint16 index) {
+CastMember *RIFXArchive::findChangedOwner(Movie *movie, uint32 tag, uint32 index) {
 	CastMember *member = findResourceOwner(movie, tag, index);
 	if (!member || !member->needsSaving() || !ownerWritesTag(member, tag))
 		return nullptr;
