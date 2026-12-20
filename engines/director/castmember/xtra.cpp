@@ -50,6 +50,7 @@ static const XtraCastMemberProto xtraCastMemberProtos[] = {
 	{ "MMBigImg", MMBigImg::createCastMember },
 	{ "MMDith", MMDith::createCastMember },
 	{ "quickTimeMedia", DigitalVideoCastMember::createFromXtra },
+	{ "TBDIRECTMEDIA", DigitalVideoCastMember::createFromDirectMedia },
 	{ "text", TextXtra::createCastMember },
 	{ "vectorShape", VectorShape::createCastMember },
 	{ "font", nullptr },

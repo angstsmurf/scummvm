@@ -1769,7 +1769,7 @@ void LC::call(const Common::String &name, int nargs, bool allowRetVal) {
 			Movie *movie = g_director->getCurrentMovie();
 			Channel *channel = movie ? movie->getScore()->getChannelById(firstArg.u.i) : nullptr;
 			CastMember *member = (channel && channel->_sprite) ? movie->getCastMember(channel->_sprite->_castId) : nullptr;
-			if (member && member->_type == kCastXtra) {
+			if (member && (member->_type == kCastXtra || member->_type == kCastDigitalVideo)) {
 				Common::Array<Datum> args;
 				for (int i = 1; i < nargs; i++)
 					args.push_back(g_lingo->_state->stack[g_lingo->_state->stack.size() - nargs + i]);

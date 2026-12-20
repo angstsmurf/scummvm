@@ -54,6 +54,9 @@ public:
 	CastMember *duplicate(Cast *cast, uint16 castId) override { return (CastMember *)(new DigitalVideoCastMember(cast, castId, *this)); }
 
 	static CastMember *createFromXtra(Cast *cast, uint16 castId, XtraCastMember *xtra);
+	static CastMember *createFromDirectMedia(Cast *cast, uint16 castId, XtraCastMember *xtra);
+	bool callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) override;
+	uint getPassedCuePoints();
 
 	bool isModified() override;
 	bool isOutsideSegment();
@@ -107,6 +110,10 @@ public:
 	Common::String _filename;
 	uint32 _mpegDurationMs = 0;	// MPEG system streams carry no duration
 	Common::String _xtraPath;	// file path stored in a QuickTime Asset Xtra member
+
+	bool _directMedia = false;	// played by the DirectMedia Xtra
+	Common::Array<int32> _cuePoints;	// in milliseconds
+	Common::StringArray _cuePointNames;
 
 	uint32 _vflags;
 	bool _looping;

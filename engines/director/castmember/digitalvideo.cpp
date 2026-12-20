@@ -186,6 +186,9 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId, Digita
 
 	_filename = source._filename;
 	_xtraPath = source._xtraPath;
+	_directMedia = source._directMedia;
+	_cuePoints = source._cuePoints;
+	_cuePointNames = source._cuePointNames;
 
 	_vflags = source._vflags;
 	_looping = source._looping;
@@ -297,6 +300,83 @@ CastMember *DigitalVideoCastMember::createFromXtra(Cast *cast, uint16 castId, Xt
 			dv->_xtraPath = Common::String((const char *)&data[20], len);
 	}
 	return dv;
+}
+
+// The DirectMedia Xtra of Tabuleiro plays MPEG and AVI files (the Paula
+// games). Its member data is a little endian structure that was saved
+// straight from memory, with leftovers after each string.
+CastMember *DigitalVideoCastMember::createFromDirectMedia(Cast *cast, uint16 castId, XtraCastMember *xtra) {
+	enum {
+		kWidth = 0x3c,
+		kHeight = 0x40,
+		kCuePointCount = 0x44,
+		kFilePath = 0x6c,
+		kFirstCuePoint = 0x26a,	// the time, then the name
+		kMaxPath = 255
+	};
+
+	DigitalVideoCastMember *dv = new DigitalVideoCastMember(cast, castId);
+	dv->_directMedia = true;
+	dv->_avimovie = true;
+	dv->_enableVideo = true;
+	dv->_enableSound = true;
+	dv->_directToStage = true;
+
+	const Common::Array<byte> &data = xtra->getXtraData();
+	if (data.size() < kFirstCuePoint + 4 + kMaxPath) {
+		warning("DigitalVideoCastMember::createFromDirectMedia(): Member %d has only %d bytes of data", castId, data.size());
+		return dv;
+	}
+
+	dv->_initialRect = Common::Rect(READ_LE_UINT32(&data[kWidth]), READ_LE_UINT32(&data[kHeight]));
+	for (uint i = kFilePath; i < kFilePath + kMaxPath && data[i]; i++)
+		dv->_xtraPath += (char)data[i];
+
+	uint32 cuePoints = READ_LE_UINT32(&data[kCuePointCount]);
+	if (cuePoints > 0) {
+		// No known member has more than one
+		if (cuePoints > 1)
+			warning("STUB: DigitalVideoCastMember::createFromDirectMedia(): Reading only the first of %d cue points of member %d", cuePoints, castId);
+		dv->_cuePoints.push_back(READ_LE_INT32(&data[kFirstCuePoint]));
+		Common::String name;
+		for (uint i = kFirstCuePoint + 4; i < kFirstCuePoint + 4 + kMaxPath && data[i]; i++)
+			name += (char)data[i];
+		dv->_cuePointNames.push_back(name);
+	}
+
+	debugC(2, kDebugLoading, "DigitalVideoCastMember::createFromDirectMedia(): member %d: '%s', %dx%d, %d cue points",
+			castId, dv->_xtraPath.c_str(), dv->_initialRect.width(), dv->_initialRect.height(), cuePoints);
+	return dv;
+}
+
+bool DigitalVideoCastMember::callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) {
+	if (!_directMedia || !channel)
+		return false;
+
+	if (name.equalsIgnoreCase("videoPlay")) {
+		setChannel(channel);
+		setMovieRate(1.0);
+	} else if (name.equalsIgnoreCase("videoPause")) {
+		setChannel(channel);
+		setMovieRate(0.0);
+	} else if (name.equalsIgnoreCase("videoSeek") && args.size() >= 1) {
+		setChannel(channel);
+		seekToMillis(MAX(0, args[0].asInt()));
+	} else {
+		return false;
+	}
+	return true;
+}
+
+// How many of the cue points the video has reached
+uint DigitalVideoCastMember::getPassedCuePoints() {
+	if (!_video)
+		return 0;
+	uint32 time = _video->getTime();
+	uint passed = 0;
+	while (passed < _cuePoints.size() && (_video->endOfVideo() || _cuePoints[passed] <= (int32)time))
+		passed++;
+	return passed;
 }
 
 // For what was only checked in D4 for Windows
@@ -1218,6 +1298,18 @@ Datum DigitalVideoCastMember::getField(int field) {
 		break;
 	case kTheCrop:
 		d = _crop;
+		break;
+	case kTheCuePointNames:
+		d.type = ARRAY;
+		d.u.farr = new FArray;
+		for (auto &it : _cuePointNames)
+			d.u.farr->arr.push_back(Datum(it));
+		break;
+	case kTheCuePointTimes:
+		d.type = ARRAY;
+		d.u.farr = new FArray;
+		for (auto &it : _cuePoints)
+			d.u.farr->arr.push_back(Datum((int)it));
 		break;
 	case kTheDigitalVideoType:
 		if (_videoType == kDVVideoForWindows) {
