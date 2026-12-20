@@ -550,9 +550,11 @@ bool Sprite::shouldHilite() {
 		return false;
 
 	if (_cast) {
-		// Restrict to bitmap cast members.
+		// Restrict to bitmap cast members, and from D5 on to shape members
+		// as well, by the same rule (T_HILT01 in D5-unit).
 		// Buttons also hilite on click, but they have their own check.
-		if (_cast->_type != kCastBitmap)
+		if (_cast->_type != kCastBitmap &&
+				!(_cast->_type == kCastShape && g_director->getVersion() >= 500))
 			return false;
 
 		if (g_director->getVersion() >= 300) {
