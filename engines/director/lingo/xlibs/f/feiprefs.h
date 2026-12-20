@@ -28,6 +28,8 @@ namespace Director {
 class FEIPrefsXObject : public Object<FEIPrefsXObject> {
 public:
 	FEIPrefsXObject(ObjectType objType);
+
+	Common::String _fileName = "FEIPrefs.ini";
 };
 
 namespace FEIPrefsXObj {
@@ -40,6 +42,8 @@ void close(ObjectType type);
 
 void m_new(int nargs);
 void m_prefAppName(int nargs);
+void m_prefWriteString(int nargs);
+void m_prefReadInteger(int nargs);
 void m_prefReadString(int nargs);
 
 } // End of namespace IntroMaskXObj

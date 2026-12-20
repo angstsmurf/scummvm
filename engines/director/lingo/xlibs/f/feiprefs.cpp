@@ -23,6 +23,7 @@
 *
 * USED IN:
 * Dracula's Secret
+* The Interactive Alphabet
 *
 *************************************/
 
@@ -40,6 +41,7 @@
  */
 
 #include "director/director.h"
+#include "director/util.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/xlibs/f/feiprefs.h"
@@ -56,6 +58,9 @@ const XlibFileDesc FEIPrefsXObj::fileNames[] = {
 static const MethodProto xlibMethods[] = {
 	{ "new",   FEIPrefsXObj::m_new,							0,	0,	400 },	// D4
 	{ "PrefAppName",   FEIPrefsXObj::m_prefAppName,			2,	2,	400 },	// D4
+	{ "PrefWriteString",   FEIPrefsXObj::m_prefWriteString,	3,	3,	400 },	// D4
+	{ "PrefWriteInteger",   FEIPrefsXObj::m_prefWriteString,	3,	3,	400 },	// D4
+	{ "PrefReadInteger",   FEIPrefsXObj::m_prefReadInteger,	3,	3,	400 },	// D4
 	{ "PrefReadString",   FEIPrefsXObj::m_prefReadString,	3,	3,	400 },	// D4
 	{ nullptr, nullptr, 0, 0, 0 }
 };
@@ -81,21 +86,44 @@ FEIPrefsXObject::FEIPrefsXObject(ObjectType ObjectType) : Object<FEIPrefsXObject
 }
 
 void FEIPrefsXObj::m_new(int nargs) {
-	g_lingo->printSTUBWithArglist("FEIPrefsXObj::new", nargs);
 	g_lingo->push(g_lingo->_state->me);
 }
 
+// The settings are in <AppName>.ini
 void FEIPrefsXObj::m_prefAppName(int nargs) {
-	g_lingo->printSTUBWithArglist("FEIPrefsXObj::m_prefAppName", nargs);
-	g_lingo->dropStack(nargs);
+	Common::String appName = g_lingo->pop().asString();
+	g_lingo->pop(); // GroupName
+	FEIPrefsXObject *me = static_cast<FEIPrefsXObject *>(g_lingo->_state->me.u.obj);
+	me->_fileName = appName + ".ini";
+	g_lingo->push(Datum(1));
+}
+
+void FEIPrefsXObj::m_prefWriteString(int nargs) {
+	Common::String value = g_lingo->pop().asString();
+	Common::String entry = g_lingo->pop().asString();
+	Common::String section = g_lingo->pop().asString();
+	FEIPrefsXObject *me = static_cast<FEIPrefsXObject *>(g_lingo->_state->me.u.obj);
+	g_lingo->push(Datum(writeIniSetting(me->_fileName, section, entry, value) ? 1 : 0));
+}
+
+void FEIPrefsXObj::m_prefReadInteger(int nargs) {
+	int result = g_lingo->pop().asInt();
+	Common::String entry = g_lingo->pop().asString();
+	Common::String section = g_lingo->pop().asString();
+	FEIPrefsXObject *me = static_cast<FEIPrefsXObject *>(g_lingo->_state->me.u.obj);
+	Common::String value;
+	if (readIniSetting(me->_fileName, section, entry, value))
+		result = atoi(value.c_str());
+	g_lingo->push(Datum(result));
 }
 
 void FEIPrefsXObj::m_prefReadString(int nargs) {
-	g_lingo->printSTUBWithArglist("FEIPrefsXObj::m_prefReadString", nargs);
-	g_lingo->pop(); // TODO
-	auto key = g_lingo->pop().asString();
-	auto defaultValue = g_lingo->pop();
-	g_lingo->push(defaultValue); // TODO: Just return the default for now.
+	Common::String value = g_lingo->pop().asString();
+	Common::String entry = g_lingo->pop().asString();
+	Common::String section = g_lingo->pop().asString();
+	FEIPrefsXObject *me = static_cast<FEIPrefsXObject *>(g_lingo->_state->me.u.obj);
+	readIniSetting(me->_fileName, section, entry, value);
+	g_lingo->push(Datum(value));
 }
 
 } // End of namespace Director
