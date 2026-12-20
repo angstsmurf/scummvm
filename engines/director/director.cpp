@@ -123,7 +123,10 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 
 	_gameDataDir = Common::FSNode(ConfMan.getPath("path"));
 
-	SearchMan.addDirectory(_gameDataDir, 0, 8);
+	// Paths are resolved from the game folder. The detector has already added the
+	// folder of the projector, where "ALPHA/SHARED.DXR" would otherwise find
+	// ALPHA/ALPHA/SHARED.DXR first (The Interactive Alphabet).
+	SearchMan.addDirectory(_gameDataDir, 1, 8);
 
 	for (uint i = 0; Director::directoryGlobs[i]; i++) {
 		Common::String directoryGlob = directoryGlobs[i];
