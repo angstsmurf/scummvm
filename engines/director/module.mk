@@ -237,6 +237,7 @@ MODULE_OBJS = \
 	lingo/xtras/d/datetime.o \
 	lingo/xtras/d/directsound.o \
 	lingo/xtras/d/displayres.o \
+	lingo/xtras/d/dmfade.o \
 	lingo/xtras/d/dmmwindow.o \
 	lingo/xtras/f/fileflex.o \
 	lingo/xtras/f/fileutil.o \

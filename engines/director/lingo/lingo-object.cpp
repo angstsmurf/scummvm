@@ -196,6 +196,7 @@
 #include "director/lingo/xtras/b/budapi.h"
 #include "director/lingo/xtras/d/directsound.h"
 #include "director/lingo/xtras/d/displayres.h"
+#include "director/lingo/xtras/d/dmfade.h"
 #include "director/lingo/xtras/d/dmmwindow.h"
 #include "director/lingo/xtras/d/datetime.h"
 #include "director/lingo/xtras/f/fileflex.h"
@@ -334,6 +335,7 @@ static const struct XLibProto {
 	XLIBDEF(DPWQTWXObj,			kXObj,			300),	// D3
 	XLIBDEF(DarkenScreen,		kXObj,			300),	// D3
 	XLIBDEF(DateTimeXtra,			kXtraObj,					500),	// D5
+	XLIBDEF(DmFadeXtra,				kXtraObj,					500),	// D5
 	XLIBDEF(DateUtilXObj,		kXObj,			400),	// D4
 	XLIBDEF(DmmWindowXtra,		kXtraObj,		500),	// D8
 	XLIBDEF(DeveloperStack,		kXObj,			300),	// D3
