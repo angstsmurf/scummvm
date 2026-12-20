@@ -354,6 +354,7 @@ static const PlainGameDescriptor directorGames[] = {
 	{ "melements",			"Masters of the Elements" },
 	{ "mentalmaths",		"Mental Maths Booster" },
 	{ "miamath",			"Mia's Math Adventure: Just in Time!" },
+	{ "miascience",			"Mia's Science Adventure: Romaine's New Hat" },
 	{ "miareading1",		"Mia's Reading Adventure: The Search for Grandma's Remedy" },
 	{ "mickeyk",			"Mickey Mouse Kindergarten" },
 	{ "mickeyp",			"Mickey Mouse Preschool" },
@@ -10046,6 +10047,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME2_l("miareading1", "", "Mia.exe",	  "t:32c953dd6c53c52db504378a2f5ec7bc", 2595806,
 								  "Data/Mia.cst", "d:190e340c72927f032b20a8687bc56c68", 20820654, Common::NL_NLD, 702),
 
+	// Copy CD_ID.mia and the DataOne and DataTwo folders of the CDs next to Mia2.exe
+	WINGAME2f("miascience", "", "Mia2.exe",		   "t:7c871e580862e9f5a47a8bdfa4f934b0", 1815930,
+								"Data/Launch.dir", "8d8f2096cc1db93702453f6a8da9caa7", 1841580, 700, GF_TRUECOLOR),
+
 	// Mac demo is from Disney Interactive Learning Sampler CD
 	// Installer also uses Director 7.0.2
 	WINDEMO1("mickeyp", "D7 Demo", "MickeyP.exe", "7c18c9a6af2694156bf09ed195c1ab09", 2044554, 702),
@@ -10684,6 +10689,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME1t_l("maus2", "", "InData/Maus2.exe", "7b470c720b74aba9d7ac5d0706141a33", 1779882, Common::DE_DEU, 800),
 
 	// Actual game is D7
+	// Copy CD_ID_pc.ktk and the DataOne and DataTwo folders of the CDs next to MiaMath.exe
+	WINGAME2f("miamath", "", "MiaMath.exe",		"t:c915164167588eded572fc2fb4288692", 58580,
+							 "Data/Launch.dir", "55500e0dfa8dc38f47c89c4d1a07369b", 336126, 800, GF_TRUECOLOR),
+
 	WINGAME2_l("miareading1", "Autorun", "Autorun.exe", "t:62bc020a3b36022da9d53b562acb2e7c", 56594,
 									     "copy.dir",	"d:c9dc5dd185a0e62eb9f9d1e564223ce3", 476823, Common::NL_NLD, 800),
 
