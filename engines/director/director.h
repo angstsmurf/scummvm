@@ -375,6 +375,7 @@ public:
 	uint32 _loadSlowdownCooldownTime;
 	int _fileIOType;
 	bool _vfwPaletteHack;
+	bool _fileIOKeepFolder;
 	// The projector is Director 7.0, not the later 7.0.1 or 7.0.2
 	bool _isDirector700;
 

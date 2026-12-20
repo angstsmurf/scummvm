@@ -189,6 +189,9 @@ struct CachedFile {
 	{ "f13", Common::kPlatformWindows, "ajsoftdat.ini",
 		(const byte *)"[Prefs]\r\nInstallDirectory=C:\\\r\nCDROM=D:\r\n", -1},
 
+	// The Jolly Postman's Party reads the CD path from a file which its installer fills in.
+	{ "jollypost2", Common::kPlatformWindows, "jpp.ini", (const byte *)"D:\r\n", -1},
+
 	{ "frankenstein", Common::kPlatformWindows, "GAMEFILE/VOLUME", (const byte *)"D:\\", -1},
 	{ "frankenstein", Common::kPlatformMacintosh, "GAMEFILE/VOLUME", (const byte *)"@", -1},
 
@@ -271,6 +274,14 @@ static void quirkHollywoodHigh() {
 
 static void quirkLzone() {
 	SearchMan.addSubDirectoryMatching(g_director->_gameDataDir, "win_data", 0, 2);
+}
+
+static void quirkJollyPost() {
+	// Each user has a folder with files of the same names
+	g_director->_fileIOKeepFolder = true;
+
+	// The Windows installer copies the user data files next to the projector
+	SearchMan.addSubDirectoryMatching(g_director->_gameDataDir, "INSTDATA/INDATA", 0, 5);
 }
 
 static void quirkMcLuhanWin() {
@@ -512,6 +523,9 @@ const struct Quirk {
 	{ "hollywoodhigh", Common::kPlatformWindows, &quirkHollywoodHigh },
 
 	{ "lzone", Common::kPlatformWindows, &quirkLzone },
+
+	{ "jollypost1", Common::kPlatformUnknown, &quirkJollyPost },
+	{ "jollypost2", Common::kPlatformUnknown, &quirkJollyPost },
 
 	{ "mcluhan", Common::kPlatformWindows, &quirkMcLuhanWin },
 	{ "mcluhan", Common::kPlatformMacintosh, &quirkMcLuhanMac },

@@ -1122,6 +1122,20 @@ bool writeIniSetting(const Common::String &file, const Common::String &section, 
 	return ini.saveToSaveFile(saveName);
 }
 
+Common::String saveNameForPath(const Common::String &path, char dirSeparator) {
+	Common::String name = lastPathComponent(path, dirSeparator);
+	if (g_director->_fileIOKeepFolder && path.size() > name.size() + 1) {
+		Common::String folder = lastPathComponent(path.substr(0, path.size() - name.size() - 1), dirSeparator);
+		if (!folder.empty())
+			name = folder + "_" + name;
+	}
+
+	Common::String prefix = savePrefix();
+	if (!name.hasPrefixIgnoreCase(prefix))
+		name = prefix + name;
+	return name;
+}
+
 Common::StringArray listOwnSavefiles(const Common::String &pattern) {
 	Common::StringArray files = g_system->getSavefileManager()->listSavefiles(pattern);
 	Common::String prefix = savePrefix();

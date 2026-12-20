@@ -258,8 +258,6 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 	Common::String option = mode;
 	char dirSeparator = g_director->_dirSeparator;
 
-	Common::String prefix = savePrefix();
-
 	if (option.hasPrefix("?")) {
 		option = option.substr(1);
 		path = getFileNameFromModal(option.equalsIgnoreCase("write"), origpath, Common::String(), "txt");
@@ -285,11 +283,7 @@ FileIOError FileObject::open(const Common::String &origpath, const Common::Strin
 	}
 
 	// Enforce target to the created files so they do not mix up
-	Common::String filenameOrig = lastPathComponent(path, dirSeparator);
-
-	Common::String filename = filenameOrig;
-	if (!filename.hasPrefixIgnoreCase(prefix))
-		filename = prefix + filenameOrig;
+	Common::String filename = saveNameForPath(path, dirSeparator);
 
 	if (option.equalsIgnoreCase("read")) {
 		_inStream = openSaveFile(saves, filename);

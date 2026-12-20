@@ -72,6 +72,8 @@ bool writeIniSetting(const Common::String &file, const Common::String &section, 
 // The save files of this target that match pattern, without those of another
 // target whose name starts with this one's (darkeye-win-1 for darkeye-win)
 Common::StringArray listOwnSavefiles(const Common::String &pattern);
+// The name that FileIO saves a file under, without adding .txt to it
+Common::String saveNameForPath(const Common::String &path, char dirSeparator);
 
 // Run a ScummVM dialog, with its input in the event recording
 int runModalDialog(GUI::Dialog &dialog);
