@@ -940,7 +940,15 @@ static void v4TheEntityPush(bool noCastLib) {
 			break;
 		case kTEAChunk:
 			{
-				Datum fieldRef = g_lingo->pop().asMemberID();
+				Datum fieldRef;
+				if (g_director->getVersion() < 500) {
+					fieldRef = g_lingo->pop().asMemberID();
+				} else {
+					// In D5+ a field is a member and a cast library
+					Datum castLib = g_lingo->pop();
+					Datum fieldID = g_lingo->pop();
+					fieldRef = Datum(g_lingo->toCastMemberID(fieldID, castLib));
+				}
 				fieldRef.type = FIELDREF;
 				Datum chunkRef = LC::readChunkRef(fieldRef);
 				result = g_lingo->getTheEntity(entity, chunkRef, field);
