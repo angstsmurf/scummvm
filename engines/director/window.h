@@ -201,6 +201,10 @@ public:
 	void setTitle(const Common::String &title);
 	void move(int x, int y);
 
+	// Each window has its own actorList, which a go to another movie keeps
+	// (T_ACTL01 in D7)
+	Datum *_actorList;
+
 	Datum getStageRect();
 	void setStageRect(Datum datum);
 	void setModal(bool modal);

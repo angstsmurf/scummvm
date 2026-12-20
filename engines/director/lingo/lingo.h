@@ -525,7 +525,6 @@ public:
 	const char *field2str(int id);
 
 	// global kTheEntity
-	Datum _actorList;
 	Common::u32char_type_t _itemDelimiter;
 	bool _exitLock;
 	bool _preLoadEventAbort; // no-op, everything is always preloaded

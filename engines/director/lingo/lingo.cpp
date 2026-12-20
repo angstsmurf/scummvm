@@ -195,9 +195,6 @@ Lingo::Lingo(DirectorEngine *vm) : _vm(vm) {
 	_floatPrecisionFormat = "%.4f";
 
 	//kTheEntities
-	_actorList.type = ARRAY;
-	_actorList.u.farr = new FArray;
-
 	_itemDelimiter = ',';
 	_exitLock = false;
 	_preLoadEventAbort = false;
@@ -1786,9 +1783,11 @@ void Lingo::executePerFrameHook(int frame, int subframe, bool stepFrame) {
 		}
 	}
 
-	if (stepFrame && _actorList.u.farr->arr.size() > 0 && _vm->getVersion() >= 400) {
-		for (uint i = 0; i < _actorList.u.farr->arr.size(); i++) {
-			Datum actor = _actorList.u.farr->arr[i];
+	Window *window = _vm->getCurrentWindow();
+	if (stepFrame && _vm->getVersion() >= 400) {
+		// The handlers can change the list, or set another one
+		for (uint i = 0; i < window->_actorList->u.farr->arr.size(); i++) {
+			Datum actor = window->_actorList->u.farr->arr[i];
 			// Games can leave placeholders in the actorList, e.g. Skipper &
 			// Skeeto does setAt(the actorList, pos, 0) and deletes it a frame later
 			if (actor.type != OBJECT)

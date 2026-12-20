@@ -545,7 +545,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		}
 		break;
 	case kTheActorList:
-		d = g_lingo->_actorList;
+		d = *g_director->getCurrentWindow()->_actorList;
 		break;
 	case kTheAlertHook:
 		warning("STUB: the alertHook");
@@ -1294,7 +1294,10 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 
 	switch (entity) {
 	case kTheActorList:
-		g_lingo->_actorList = d;
+		if (d.type == ARRAY)
+			*g_director->getCurrentWindow()->_actorList = d;
+		else
+			warning("Lingo::setTheEntity(): the actorList needs a list, got %s", d.type2str());
 		break;
 	case kTheAlertHook:
 		warning("STUB: the alertHook");

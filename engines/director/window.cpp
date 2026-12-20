@@ -64,6 +64,9 @@ Window::Window(int id, bool scrollable, bool resizable, bool editable, Graphics:
 	_videoControllers = new VideoControllers(this);
 	_lingoState = new LingoState;
 	_lingoPlayState = nullptr;
+	_actorList = new Datum;
+	_actorList->type = ARRAY;
+	_actorList->u.farr = new FArray;
 
 	_currentMovie = nullptr;
 	_nextMovie.frameI = -1;
@@ -95,6 +98,7 @@ Window::~Window() {
 	delete _lingoState;
 	if (_lingoPlayState)
 		delete _lingoPlayState;
+	delete _actorList;
 	delete _soundManager;
 	delete _videoControllers;
 	delete _currentMovie;
