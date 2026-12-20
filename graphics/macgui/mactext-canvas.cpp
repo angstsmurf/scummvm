@@ -742,10 +742,14 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 		}
 
 		// A font can stand its text lower than its own ascent, as the font
-		// of another system it stands in for does
+		// of another system it stands in for does. As for the height of the
+		// row, runs with no text do not count: one left in a larger font
+		// would push the text out of its row
 		int maxAscentForRow = 0;
 		for (int j = start; j != end; j += delta) {
 			const MacFontRun &chunk = _text[i].chunks[j];
+			if (chunk.text.empty())
+				continue;
 			int ascent = _wm->_fontMan->getLineAscent(chunk.fontId, chunk.fontSize, chunk.textSlant);
 			if (!ascent)
 				ascent = chunk.font->getFontAscent();
