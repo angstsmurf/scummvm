@@ -118,7 +118,12 @@ void Lingo::func_goto(Datum &frame, Datum &movie, bool calledfromgo) {
 
 	// Since the frames are not going to be consecutive, we might run into
 	// an endge case, so better kill behaviors proactively.
+	// The endSprite handlers run now, inside the handler that is about to
+	// freeze, so hold the freeze back until they are done
+	bool freeze = _freezeState;
+	_freezeState = false;
 	score->killScriptInstances(score->getNextFrame());
+	_freezeState = freeze;
 }
 
 void Lingo::func_gotoloop() {
