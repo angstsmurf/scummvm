@@ -56,6 +56,7 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 	{ kTheActiveWindow,		"activeWindow",		false, 500, false },//				D5 property
 	{ kTheActorList,		"actorList",		false, 400, false },//			D4 p
 	{ kTheAlertHook,		"alertHook",		false, 600, true },	//					D6 p
+	{ kTheApplicationName,	"applicationName",	false, 800, true },	//							D8 f, undocumented
 	{ kTheApplicationPath,	"applicationPath",	false, 600, true },	//					D6 f
 	{ kTheBeepOn,			"beepOn",			false, 200, false },// D2 p
 	{ kTheButtonStyle,		"buttonStyle",		false, 200, false },// D2 p
@@ -551,9 +552,22 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 	case kTheAlertHook:
 		warning("STUB: the alertHook");
 		break;
-	case kTheApplicationPath:
-		warning("STUB: the applicationPath");
+	case kTheApplicationName:
+	case kTheApplicationPath: {
+		// The projector's file name, and the folder it is in with a
+		// trailing separator
+		const char sep = g_director->_dirSeparator;
+		Common::String exe = g_director->getRawEXEName();
+		size_t pos = exe.findLastOf(sep);
+		if (entity == kTheApplicationName) {
+			d = (pos == Common::String::npos) ? exe : exe.substr(pos + 1);
+		} else {
+			d = Common::String(g_director->getPlatform() == Common::kPlatformWindows ? "C:\\" : "@:");
+			if (pos != Common::String::npos)
+				*d.u.s += exe.substr(0, pos + 1);
+		}
 		break;
+	}
 	case kTheBeepOn:
 		d = (int)movie->_isBeepOn;
 		break;
