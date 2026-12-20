@@ -2843,6 +2843,13 @@ void Lingo::getObjectProp(Datum &obj, Common::String &propName) {
 	if (obj.type == OBJECT) {
 		if (obj.u.obj->hasProp(propName)) {
 			d = obj.u.obj->getProp(propName);
+		} else if ((obj.u.obj->getObjType() & kXtraObj) && propName.equalsIgnoreCase("name")) {
+			// Every Xtra has a name (The Jolly Post Office looks for "xtranet")
+			d = Datum(obj.u.obj->getName());
+			for (uint i = 0; i < _openXtraObjects.size() && i < _openXtras.size(); i++) {
+				if (_openXtraObjects[i].type == OBJECT && _openXtraObjects[i].u.obj == obj.u.obj)
+					d = Datum(_openXtras[i]);
+			}
 		} else {
 			g_lingo->lingoError("Lingo::getObjectProp: Object <%s> has no property '%s'", obj.asString(true).c_str(), propName.c_str());
 		}
