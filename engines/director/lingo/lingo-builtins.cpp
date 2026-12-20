@@ -4688,6 +4688,7 @@ public:
 	static void m_isBusy(int nargs);
 	static void m_stop(int nargs);
 	static void m_fadeIn(int nargs);
+	static void m_fadeTo(int nargs);
 	static void m_fadeOut(int nargs);
 	static void m_playFile(int nargs);
 
@@ -4739,6 +4740,7 @@ static MethodProto soundChannelMethods[] = {
 	{ "stop",		SoundChannelObject::m_stop,		0, 0, 700 },
 	{ "fadeIn",		SoundChannelObject::m_fadeIn,	0, 1, 700 },
 	{ "fadeOut",	SoundChannelObject::m_fadeOut,	0, 1, 700 },
+	{ "fadeTo",		SoundChannelObject::m_fadeTo,	1, 2, 700 },
 	{ "playFile",	SoundChannelObject::m_playFile,	1, 1, 800 },
 	{ nullptr, nullptr, 0, 0, 0 }
 };
@@ -4942,6 +4944,19 @@ static void soundChannelFade(int nargs, bool fadeIn) {
 	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
 
 	g_director->getCurrentWindow()->getSoundManager()->registerFade(channel, fadeIn, ms * 60 / 1000);
+	g_director->getCurrentMovie()->getScore()->_activeFade = true;
+	g_lingo->pushVoid();
+}
+
+// sound(n).fadeTo(volume[, milliseconds]), from the current volume
+void SoundChannelObject::m_fadeTo(int nargs) {
+	int channel = soundChannelOf(nargs);
+	int ms = 1000;
+	if (nargs > 1)
+		ms = g_lingo->pop().asInt();
+	int volume = CLIP<int>(g_lingo->pop().asInt(), 0, 255);
+
+	g_director->getCurrentWindow()->getSoundManager()->registerFadeTo(channel, volume, ms * 60 / 1000);
 	g_director->getCurrentMovie()->getScore()->_activeFade = true;
 	g_lingo->pushVoid();
 }

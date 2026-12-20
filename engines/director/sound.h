@@ -277,6 +277,7 @@ public:
 	Common::String getCurrentSound() { return _currentSoundName; }
 
 	void registerFade(int soundChannel, int startVol, int targetVol, int ticks, bool autoStop = false);
+	void registerFadeTo(int soundChannel, int targetVol, int ticks);
 	void registerFade(int soundChannel, bool fadeIn, int ticks, bool autoStop = false);
 	bool fadeChannels();
 

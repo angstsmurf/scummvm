@@ -605,6 +605,15 @@ void DirectorSound::registerFade(int soundChannel, bool fadeIn, int ticks, bool 
 	}
 }
 
+void DirectorSound::registerFadeTo(int soundChannel, int targetVol, int ticks) {
+	if (!assertChannel(soundChannel))
+		return;
+
+	registerFade(soundChannel, getChannelVolume(soundChannel), targetVol, ticks, false);
+	// Like a volume set by Lingo, it stays for the next sound
+	_volumes[soundChannel] = targetVol;
+}
+
 void DirectorSound::registerFade(int soundChannel, int startVol, int targetVol, int ticks, bool autoStop) {
 	if (!assertChannel(soundChannel))
 		return;
