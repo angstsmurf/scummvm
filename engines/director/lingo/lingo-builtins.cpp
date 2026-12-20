@@ -285,9 +285,9 @@ static const BuiltinProto builtins[] = {
 	{ "numberOfWords",	LB::b_numberofwords,1, 1, 300, FBLTIN },	//			D3 f
 	// Digital video operations
 	{ "trackCount",		LB::b_trackCount,	1, 1, 500, FBLTIN },	//				D5 f
-	{ "trackStartTime",	LB::b_trackStartTime,1,1, 500, FBLTIN },	//				D5 f
-	{ "trackStopTime",	LB::b_trackStopTime,1, 1, 500, FBLTIN },	//				D5 f
-	{ "trackType",		LB::b_trackType,	1, 1, 500, FBLTIN },	//				D5 f
+	{ "trackStartTime",	LB::b_trackStartTime,2, 2, 500, FBLTIN },	//				D5 f
+	{ "trackStopTime",	LB::b_trackStopTime,2, 2, 500, FBLTIN },	//				D5 f
+	{ "trackType",		LB::b_trackType,	2, 2, 500, FBLTIN },	//				D5 f
 	{ "trackEnabled",	LB::b_trackEnabled,	2, 2, 500, FBLTIN },	//				D5 f
 	{ "setTrackEnabled",LB::b_setTrackEnabled,	3, 3, 500, CBLTIN },	//				D5 f
 
@@ -5142,30 +5142,52 @@ void LB::b_numberofwords(int nargs) {
 	g_lingo->push(chunkRef.u.cref->startChunk);
 }
 
-void LB::b_trackCount(int nargs) {
-	g_lingo->printSTUBWithArglist("b_trackCount", nargs);
-	g_lingo->dropStack(nargs);
-	g_lingo->push(1);
+// The track functions take a sprite or a cast member with a digital video
+static DigitalVideoCastMember *getTrackVideo(const Datum &video, const char *func) {
+	CastMember *member = nullptr;
+	if (video.type == SPRITEREF) {
+		Sprite *sprite = g_director->getCurrentMovie()->getScore()->getSpriteById(video.u.i);
+		if (sprite)
+			member = sprite->_cast;
+	} else if (video.isCastRef()) {
+		member = g_director->getCurrentMovie()->getCastMember(video.asMemberID());
+	}
+	if (!member || member->_type != kCastDigitalVideo) {
+		g_lingo->lingoError("%s: not a digital video: %s", func, video.asString(true).c_str());
+		return nullptr;
+	}
+	if (!member->isLoaded())
+		member->load();
+	return (DigitalVideoCastMember *)member;
 }
 
+void LB::b_trackCount(int nargs) {
+	Datum whichVideo = g_lingo->pop();
+	DigitalVideoCastMember *video = getTrackVideo(whichVideo, "trackCount");
+	g_lingo->push(video ? video->getTrackCount() : 0);
+}
+
+// The tracks of a video are taken to fill the whole of it
 void LB::b_trackStartTime(int nargs) {
-	g_lingo->printSTUBWithArglist("b_trackStartTime", nargs);
-	g_lingo->dropStack(nargs);
+	g_lingo->pop();	// track
+	Datum whichVideo = g_lingo->pop();
+	getTrackVideo(whichVideo, "trackStartTime");
 	g_lingo->push(0);
 }
 
 void LB::b_trackStopTime(int nargs) {
-	g_lingo->printSTUBWithArglist("b_trackStopTime", nargs);
-	g_lingo->dropStack(nargs);
-	g_lingo->push(0);
+	g_lingo->pop();	// track
+	Datum whichVideo = g_lingo->pop();
+	DigitalVideoCastMember *video = getTrackVideo(whichVideo, "trackStopTime");
+	g_lingo->push(video ? (int)video->getMovieTotalTime() : 0);
 }
 
 void LB::b_trackType(int nargs) {
-	g_lingo->printSTUBWithArglist("b_trackType", nargs);
-	g_lingo->dropStack(nargs);
-	// Possible values are #video, #sound, #text, and #music
-	// also #timeCode is present but seemingly not used
-	Datum result("video");
+	int track = g_lingo->pop().asInt();
+	Datum whichVideo = g_lingo->pop();
+	DigitalVideoCastMember *video = getTrackVideo(whichVideo, "trackType");
+	// #text and #music are possible too, but the decoders skip such tracks
+	Datum result(video && video->isSoundTrack(track) ? "sound" : "video");
 	result.type = SYMBOL;
 	g_lingo->push(result);
 }

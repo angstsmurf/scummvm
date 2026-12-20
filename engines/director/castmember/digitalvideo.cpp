@@ -1200,6 +1200,18 @@ Common::Rational DigitalVideoCastMember::getPlaybackRate(double movieRate) {
 	return rate * Common::Rational(_frameRate * durationMs, frameCount * 1000);
 }
 
+// Track numbers start at 1, with the picture first
+int DigitalVideoCastMember::getTrackCount() {
+	if (!_video)
+		return 0;
+
+	return (_video->getWidth() ? 1 : 0) + _video->getAudioTrackCount();
+}
+
+bool DigitalVideoCastMember::isSoundTrack(int track) {
+	return _video && (track > 1 || !_video->getWidth());
+}
+
 bool DigitalVideoCastMember::getTrackEnabled(int track) {
 	if (!_video)
 		return false;

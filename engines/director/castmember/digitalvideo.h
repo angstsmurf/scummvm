@@ -90,6 +90,8 @@ public:
 	void setFrameRate(int rate);
 	int getFrameRate() const;
 	Common::Rational getPlaybackRate(double movieRate);
+	int getTrackCount();
+	bool isSoundTrack(int track);
 	bool getTrackEnabled(int track);
 	void setTrackEnabled(int track, bool value);
 
