@@ -214,6 +214,7 @@
 #include "director/lingo/xtras/s/staytoonedhigh.h"
 #include "director/lingo/xtras/s/staytoonedober.h"
 #include "director/lingo/xtras/s/staytoonedtoon.h"
+#include "director/lingo/xtras/s/scrnxtra.h"
 #include "director/lingo/xtras/s/setmouse.h"
 #include "director/lingo/xtras/s/systemtools.h"
 #include "director/lingo/xtras/t/table.h"
@@ -441,6 +442,7 @@ static const struct XLibProto {
 	XLIBDEF(SerialPortXObj,		kXObj,			200),	// D2
 	XLIBDEF(SetBleedWindowColorXCMD,kXObj,		300),	// D3
 	XLIBDEF(NetAvailXtra,			kXtraObj,					500),	// D5
+	XLIBDEF(ScrnXtra,				kXtraObj,					500),	// D5
 	XLIBDEF(SetMouseXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SmackerXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(ShelXObj,			kXObj,			400),	// D4

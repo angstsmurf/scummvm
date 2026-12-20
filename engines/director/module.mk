@@ -249,6 +249,7 @@ MODULE_OBJS = \
 	lingo/xtras/r/registryreader.o \
 	lingo/xtras/r/rtk.o \
 	lingo/xtras/s/scrnutil.o \
+	lingo/xtras/s/scrnxtra.o \
 	lingo/xtras/s/setmouse.o \
 	lingo/xtras/s/smacker.o \
 	lingo/xtras/s/staytoonedball.o \
