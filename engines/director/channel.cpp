@@ -1041,8 +1041,8 @@ void Channel::setCast(CastMemberID memberID) {
 			old->setChannel(nullptr);
 	}
 
-	// Real D4 (T_MCST01): a sprite given a member that has no image, such
-	// as a script, keeps the rect it was last drawn with, even when its loc
+	// Real D4 and D5 (T_MCST01): a sprite given a member that has no image,
+	// such as a script, keeps the rect it was last drawn with, even when its loc
 	// changes, until it gets a member with an image again. The mouseCast
 	// and rollOver still find it there. Casino!'s ACM Lobby button relies
 	// on this: it sets its sprite to a script member, then checks the
@@ -1055,7 +1055,7 @@ void Channel::setCast(CastMemberID memberID) {
 	_sprite->setCast(memberID);
 
 	_hasMemberlessBbox = false;
-	if (g_director->getVersion() < 500 && _sprite->_cast && !hasImage(_sprite->_cast->_type)) {
+	if (g_director->getVersion() < 600 && _sprite->_cast && !hasImage(_sprite->_cast->_type)) {
 		_memberlessBbox = oldBbox;
 		_hasMemberlessBbox = true;
 	}
