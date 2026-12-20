@@ -1299,19 +1299,6 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 		stream.readUint32();
 		stream.readUint32();
 		stream.readUint32();
-
-		// Internal sounds compressed with Shockwave Audio keep the header of
-		// the 16-bit original, followed by a 4-byte value and MPEG audio
-		// (all 61 sounds of F13's It's Just Lightning screensaver)
-		int64 dataSize = stream.size() - stream.pos();
-		if (dataSize >= 8 && dataSize < (int64)frameCount * _channels * (_bits / 8)) {
-			int64 dataStart = stream.pos();
-			stream.skip(4);
-			uint16 sync = stream.readUint16BE();
-			stream.seek(dataStart);
-			if ((sync & 0xffe0) == 0xffe0)
-				return loadMPEGAudio(stream, frameCount);
-		}
 	} else if (encoding == 0xfe) {
 		// Compressed sound header. As in the extended header, the length
 		// field holds the channel count, but numFrames counts compressed
@@ -1389,6 +1376,20 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 		return false;
 	}
 
+	// Internal sounds compressed with Shockwave Audio keep the header of the
+	// original, followed by a 4-byte value and MPEG audio. F13's It's Just
+	// Lightning screensaver has 16-bit ones with the extended header, the 1998
+	// JumpStart Learning System demo 8-bit ones with the standard header.
+	int64 dataSize = stream.size() - stream.pos();
+	if (dataSize >= 8 && dataSize < (int64)frameCount * _channels * (_bits / 8)) {
+		int64 dataStart = stream.pos();
+		stream.skip(4);
+		uint16 sync = stream.readUint16BE();
+		stream.seek(dataStart);
+		if ((sync & 0xffe6) == 0xffe2)	// frame sync, layer III
+			return loadMPEGAudio(stream, frameCount);
+	}
+
 	_flags = 0;
 	_flags |= (_channels == 2) ? Audio::FLAG_STEREO : 0;
 	_flags |= (_bits == 16) ? Audio::FLAG_16BITS : 0;
@@ -1404,8 +1405,10 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 
 bool SNDDecoder::loadMPEGAudio(Common::SeekableReadStreamEndian &stream, uint32 frameCount) {
 #ifdef USE_MAD
-	uint32 unk = stream.readUint32BE();
-	debugC(5, kDebugSound, "SNDDecoder: Shockwave Audio sound, %d frames at %d Hz, value %d", frameCount, _rate, unk);
+	// The number of frames the encoder put before the start of the sound: 1393
+	// or 1500 in the JumpStart demos, where the sounds do start right there
+	uint32 delay = stream.readUint32BE();
+	debugC(5, kDebugSound, "SNDDecoder: Shockwave Audio sound, %d frames at %d Hz, delay %d", frameCount, _rate, delay);
 	Common::SeekableReadStream *data = stream.readStream(stream.size() - stream.pos());
 	Audio::SeekableAudioStream *decoder = Audio::makeMP3Stream(data, DisposeAfterUse::YES);
 	if (!decoder)
@@ -1414,10 +1417,16 @@ bool SNDDecoder::loadMPEGAudio(Common::SeekableReadStreamEndian &stream, uint32 
 	_channels = decoder->isStereo() ? 2 : 1;
 	_rate = decoder->getRate();
 
-	// Decode it all up front, like the compressed headers below. MPEG
+	// Decode it all up front, like the compressed header above. MPEG
 	// frames pad the end, so stop at the length of the original.
 	int16 *samples = (int16 *)malloc(frameCount * _channels * sizeof(int16));
 	assert(samples);
+	for (uint32 skip = MIN(delay, frameCount) * _channels; skip > 0;) {
+		int skipped = decoder->readBuffer(samples, skip);
+		if (skipped <= 0)
+			break;
+		skip -= skipped;
+	}
 	int decoded = decoder->readBuffer(samples, frameCount * _channels);
 	delete decoder;
 	decoded = MAX(decoded, 0);
