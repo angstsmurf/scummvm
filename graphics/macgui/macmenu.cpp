@@ -1435,6 +1435,7 @@ bool MacMenu::processEvent(Common::Event &event) {
 
 	switch (event.type) {
 	case Common::EVENT_QUIT:
+	case Common::EVENT_RETURN_TO_LAUNCHER:
 		closeMenu();
 		return false;
 	case Common::EVENT_KEYDOWN:

@@ -196,6 +196,7 @@ int MacDialog::run() {
 
 			switch (event.type) {
 			case Common::EVENT_QUIT:
+			case Common::EVENT_RETURN_TO_LAUNCHER:
 				shouldQuitEngine = true;
 				shouldQuit = true;
 				break;
