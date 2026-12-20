@@ -57,6 +57,7 @@ class Cursor : public Graphics::MacCursor {
 
 	byte getKeyColor() const override { return _keyColor; }
 	const byte *getPalette() const override { return _usePalette ? _palette : nullptr; }
+	const byte *getMask() const override { return _useMask ? _mask : nullptr; }
 
  public:
 	Graphics::MacCursorType _cursorType;
@@ -67,6 +68,8 @@ private:
 
 private:
 	bool _usePalette;
+	bool _useMask;
+	byte _mask[16 * 16];
 	byte _keyColor;
 };
 

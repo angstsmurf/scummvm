@@ -41,6 +41,8 @@ Cursor::Cursor() {
 	_cursorType = Graphics::kMacCursorArrow;
 
 	_usePalette = false;
+	_useMask = false;
+	memset(_mask, 0, sizeof(_mask));
 }
 
 CursorRef Cursor::getRef() {
@@ -105,6 +107,14 @@ void Cursor::readFromCast(Datum cursorCasts) {
 
 	debugC(2, kDebugImages, "Cursor::readFromCast: setting cursor: %s, mask: %s", cursorId.asString().c_str(), maskId.asString().c_str());
 
+	// D5 for Windows shows the arrow if the bitmap isn't 1-bit (T_CURS01)
+	const bool isWindows = g_director->getPlatform() == Common::kPlatformWindows;
+	if (isWindows && g_director->getVersion() >= 500 && g_director->getVersion() < 600 &&
+			((BitmapCastMember *)cursorCast)->_bitsPerPixel > 1) {
+		resetCursor(Graphics::kMacCursorArrow, true, Datum(0));
+		return;
+	}
+
 	_usePalette = false;
 	_keyColor = 3;
 
@@ -124,6 +134,8 @@ void Cursor::readFromCast(Datum cursorCasts) {
 
 	_surface = new byte[getWidth() * getHeight()];
 	byte *dst = _surface;
+	byte *dstMask = _mask;
+	_useMask = isWindows;
 
 	for (int y = 0; y < 16; y++) {
 		const byte *cursor = nullptr, *mask = nullptr;
@@ -141,19 +153,24 @@ void Cursor::readFromCast(Datum cursorCasts) {
 				cursor = mask = nullptr;
 			}
 
-			if (!cursor) {
-				*dst = 3;
-			} else {
-				// Without a mask the bitmap masks itself: black pixels
-				// are drawn, white ones are transparent (Win D4, cursor [n])
-				if (maskSurface)
-					*dst = *mask ? (*cursor ? 0 : 1) : 3;
-				else
-					*dst = *cursor ? 0 : 3;
+			*dst = 3;
+			*dstMask = kCursorMaskTransparent;
+			if (cursor) {
+				if (mask && *mask) {
+					*dst = *cursor ? 0 : 1;
+					*dstMask = kCursorMaskOpaque;
+				} else if (*cursor && (isWindows || !mask)) {
+					// Windows inverts the screen under black pixels outside
+					// the mask, or under all of them without one (T_CURS01).
+					// Backends that can't invert draw them black.
+					*dst = 0;
+					*dstMask = kCursorMaskInvert;
+				}
 				cursor++;
 				if (mask)
 					mask++;
 			}
+			dstMask++;
 			dst++;
 		}
 	}
@@ -325,6 +342,7 @@ bool Cursor::readFromArchive(Archive *archive, uint16 resourceId) {
 
 	if (cursorStream && readFromStream(*((Common::SeekableReadStream *)cursorStream), false, 0)) {
 		_usePalette = true;
+		_useMask = false;
 		_keyColor = 0xff;
 		_cursorType = Graphics::kMacCursorCustom;
 		_cursorResId = resourceId;
@@ -339,6 +357,7 @@ void Cursor::resetCursor(Graphics::MacCursorType type, bool shouldClear, Datum r
 		clear();
 
 	_cursorType = type;
+	_useMask = false;
 	if (_cursorType != Graphics::kMacCursorCustom)
 		_usePalette = false;
 
