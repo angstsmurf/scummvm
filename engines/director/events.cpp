@@ -44,6 +44,8 @@
 #include "director/debugger/debugtools.h"
 #include "director/lingo/lingo-builtins.h"
 #include "director/lingo/xtras-cast/flash.h"
+#include "director/lingo/lingo-object.h"
+#include "director/lingo/xtras/k/keybuff.h"
 
 namespace Director {
 
@@ -492,6 +494,9 @@ bool Movie::processSysEvent(Common::Event &event) {
 			_vm->_keyFlags = event.kbd.flags;
 			return true;
 		}
+
+		if (KeyBuffXtra::handleKeyDown(event.kbd))
+			return true;
 
 		_vm->_keyCode = _vm->_KeyCodes.contains(event.kbd.keycode) ? _vm->_KeyCodes[event.kbd.keycode] : 0;
 		_vm->_key = event.kbd.ascii;

@@ -189,6 +189,7 @@
 #include "director/lingo/xtras/f/filextra4.h"
 #include "director/lingo/xtras/g/getdir.h"
 #include "director/lingo/xtras/g/glu32.h"
+#include "director/lingo/xtras/k/keybuff.h"
 #include "director/lingo/xtras/k/keypoll.h"
 #include "director/lingo/xtras/m/masterapp.h"
 #include "director/lingo/xtras/m/mbox.h"
@@ -365,6 +366,7 @@ static const struct XLibProto {
 	XLIBDEF(IsPippin,			kXObj,			400),	// D4
 	XLIBDEF(JITDraw3XObj,		kXObj,			400),	// D4
 	XLIBDEF(JourneyWareXINIXObj,kXObj,			400),	// D4
+	XLIBDEF(KeyBuffXtra,		kXtraObj,		500),	// D5
 	XLIBDEF(KeypollXtra,		kXtraObj,		500),	// D5
 	XLIBDEF(LabelDrvXObj,		kXObj,			400),	// D4
 	XLIBDEF(ListDevXObj,		kXObj,			500),	// D5
@@ -550,6 +552,11 @@ void Lingo::openXLib(Common::String name, ObjectType type, const Common::Path &p
 	if (type == 0 && _xlibTypes.contains(name)) {
 		type = (_xlibTypes[name] & kXtraObj) ? kXtraObj : kXObj;
 	}
+
+	// openXlib also opens Xtras, and the name may come without an extension
+	// (Slam Dunk Typing's LINGO.INI: openxlib "keybuff")
+	if (type == kXObj && _xlibTypes.contains(name) && !(_xlibTypes[name] & kXObj))
+		type = kXtraObj;
 
 	// manual override for game quirks
 	if (name.equalsIgnoreCase("fileio")) {
