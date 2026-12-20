@@ -80,6 +80,9 @@ bool writeIniSetting(const Common::String &file, const Common::String &section, 
 Common::StringArray listOwnSavefiles(const Common::String &pattern);
 // The name that FileIO saves a file under, without adding .txt to it
 Common::String saveNameForPath(const Common::String &path, char dirSeparator);
+// The names in a folder of the game, mixed with the game's saved files. For a
+// folder that doesn't exist, only the saved files.
+Common::StringArray listFolder(const Common::String &pathRaw, bool filesOnly);
 
 // Run a ScummVM dialog, with its input in the event recording
 int runModalDialog(GUI::Dialog &dialog);

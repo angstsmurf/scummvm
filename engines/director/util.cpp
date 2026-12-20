@@ -1167,6 +1167,99 @@ Common::StringArray listOwnSavefiles(const Common::String &pattern) {
 	return result;
 }
 
+Common::StringArray listFolder(const Common::String &pathRaw, bool filesOnly) {
+	// getNthFileNameInFolder requires an absolute path as an input.
+	// relative paths will not match anything.
+	Common::Path path = findAbsolutePath(pathRaw, true);
+	// A Mac absolute path starts with a volume name: look for the rest in the
+	// game root, where the discs are copied (Symbiocom looks for its CD this way)
+	if (path.empty() && g_director->getPlatform() == Common::kPlatformMacintosh) {
+		size_t colon = pathRaw.findFirstOf(':');
+		if (colon != Common::String::npos && colon > 0 && pathRaw[0] != '@')
+			path = findAbsolutePath("@:" + pathRaw.substr(colon + 1), true);
+	}
+	// for directory, we either return the correct path, which we can access recursively.
+	// or we get a wrong path, which will lead us to a non-exist file node
+
+	// An empty path is the game folder if only a drive or volume was given.
+	// Anything else is a folder that doesn't exist: list only saved files,
+	// which are kept without their folder (the save folder of I Spy Spooky
+	// Mansion).
+	bool missingFolder = false;
+	if (path.empty()) {
+		size_t colon = pathRaw.findFirstOf(':');
+		Common::String rest = colon == Common::String::npos ? pathRaw : pathRaw.substr(colon + 1);
+		for (uint i = 0; i < rest.size(); i++) {
+			if (!strchr(":\\/@.", rest[i])) {
+				missingFolder = true;
+				break;
+			}
+		}
+	}
+
+	Common::StringArray directory_list = path.splitComponents();
+	Common::FSNode d = Common::FSNode(*g_director->getGameDataDir());
+	for (auto &it : directory_list) {
+		d = d.getChild(it);
+		if (!d.exists())
+			break;
+	}
+
+	Common::Array<Common::String> fileNameList;
+
+	// Update the game quirks archive in case our save state has changed.
+	// This is necessary because we may save a game and then try to open a game in the same session.
+	g_director->gameQuirks(g_director->getGameId(), g_director->getPlatform());
+
+	// First, mix in any files injected from the quirks
+	Common::Archive *cache = SearchMan.getArchive(kQuirksCacheArchive);
+	if (cache && !missingFolder) {
+		Common::ArchiveMemberList files;
+
+		cache->listMatchingMembers(files, path.append(path.empty() ? "*" : "/*", '/'), true);
+
+		for (auto &fi : files) {
+			fileNameList.push_back(Common::lastPathComponent(fi->getName(), '/'));
+		}
+	}
+
+	Common::Archive *saved = SearchMan.getArchive(kSavedFilesArchive);
+	if (saved) {
+		Common::ArchiveMemberList files;
+
+		saved->listMatchingMembers(files, path.append(path.empty() ? "*" : "/*", '/'), true);
+
+		for (auto &fi : files) {
+			fileNameList.push_back(Common::lastPathComponent(fi->getName(), '/'));
+		}
+	}
+
+	// Next, mix in files from the game filesystem (if they exist)
+	if (!missingFolder && d.exists()) {
+		Common::FSList f;
+		if (!d.getChildren(f, Common::FSNode::kListAll)) {
+			warning("Cannot access directory %s", path.toString(Common::Path::kNativeSeparator).c_str());
+		} else {
+			for (uint i = 0; i < f.size(); i++) {
+				if (!filesOnly || !f[i].isDirectory())
+					fileNameList.push_back(f[i].getName());
+			}
+		}
+	}
+
+	// Sort files alphabetically
+	Common::sort(fileNameList.begin(), fileNameList.end());
+
+	for (uint i = 1; i < fileNameList.size();) {
+		if (fileNameList[i].equalsIgnoreCase(fileNameList[i - 1]))
+			fileNameList.remove_at(i);
+		else
+			i++;
+	}
+
+	return fileNameList;
+}
+
 int runModalDialog(GUI::Dialog &dialog) {
 	// The recorder leaves out input to modal dialogs unless told otherwise,
 	// and a replay would then wait in the dialog forever
