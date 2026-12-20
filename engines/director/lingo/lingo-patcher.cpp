@@ -589,6 +589,57 @@ end\r\
 ";
 
 /*
+ * Mia's Math Adventure tells its two discs apart by their volume names and asks
+ * for the other one when a scene isn't on the disc in the drive. The data folders
+ * of both discs are merged into one folder, so every scene is available.
+ */
+const char *const miamathCDCheck = "\
+on checkDiskNumber me\r\
+  set p_DiskInserted to #DISK1\r\
+  return p_DiskInserted\r\
+end\r\
+";
+
+const char *const miamathLoadGame = "\
+on exitFrame\r\
+  unload()\r\
+  cursor(200)\r\
+  setMovieSwitch(theMenuControl, 0)\r\
+  set movieName to getCurrentMovieName(theControlUnit)\r\
+  set del to the itemDelimiter\r\
+  set chapter to getCurrentChapterName(theControlUnit)\r\
+  if chapter = \"chapterOne\" or chapter = \"chapterTwo\" then\r\
+    set initialFolder to \"DataOne\"\r\
+  end if\r\
+  if chapter = \"chapterThree\" or chapter = \"chapterFour\" then\r\
+    set initialFolder to \"DataTwo\"\r\
+  end if\r\
+  if voidp(initialFolder) or voidp(movieName) then\r\
+    alert(\"error: unknown chapter selected!\")\r\
+    halt()\r\
+  else\r\
+    set gPlayActivityOnly to 0\r\
+    clear(theMenuControl)\r\
+    go(gNewMarker, gCDPath & initialFolder & del & movieName & del & movieName)\r\
+  end if\r\
+end\r\
+";
+
+const char *const miamathActivity = "\
+on exitFrame\r\
+  setMovieSwitch(theMenuControl, 0)\r\
+  gGameFileManager.upDateGameFile()\r\
+  clear(theMenuControl)\r\
+  set gPlayActivityOnly to 1\r\
+  go(gNewMarker, gCDPath & the path of gWhichAct)\r\
+  set gGamePhase to #PlayActivityOnly\r\
+  cursor(200)\r\
+  set gWhichAct to VOID\r\
+  unload()\r\
+end\r\
+";
+
+/*
  * Noir: A Shadowy Thriller checks a file to determine if CD 1 or 2 is inserted.
  * We assume all the files are in the same path.
  */
@@ -964,6 +1015,9 @@ struct ScriptHandlerPatch {
 	{"alldogsactivity", nullptr, kPlatformWindows, "START95.EXE", kMovieScript, 43, DEFAULT_CAST_LIB, &alldogsInstallCheck},
 	{"paulaafrica", nullptr, kPlatformWindows, "ini.dxr", kScoreScript, 11, DEFAULT_CAST_LIB, &paulaDiscCheck},
 	{"paularoma", nullptr, kPlatformWindows, "ini.dxr", kScoreScript, 11, DEFAULT_CAST_LIB, &paulaDiscCheck},
+	{"miamath", nullptr, kPlatformWindows, "Data\\MenuCode.cst", kParentScript, 9, 4, &miamathCDCheck},
+	{"miamath", nullptr, kPlatformWindows, "Data\\MenuCode.cst", kScoreScript, 44, 4, &miamathLoadGame},
+	{"miamath", nullptr, kPlatformWindows, "Data\\MenuCode.cst", kScoreScript, 46, 4, &miamathActivity},
 	{"noir", nullptr, kPlatformWindows, "SHARED.CST", kMovieScript, 9, 2, &noirCDCheck},
 	{"meancityspanish", nullptr, kPlatformWindows, "DKCODE\\Meancity.dir", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
 	{"meancityspanish", nullptr, kPlatformMacintosh, "Copy folder to desktop:MEANCITY.DIR", kMovieScript, 583, DEFAULT_CAST_LIB, &meancityCDCheck},
