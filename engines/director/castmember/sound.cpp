@@ -333,8 +333,8 @@ void SoundCastMember::setField(int field, const Datum &d) {
 		return;
 	case kTheLoop:
 		_looping = bool(d.asInt());
-		warning("STUB: SoundCastMember::setField(): Set looping to %d for cast %d", _looping, _castId);
-		break;
+		_modified = true;
+		return;
 	default:
 		break;
 	}
