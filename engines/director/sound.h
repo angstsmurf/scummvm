@@ -284,6 +284,9 @@ public:
 
 	bool isChannelActive(int soundChannel);
 	bool hasLoopToRelease(int soundChannel);
+	void setChannelLoops(int soundChannel, uint loops);
+	void breakLoop(int soundChannel);
+	void pauseChannel(int soundChannel, bool pause);
 	SoundID getLastPlayedSound(int soundChannel);
 	uint32 getChannelElapsedTime(int soundChannel);
 	uint getPassedCuePoints(int soundChannel, Common::StringArray &names);

@@ -584,10 +584,24 @@ public:
 	SymbolHash _methods;
 	// D10+ _movie, _player... objects, created on first use
 	Common::HashMap<Common::String, AbstractObject *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _topLevelObjects;
-	// The sounds queued with sound(n).queue(), per channel, which play()
-	// without an argument starts. Only the first is kept: the rest of the
-	// queue (and setPlayList) is not supported
-	Common::HashMap<int, Datum> _soundQueue;
+	// The sounds a channel plays one after another with the sound(n) methods
+	// of D8. Measured in Director 8.0 (T_SNDQ01, T_SNDQ02): the next sound
+	// leaves the playlist a second before its turn. play(member) empties the
+	// list, stop() keeps it. A sound that loops for ever holds up the rest
+	// until breakLoop() or playNext().
+	struct SoundQueue {
+		Common::Array<Datum> playlist; // property lists with the #member and more
+		Datum current;
+		Datum next;          // out of the list already
+		uint32 totalMs = 0;  // length of the current sound with its loops; 0 for ever
+		bool active = false; // the current sound was started here
+		bool paused = false;
+		bool loading = false;
+	};
+	Common::HashMap<int, SoundQueue> _soundQueues;
+	void playQueuedSound(int channel, const Datum &sound);
+	void updateSoundQueues();
+
 	// The running timeout objects (D7+), in the order they were made
 	Common::Array<Datum> _timeoutObjects;
 	void updateTimeoutObjects();

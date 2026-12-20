@@ -727,6 +727,26 @@ bool DirectorSound::hasLoopToRelease(int soundChannel) {
 	return assertChannel(soundChannel) && _channels[soundChannel]->loopPtr && !_channels[soundChannel]->fromFPlay;
 }
 
+// How often the looping sound just started plays in total
+void DirectorSound::setChannelLoops(int soundChannel, uint loops) {
+	if (assertChannel(soundChannel) && _channels[soundChannel]->loopPtr)
+		_channels[soundChannel]->loopPtr->setRemainingIterations(loops);
+}
+
+// sound(n).breakLoop(), D8: the sound ends after this pass
+void DirectorSound::breakLoop(int soundChannel) {
+	if (!isChannelActive(soundChannel) || !_channels[soundChannel]->loopPtr)
+		return;
+
+	_channels[soundChannel]->loopPtr->setRemainingIterations(1);
+	_channels[soundChannel]->loopPtr = nullptr;
+}
+
+void DirectorSound::pauseChannel(int soundChannel, bool pause) {
+	if (isChannelActive(soundChannel))
+		_mixer->pauseHandle(_channels[soundChannel]->handle, pause);
+}
+
 SoundID DirectorSound::getLastPlayedSound(int soundChannel) {
 	if (!assertChannel(soundChannel))
 		return SoundID();

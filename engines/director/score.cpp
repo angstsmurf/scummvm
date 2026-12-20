@@ -958,6 +958,7 @@ void Score::update() {
 	// Timeout objects (D7+) belong to the stage movie
 	if (_window == _vm->getStage() && _movie->getScore() == this && _playState == kPlayStarted && !_window->_playbackPaused)
 		g_lingo->updateTimeoutObjects();
+	g_lingo->updateSoundQueues();
 
 	// Don't process frozen script if we use jump instructions
 	// like "go to frame", or open a new movie.

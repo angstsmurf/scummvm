@@ -4645,14 +4645,25 @@ public:
 	bool hasProp(const Common::String &propName) override {
 		return propName.equalsIgnoreCase("volume") || propName.equalsIgnoreCase("channel") ||
 			propName.equalsIgnoreCase("status") || propName.equalsIgnoreCase("elapsedTime") ||
-			propName.equalsIgnoreCase("endTime");
+			propName.equalsIgnoreCase("endTime") || propName.equalsIgnoreCase("member");
 	}
 	Datum getProp(const Common::String &propName) override {
 		if (propName.equalsIgnoreCase("channel"))
 			return Datum(_channel);
 		// D8+: 0 idle, 1 loading, 2 queued, 3 playing, 4 paused
-		if (propName.equalsIgnoreCase("status"))
-			return Datum(g_director->getCurrentWindow()->getSoundManager()->isChannelActive(_channel) ? 3 : 0);
+		if (propName.equalsIgnoreCase("status")) {
+			const Lingo::SoundQueue &queue = g_lingo->_soundQueues[_channel];
+			if (g_director->getCurrentWindow()->getSoundManager()->isChannelActive(_channel))
+				return Datum(queue.paused ? 4 : 3);
+			return Datum(queue.loading ? 1 : 0);
+		}
+		if (propName.equalsIgnoreCase("member")) {
+			DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+			SoundID sound = soundManager->getLastPlayedSound(_channel);
+			if (!soundManager->isChannelActive(_channel) || sound.type != kSoundCast || !sound.u.cast.member)
+				return Datum();
+			return Datum(CastMemberID(sound.u.cast.member, sound.u.cast.castLib));
+		}
 		if (propName.equalsIgnoreCase("volume"))
 			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelVolume(_channel));
 		if (propName.equalsIgnoreCase("elapsedTime"))
@@ -4668,6 +4679,13 @@ public:
 
 	static void m_play(int nargs);
 	static void m_queue(int nargs);
+	static void m_getPlaylist(int nargs);
+	static void m_setPlaylist(int nargs);
+	static void m_playNext(int nargs);
+	static void m_pause(int nargs);
+	static void m_rewind(int nargs);
+	static void m_breakLoop(int nargs);
+	static void m_isBusy(int nargs);
 	static void m_stop(int nargs);
 	static void m_fadeIn(int nargs);
 	static void m_fadeOut(int nargs);
@@ -4711,6 +4729,13 @@ void LB::b_isPastCuePoint(int nargs) {
 static MethodProto soundChannelMethods[] = {
 	{ "play",		SoundChannelObject::m_play,		0, 1, 700 },
 	{ "queue",		SoundChannelObject::m_queue,	1, 1, 800 },
+	{ "getPlaylist", SoundChannelObject::m_getPlaylist, 0, 0, 800 },
+	{ "setPlaylist", SoundChannelObject::m_setPlaylist, 1, 1, 800 },
+	{ "playNext",	SoundChannelObject::m_playNext,	0, 0, 800 },
+	{ "pause",		SoundChannelObject::m_pause,	0, 0, 800 },
+	{ "rewind",		SoundChannelObject::m_rewind,	0, 0, 800 },
+	{ "breakLoop",	SoundChannelObject::m_breakLoop, 0, 0, 800 },
+	{ "isBusy",		SoundChannelObject::m_isBusy,	0, 0, 700 },
 	{ "stop",		SoundChannelObject::m_stop,		0, 0, 700 },
 	{ "fadeIn",		SoundChannelObject::m_fadeIn,	0, 1, 700 },
 	{ "fadeOut",	SoundChannelObject::m_fadeOut,	0, 1, 700 },
@@ -4722,13 +4747,113 @@ static int soundChannelOf(int nargs) {
 	return static_cast<SoundChannelObject *>(g_lingo->_state->me.u.obj)->_channel;
 }
 
+// A sound of a playlist is a property list; a member alone is put in one
+static Datum soundQueueEntry(const Datum &sound) {
+	if (sound.type == PARRAY)
+		return sound;
+	Datum entry, key("member");
+	key.type = SYMBOL;
+	entry.type = PARRAY;
+	entry.u.parr = new PArray;
+	entry.u.parr->arr.push_back(PCell(key, sound));
+	return entry;
+}
+
+void Lingo::playQueuedSound(int channel, const Datum &sound) {
+	SoundQueue &queue = _soundQueues[channel];
+	queue.current = sound;
+	queue.totalMs = 0;
+	queue.paused = false;
+	queue.loading = false;
+	queue.active = false;
+
+	CastMemberID id;
+	int loopCount = -1;
+	for (auto &it : sound.u.parr->arr) {
+		Common::String key = it.p.asString();
+		if (key.equalsIgnoreCase("member"))
+			id = it.v.asMemberID(kCastSound);
+		else if (key.equalsIgnoreCase("loopCount"))
+			loopCount = MAX(0, it.v.asInt());
+	}
+
+	CastMember *member = id.member ? g_director->getCurrentMovie()->getCastMember(id) : nullptr;
+	if (!member || member->_type != kCastSound) {
+		warning("Lingo::playQueuedSound(): no sound member in %s", sound.asString(true).c_str());
+		return;
+	}
+
+	// 0 loops for ever. Without a loopCount the loop flag of the member
+	// decides (T_SNDQ03)
+	SoundCastMember *soundMember = static_cast<SoundCastMember *>(member);
+	bool looping = soundMember->_looping;
+	if (loopCount == -1)
+		loopCount = looping ? 0 : 1;
+	soundMember->_looping = loopCount != 1;
+	DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+	soundManager->playCastMember(id, channel, true, g_director->getCurrentWindow());
+	soundMember->_looping = looping;
+	if (loopCount > 1)
+		soundManager->setChannelLoops(channel, loopCount);
+
+	queue.totalMs = soundManager->getChannelEndTime(channel) * loopCount;
+	queue.active = true;
+}
+
+void Lingo::updateSoundQueues() {
+	if (_soundQueues.empty())
+		return;
+
+	DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+	for (auto &it : _soundQueues) {
+		SoundQueue &queue = it._value;
+		if (!queue.active)
+			continue;
+
+		bool playing = soundManager->isChannelActive(it._key);
+		if (queue.next.type == VOID && !queue.playlist.empty() && (!playing ||
+				(queue.totalMs && soundManager->getChannelElapsedTime(it._key) + 1000 >= queue.totalMs)))
+			queue.next = queue.playlist.remove_at(0);
+
+		if (playing)
+			continue;
+		queue.active = false;
+		queue.current = Datum();
+		if (queue.next.type != VOID) {
+			Datum next = queue.next;
+			queue.next = Datum();
+			playQueuedSound(it._key, next);
+		}
+	}
+}
+
 // queue(member) or queue([#member: m, #loopCount: n, ...]), D8
 void SoundChannelObject::m_queue(int nargs) {
 	int channel = soundChannelOf(nargs);
-	Datum arg = g_lingo->pop();
-	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
-	if (!g_lingo->_soundQueue.contains(channel))
-		g_lingo->_soundQueue[channel] = arg;
+	Lingo::SoundQueue &queue = g_lingo->_soundQueues[channel];
+	queue.playlist.push_back(soundQueueEntry(g_lingo->pop()));
+	queue.loading = true;
+	g_lingo->pushVoid();
+}
+
+// The sounds still waiting, without the current and the next one
+void SoundChannelObject::m_getPlaylist(int nargs) {
+	Datum result;
+	result.type = ARRAY;
+	result.u.farr = new FArray;
+	result.u.farr->arr = g_lingo->_soundQueues[soundChannelOf(nargs)].playlist;
+	g_lingo->push(result);
+}
+
+void SoundChannelObject::m_setPlaylist(int nargs) {
+	Lingo::SoundQueue &queue = g_lingo->_soundQueues[soundChannelOf(nargs)];
+	Datum list = g_lingo->pop();
+	queue.playlist.clear();
+	if (list.type == ARRAY) {
+		for (auto &it : list.u.farr->arr)
+			queue.playlist.push_back(soundQueueEntry(it));
+	}
+	queue.loading = !queue.playlist.empty();
 	g_lingo->pushVoid();
 }
 
@@ -4736,49 +4861,75 @@ void SoundChannelObject::m_queue(int nargs) {
 void SoundChannelObject::m_play(int nargs) {
 	int channel = soundChannelOf(nargs);
 	Datum arg = nargs > 0 ? g_lingo->pop() : Datum();
-	g_lingo->dropStack(nargs > 1 ? nargs - 1 : 0);
+	Lingo::SoundQueue &queue = g_lingo->_soundQueues[channel];
+	DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
 
-	if (arg.type == VOID && g_lingo->_soundQueue.contains(channel)) {
-		arg = g_lingo->_soundQueue[channel];
-		g_lingo->_soundQueue.erase(channel);
-	}
-
-	CastMemberID id;
-	int loopCount = 1;
-	if (arg.type == PARRAY) {
-		for (auto &it : arg.u.parr->arr) {
-			Common::String key = it.p.asString();
-			if (key.equalsIgnoreCase("member"))
-				id = it.v.asMemberID(kCastSound);
-			else if (key.equalsIgnoreCase("loopCount"))
-				loopCount = it.v.asInt();
-		}
-	} else if (arg.type != VOID) {
-		id = arg.asMemberID(kCastSound);
-	}
-
-	if (!id.member) {
-		warning("STUB: SoundChannelObject::m_play: replaying channel %d", channel);
-		g_lingo->pushVoid();
-		return;
-	}
-
-	// The loopCount overrides the loop flag of the member; 0 loops forever
-	CastMember *member = g_director->getCurrentMovie()->getCastMember(id);
-	if (member && member->_type == kCastSound) {
-		SoundCastMember *sound = static_cast<SoundCastMember *>(member);
-		bool looping = sound->_looping;
-		sound->_looping = loopCount != 1;
-		DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
-		soundManager->playCastMember(id, channel, true, g_director->getCurrentWindow());
-		sound->_looping = looping;
+	if (arg.type != VOID) {
+		queue.playlist.clear();
+		queue.next = Datum();
+		g_lingo->playQueuedSound(channel, soundQueueEntry(arg));
+	} else if (queue.paused) {
+		soundManager->pauseChannel(channel, false);
+		queue.paused = false;
+	} else if (!soundManager->isChannelActive(channel) && !queue.playlist.empty()) {
+		g_lingo->playQueuedSound(channel, queue.playlist.remove_at(0));
 	}
 	g_lingo->pushVoid();
 }
 
+void SoundChannelObject::m_playNext(int nargs) {
+	int channel = soundChannelOf(nargs);
+	Lingo::SoundQueue &queue = g_lingo->_soundQueues[channel];
+	Datum next = queue.next;
+	queue.next = Datum();
+	if (next.type == VOID && !queue.playlist.empty())
+		next = queue.playlist.remove_at(0);
+	if (next.type != VOID)
+		g_lingo->playQueuedSound(channel, next);
+	else
+		g_director->getCurrentWindow()->getSoundManager()->stopSound(channel);
+	g_lingo->pushVoid();
+}
+
+void SoundChannelObject::m_pause(int nargs) {
+	int channel = soundChannelOf(nargs);
+	DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+	if (soundManager->isChannelActive(channel) && !g_lingo->_soundQueues[channel].paused) {
+		soundManager->pauseChannel(channel, true);
+		g_lingo->_soundQueues[channel].paused = true;
+	}
+	g_lingo->pushVoid();
+}
+
+void SoundChannelObject::m_rewind(int nargs) {
+	int channel = soundChannelOf(nargs);
+	Datum current = g_lingo->_soundQueues[channel].current;
+	if (current.type != VOID)
+		g_lingo->playQueuedSound(channel, current);
+	g_lingo->pushVoid();
+}
+
+void SoundChannelObject::m_breakLoop(int nargs) {
+	int channel = soundChannelOf(nargs);
+	DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+	Lingo::SoundQueue &queue = g_lingo->_soundQueues[channel];
+	uint32 length = soundManager->getChannelEndTime(channel);
+	if (length)
+		queue.totalMs = (soundManager->getChannelElapsedTime(channel) / length + 1) * length;
+	soundManager->breakLoop(channel);
+	g_lingo->pushVoid();
+}
+
+void SoundChannelObject::m_isBusy(int nargs) {
+	g_lingo->push(Datum(g_director->getCurrentWindow()->getSoundManager()->isChannelActive(soundChannelOf(nargs)) ? 1 : 0));
+}
+
 void SoundChannelObject::m_stop(int nargs) {
-	g_lingo->dropStack(nargs);
-	g_director->getCurrentWindow()->getSoundManager()->stopSound(soundChannelOf(nargs));
+	int channel = soundChannelOf(nargs);
+	Lingo::SoundQueue &queue = g_lingo->_soundQueues[channel];
+	queue.current = queue.next = Datum();
+	queue.active = queue.paused = queue.loading = false;
+	g_director->getCurrentWindow()->getSoundManager()->stopSound(channel);
 	g_lingo->pushVoid();
 }
 
