@@ -34,6 +34,7 @@
 #include "common/util.h"
 #include "common/xpfloat.h"
 #include "common/compression/deflate.h"
+#include "common/formats/ini-file.h"
 
 #include "director/types.h"
 #include "graphics/macgui/macwindowmanager.h"
@@ -1096,6 +1097,29 @@ bool confirmOverwrite(const Common::String &saveName) {
 
 Common::String savePrefix() {
 	return g_director->getTargetName() + '-';
+}
+
+bool readIniSetting(const Common::String &file, const Common::String &section, const Common::String &key, Common::String &value) {
+	Common::INIFile ini;
+	ini.allowNonEnglishCharacters();
+	if (ini.loadFromSaveFile(savePrefix() + lastPathComponent(file, g_director->_dirSeparator)) && ini.getKey(key, section, value))
+		return true;
+
+	Common::Path resolved = findPath(file);
+	if (resolved.empty())
+		return false;
+	Common::INIFile bundled;
+	bundled.allowNonEnglishCharacters();
+	return bundled.loadFromFile(resolved) && bundled.getKey(key, section, value);
+}
+
+bool writeIniSetting(const Common::String &file, const Common::String &section, const Common::String &key, const Common::String &value) {
+	Common::String saveName = savePrefix() + lastPathComponent(file, g_director->_dirSeparator);
+	Common::INIFile ini;
+	ini.allowNonEnglishCharacters();
+	ini.loadFromSaveFile(saveName);
+	ini.setKey(key, section, value);
+	return ini.saveToSaveFile(saveName);
 }
 
 Common::StringArray listOwnSavefiles(const Common::String &pattern) {

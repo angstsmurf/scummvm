@@ -65,6 +65,10 @@ Common::Path findAudioPath(const Common::String &path, bool currentFolder = true
 Common::String getFileNameFromModal(bool save, const Common::String &suggested, const Common::String &title, const char *ext = "txt");
 bool confirmOverwrite(const Common::String &saveName);
 Common::String savePrefix();
+// Windows INI files that games keep their settings in. What a game writes goes
+// to a save file, which is looked up before the file that came with the game.
+bool readIniSetting(const Common::String &file, const Common::String &section, const Common::String &key, Common::String &value);
+bool writeIniSetting(const Common::String &file, const Common::String &section, const Common::String &key, const Common::String &value);
 // The save files of this target that match pattern, without those of another
 // target whose name starts with this one's (darkeye-win-1 for darkeye-win)
 Common::StringArray listOwnSavefiles(const Common::String &pattern);

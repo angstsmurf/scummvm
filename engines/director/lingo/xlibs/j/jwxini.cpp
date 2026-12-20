@@ -23,6 +23,7 @@
  *
  * USED IN:
  * Gahan Wilson's Ultimate Haunted House
+ * Highlights Puzzlemania
  * Wellen, Wracks und Wassermaenner
  *
  *************************************/
@@ -42,9 +43,9 @@
  */
 
 #include "director/director.h"
+#include "director/util.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
-#include "director/lingo/lingo-utils.h"
 #include "director/lingo/xlibs/j/jwxini.h"
 
 namespace Director {
@@ -52,6 +53,7 @@ namespace Director {
 const char *const JourneyWareXINIXObj::xlibName = "INI";
 const XlibFileDesc JourneyWareXINIXObj::fileNames[] = {
 	{ "JWXINI",	nullptr },
+	{ "INI",	"puzzlemania" },
 	{ "INI",	"www" },	// "Wellen, Wracks und Wassermaenner" names it INI.DLL
 	{ nullptr,	nullptr },
 };
@@ -87,47 +89,59 @@ JourneyWareXINIXObject::JourneyWareXINIXObject(ObjectType ObjectType) :Object<Jo
 }
 
 void JourneyWareXINIXObj::m_new(int nargs) {
-	g_lingo->printSTUBWithArglist("JWXIni::new", nargs);
 	g_lingo->push(g_lingo->_state->me);
 }
 
+// The functions without a file name use WIN.INI
+static void getInt(const Common::String &file) {
+	int defaultValue = g_lingo->pop().asInt();
+	Common::String key = g_lingo->pop().asString();
+	Common::String section = g_lingo->pop().asString();
+	Common::String value;
+	g_lingo->push(Datum(readIniSetting(file, section, key, value) ? atoi(value.c_str()) : defaultValue));
+}
+
+static void getString(const Common::String &file) {
+	int size = g_lingo->pop().asInt();
+	Common::String value = g_lingo->pop().asString();
+	Common::String key = g_lingo->pop().asString();
+	Common::String section = g_lingo->pop().asString();
+	readIniSetting(file, section, key, value);
+	// The size counts the terminating zero
+	if (size > 0 && (int)value.size() >= size)
+		value = value.substr(0, size - 1);
+	g_lingo->push(Datum(value));
+}
+
+static void writeString(const Common::String &file) {
+	Common::String value = g_lingo->pop().asString();
+	Common::String key = g_lingo->pop().asString();
+	Common::String section = g_lingo->pop().asString();
+	g_lingo->push(Datum(writeIniSetting(file, section, key, value) ? 1 : 0));
+}
+
 void JourneyWareXINIXObj::m_GetPrivateProfileInt(int nargs) {
-	g_lingo->printSTUBWithArglist("JWXIni::GetPrivateProfileInt", nargs);
-	/*auto file= */g_lingo->pop().asString();
-	auto defaultValue = g_lingo->pop().asInt();
-	/*auto key = */g_lingo->pop().asString();
-	/*auto application = */g_lingo->pop().asString();
-	g_lingo->push(Datum(defaultValue)); // TODO: We only return the default for now
+	getInt(g_lingo->pop().asString());
 }
 
 void JourneyWareXINIXObj::m_GetPrivateProfileString(int nargs) {
-	g_lingo->printSTUBWithArglist("JWXIni::GetPrivateProfileString", nargs);
-	/*auto file = */g_lingo->pop().asString();
-	/*auto size = */g_lingo->pop().asInt();
-	auto defaultValue = g_lingo->pop().asString();
-	/*auto key = */g_lingo->pop().asString();
-	/*auto application = */g_lingo->pop().asString();
-	g_lingo->push(Datum(defaultValue)); // TODO: We only return the default for now
+	getString(g_lingo->pop().asString());
 }
 
 void JourneyWareXINIXObj::m_GetProfileInt(int nargs) {
-	g_lingo->printSTUBWithArglist("JWXIni::GetProfileInt", nargs);
-	auto defaultValue = g_lingo->pop().asInt();
-	/*auto key = */g_lingo->pop().asString();
-	/*auto application = */g_lingo->pop().asString();
-	g_lingo->push(Datum(defaultValue)); // TODO: We only return the default for now
+	getInt("WIN.INI");
 }
 
 void JourneyWareXINIXObj::m_GetProfileString(int nargs) {
-	g_lingo->printSTUBWithArglist("JWXIni::GetProfileString", nargs);
-	/*auto size = */g_lingo->pop().asInt();
-	auto defaultValue = g_lingo->pop().asString();
-	/*auto key = */g_lingo->pop().asString();
-	/*auto application = */g_lingo->pop().asString();
-	g_lingo->push(Datum(defaultValue)); // TODO: We only return the default for now
+	getString("WIN.INI");
 }
 
-XOBJSTUB(JourneyWareXINIXObj::m_WritePrivateProfileString, 0)
-XOBJSTUB(JourneyWareXINIXObj::m_WriteProfileString, 0)
+void JourneyWareXINIXObj::m_WritePrivateProfileString(int nargs) {
+	writeString(g_lingo->pop().asString());
+}
+
+void JourneyWareXINIXObj::m_WriteProfileString(int nargs) {
+	writeString("WIN.INI");
+}
 
 } // End of namespace Director

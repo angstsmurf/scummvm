@@ -19,6 +19,7 @@
  *
  */
 
+#include "common/savefile.h"
 #include "common/system.h"
 
 #include "gui/dialog.h"
@@ -43,6 +44,7 @@
  * Total Distortion
  * Backpacker
  * Gus and the CyberBuds: Sing, Play & Paint
+ * Highlights Puzzlemania
  *
  *************************************/
 
@@ -237,7 +239,15 @@ void MiscX::m_systemFolder(int nargs) {
 	g_lingo->push(Datum("Macintosh HD:System Folder:"));
 }
 
-XOBJSTUB(MiscX::m_fileExists, 0)
+// Puzzlemania looks for each puzzle before it opens it, and shows a
+// "Missing Puzzle" page otherwise
+void MiscX::m_fileExists(int nargs) {
+	Common::String name = g_lingo->pop().asString();
+	bool found = !findPath(name, true, true, false).empty() ||
+		g_system->getSavefileManager()->exists(savePrefix() + lastPathComponent(name, g_director->_dirSeparator));
+	g_lingo->push(Datum(found ? 1 : 0));
+}
+
 XOBJSTUB(MiscX::m_copyFile, 0)
 XOBJSTUB(MiscX::m_folderExists, 0)
 XOBJSTUB(MiscX::m_insureFolder, 0)
