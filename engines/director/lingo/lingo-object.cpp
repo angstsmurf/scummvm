@@ -81,6 +81,7 @@
 #include "director/lingo/xlibs/g/gammaxobj.h"
 #include "director/lingo/xlibs/g/genutils.h"
 #include "director/lingo/xlibs/g/getpath.h"
+#include "director/lingo/xlibs/g/getram.h"
 #include "director/lingo/xlibs/g/getscreenrectsxfcn.h"
 #include "director/lingo/xlibs/g/getscreensizexfcn.h"
 #include "director/lingo/xlibs/g/getsoundinlevel.h"
@@ -174,8 +175,10 @@
 #include "director/lingo/xlibs/w/winxobj.h"
 #include "director/lingo/xlibs/x/xcmdglue.h"
 #include "director/lingo/xlibs/x/xio.h"
+#include "director/lingo/xlibs/x/xmodule.h"
 #include "director/lingo/xlibs/x/xplayanim.h"
 #include "director/lingo/xlibs/x/xplaypacoxfcn.h"
+#include "director/lingo/xlibs/x/xprint.h"
 #include "director/lingo/xlibs/x/xsoundxfcn.h"
 #include "director/lingo/xlibs/x/xwin.h"
 #include "director/lingo/xlibs/y/yasix.h"
@@ -353,6 +356,7 @@ static const struct XLibProto {
 	XLIBDEF(FlushMouseXFCN,			kXObj,					300),	// D3
 	XLIBDEF(FlushXObj,			kXObj,			300),	// D3
 	XLIBDEF(FPlayXObj,			kXObj,			200),	// D2
+	XLIBDEF(GetRAMXObj,		kXObj,			400),	// D4
 	XLIBDEF(GLU32Xtra,			kXtraObj,					500),	// D5
 	XLIBDEF(GammaXObj,			kXObj,			400),	// D4
 	XLIBDEF(GenUtilsXObj,		kXObj,			400),	// D4
@@ -480,7 +484,9 @@ static const struct XLibProto {
 	XLIBDEF(WinInfoXObj,		kXObj,			400),	// D4
 	XLIBDEF(WindowXObj,			kXObj,			200),	// D2
 	XLIBDEF(XCMDGlueXObj,		kXObj,			200),	// D2
+	XLIBDEF(XModuleXObj,		kXObj,			400),	// D4
 	XLIBDEF(XPlayPACoXFCN,		kXObj,			300),	// D3
+	XLIBDEF(XPrintXObj,		kXObj,			400),	// D4
 	XLIBDEF(XSoundXFCN,			kXObj,			400),	// D4
 	XLIBDEF(XWINXObj,			kXObj,			300),	// D3
 	XLIBDEF(XioXObj,			kXObj,			400),	// D3

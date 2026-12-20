@@ -116,6 +116,7 @@ MODULE_OBJS = \
 	lingo/xlibs/g/gammaxobj.o \
 	lingo/xlibs/g/genutils.o \
 	lingo/xlibs/g/getpath.o \
+	lingo/xlibs/g/getram.o \
 	lingo/xlibs/g/getscreenrectsxfcn.o \
 	lingo/xlibs/g/getscreensizexfcn.o \
 	lingo/xlibs/g/getsoundinlevel.o \
@@ -210,8 +211,10 @@ MODULE_OBJS = \
 	lingo/xlibs/w/winxobj.o \
 	lingo/xlibs/x/xcmdglue.o \
 	lingo/xlibs/x/xio.o \
+	lingo/xlibs/x/xmodule.o \
 	lingo/xlibs/x/xplayanim.o \
 	lingo/xlibs/x/xplaypacoxfcn.o \
+	lingo/xlibs/x/xprint.o \
 	lingo/xlibs/x/xsoundxfcn.o \
 	lingo/xlibs/x/xwin.o \
 	lingo/xlibs/y/yasix.o \
