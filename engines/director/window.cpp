@@ -1033,6 +1033,11 @@ bool Window::step() {
 
 		case kPlayLoaded:
 			if (!debugChannelSet(-1, kDebugCompileOnly)) {
+				// A pause told to a window whose movie hasn't started yet is
+				// lost in D4 (T_MIAW04). Umezma tells its scenes to pause before
+				// opening them, and never tells them to continue.
+				_playbackPaused = false;
+
 				debugC(1, kDebugEvents, "Starting playback of movie '%s'", _currentMovie->getMacName().c_str());
 
 				if (_vm->getVersion() >= 600) {
