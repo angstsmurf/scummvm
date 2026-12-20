@@ -83,6 +83,9 @@ public:
 	bool neverStretches() override { return true; }
 	bool getOwnBackColor(uint32 &color) override;
 
+	bool isEditable() override { return _editable; }
+	void updateFromWidget(Graphics::MacWidget *widget, bool spriteEditable) override;
+
 	bool hasField(int field) override;
 	Datum getField(int field) override;
 	void setField(int field, const Datum &value) override;
@@ -103,6 +106,7 @@ public:
 	uint16 _bkR = 0xffff, _bkG = 0xffff, _bkB = 0xffff;
 	Datum _color;	// COLORREF set by Lingo, VOID until then
 	bool _useHypertextStyles = false;
+	bool _editable = false;
 	int _fixedLineSpace = 0;
 	Common::String _html;	// the HTML of a member linked to an .htm file
 

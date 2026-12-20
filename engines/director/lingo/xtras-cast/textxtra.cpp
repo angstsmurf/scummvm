@@ -476,6 +476,7 @@ TextXtraCastMember::TextXtraCastMember(Cast *cast, uint16 castId, TextXtraCastMe
 	_bkB = source._bkB;
 	_color = source._color.clone();
 	_useHypertextStyles = source._useHypertextStyles;
+	_editable = source._editable;
 	_fixedLineSpace = source._fixedLineSpace;
 	_html = source._html;
 	_loaded = source._loaded;
@@ -676,13 +677,41 @@ Graphics::MacWidget *TextXtraCastMember::createWidget(Common::Rect &bbox, Channe
 	Graphics::MacText *widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(),
 			bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, text, &macFont,
 			fgColor, bgColor, _initialRect.width(), align, _fixedLineSpace);
+	if (_editable || (channel && channel->_sprite && channel->_sprite->_editable)) {
+		widget->setEditable(true);
+		Graphics::MacWidget *activeWidget = g_director->_wm->getActiveWidget();
+		if (!activeWidget || !activeWidget->isEditable())
+			g_director->_wm->setActiveWidget(widget);
+	}
 	widget->draw();
 	return widget;
+}
+
+void TextXtraCastMember::updateFromWidget(Graphics::MacWidget *widget, bool spriteEditable) {
+	if (!widget || !(spriteEditable || _editable))
+		return;
+
+	Common::U32String content = ((Graphics::MacText *)widget)->getEditedString();
+	for (uint i = 0; i < content.size(); i++) {
+		if (content[i] == '\n')
+			content.setChar('\r', i);
+	}
+	if (content == _text)
+		return;
+
+	// Not setModified(): the widget already shows the typed text
+	TextXtra::StyleRun run = firstRun();
+	_runs.clear();
+	_runs.push_back(run);
+	_text = content;
+	_html.clear();
+	_isChanged = true;
 }
 
 bool TextXtraCastMember::hasField(int field) {
 	switch (field) {
 	case kTheColor:
+	case kTheEditable:
 	case kTheText:
 	case kTheTextFont:
 	case kTheTextSize:
@@ -714,6 +743,9 @@ Datum TextXtraCastMember::getField(int field) {
 			const TextXtra::StyleRun &run = firstRun();
 			d = Datum(ColorRef(run.r >> 8, run.g >> 8, run.b >> 8));
 		}
+		break;
+	case kTheEditable:
+		d = Datum(_editable ? 1 : 0);
 		break;
 	case kTheText:
 		load();
@@ -791,6 +823,12 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 			_color = Datum(ColorRef(CLIP(d.asInt(), 0, 255)));
 		}
 		setModified(true);
+		return;
+	case kTheEditable:
+		if (_editable != (d.asInt() != 0)) {
+			_editable = !_editable;
+			setModified(true);
+		}
 		return;
 	case kTheText: {
 		// The new text takes the style of the first character
