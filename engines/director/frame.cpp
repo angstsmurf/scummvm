@@ -1985,6 +1985,17 @@ void Frame::readSpriteD7(Common::MemoryReadStreamEndian &stream, uint16 offset, 
 	}
 }
 
+// Reads a 32-bit sprite field whose halves can change on their own
+template<typename T>
+static void readSplitUint32(Common::SeekableReadStreamEndian &stream, T &field, bool lowHalf, int finishPosition) {
+	if (lowHalf)
+		field = (field & 0xffff0000) | stream.readUint16();
+	else if (finishPosition - stream.pos() < 4)
+		field = (field & 0xffff) | ((uint32)stream.readUint16() << 16);
+	else
+		field = stream.readUint32();
+}
+
 void readSpriteDataD7(Common::SeekableReadStreamEndian &stream, Sprite &sprite, int startPosition, int finishPosition) {
 	byte unk[12];
 
@@ -2025,11 +2036,11 @@ void readSpriteDataD7(Common::SeekableReadStreamEndian &stream, Sprite &sprite, 
 			}
 			break;
 		case 8:
-			sprite._spriteListIdx = stream.readUint32();
+			readSplitUint32(stream, sprite._spriteListIdx, false, finishPosition);
 			sprite._copyBackMask |= kSCBSpriteListIdx;
 			break;
-		case 10: // This field could be optimized
-			sprite._spriteListIdx = stream.readUint16();
+		case 10:	// half of the field
+			readSplitUint32(stream, sprite._spriteListIdx, true, finishPosition);
 			sprite._copyBackMask |= kSCBSpriteListIdx;
 			break;
 		case 12:
@@ -2090,15 +2101,19 @@ void readSpriteDataD7(Common::SeekableReadStreamEndian &stream, Sprite &sprite, 
 			sprite._flags |= kSCBBackColor;
 			break;
 		case 28:
-			sprite._angleRot = stream.readUint32();
+			readSplitUint32(stream, sprite._angleRot, false, finishPosition);
 			sprite._flags |= kSCBAngle;
 			break;
 		case 30:	// half of the field
-			sprite._angleRot = stream.readUint16();
+			readSplitUint32(stream, sprite._angleRot, true, finishPosition);
 			sprite._flags |= kSCBAngle;
 			break;
 		case 32:
-			sprite._angleSkew = stream.readUint32();
+			readSplitUint32(stream, sprite._angleSkew, false, finishPosition);
+			sprite._flags |= kSCBAngle;
+			break;
+		case 34:	// half of the field
+			readSplitUint32(stream, sprite._angleSkew, true, finishPosition);
 			sprite._flags |= kSCBAngle;
 			break;
 		case 36:
