@@ -707,7 +707,10 @@ void Score::updateCurrentFrame() {
 
 		// Load the current sprite information into the _currentFrame data store.
 		// This copies in the frame data and updates _curFrameNumber.
+		const byte oldTempo = _currentFrame->_mainChannels.scoreCachedTempo;
 		loadFrame(nextFrameNumberToLoad, true);
+		if (jumping && isWindowsD3())
+			keepTempoAfterJump(oldTempo);
 
 		// Stepping to the next frame only copies the fields the score delta
 		// changes, so Lingo changes to non-puppet sprites survive. D2-D5 do
@@ -760,6 +763,53 @@ bool Score::perFrameHookDue() const {
 		_currentFrame->_mainChannels.transType == 0 && _currentFrame->_mainChannels.trans.isNull();
 }
 
+bool Score::isWindowsD3() const {
+	return _version >= kFileVer300 && _version < kFileVer400 && g_director->getPlatform() == Common::kPlatformWindows;
+}
+
+// When a frame that starts now is over, at the current frame rate
+uint32 Score::getFrameEndTime() const {
+	const uint32 now = g_system->getMillis();
+	if (isWindowsD3() && _currentFrameRate) {
+		// Director 3 for Windows reads the time with GetTickCount(), which
+		// moves on about every 55 ms, and lets a frame end up to 27 ms early
+		// (YBR.EXE, 1160:006a). A frame at 30 fps therefore takes 55 ms, and
+		// one at 10 fps 110 ms. From 36 fps the original doesn't wait at all.
+		const double kTick = 1000.0 / 18.2065;
+		const int duration = 1000 / _currentFrameRate;
+		if (duration > 27) {
+			const double ticks = floor(now / kTick) + ceil((duration - 27) / kTick);
+			return MAX<uint32>(now, (uint32)ceil(ticks * kTick));
+		}
+	}
+	return now + 1000.0 / (float)_currentFrameRate;
+}
+
+// The tempo of a frame without one of its own, after a jump. Director usually
+// looks for the last tempo before it. Director 3 for Windows doesn't read the
+// whole score to jump, but starts from the last of up to 10 snapshots before
+// the target (YBR.EXE, 10f8:0000). It forgets to restore their tempo, so the
+// old one stays unless the score has another between the snapshot and the
+// target. Most animations of Gus Goes to Cybertown play at the 30 fps of the
+// main loop because of this, not at the 60 fps set earlier in the score.
+void Score::keepTempoAfterJump(byte oldTempo) {
+	uint first = 0;
+	for (uint frame : _tempoSnapshots) {
+		if (frame > _curFrameNumber)
+			break;
+		first = frame;
+	}
+
+	byte tempo = oldTempo;
+	for (uint frame = first + 1; frame <= _curFrameNumber && frame <= _scoreCache.size(); frame++) {
+		const byte frameTempo = _scoreCache[frame - 1]->_mainChannels.tempo;
+		if (frameTempo && frameTempo <= 120)
+			tempo = frameTempo;
+	}
+	if (tempo)
+		_currentFrame->_mainChannels.scoreCachedTempo = tempo;
+}
+
 void Score::updateNextFrameTime() {
 	byte tempo = _currentFrame->_mainChannels.tempo ? _currentFrame->_mainChannels.tempo : _currentFrame->_mainChannels.scoreCachedTempo;
 	// puppetTempo is overridden by changes in score tempo
@@ -789,7 +839,7 @@ void Score::updateNextFrameTime() {
 				_currentFrameRate = tempo;
 				if (_vm->_fpsLimit)
 					_currentFrameRate = MIN(_vm->_fpsLimit, _currentFrameRate);
-				_nextFrameTime = g_system->getMillis() + 1000.0 / (float)_currentFrameRate;
+				_nextFrameTime = getFrameEndTime();
 				debugC(5, kDebugEvents, "Score::updateNextFrameTime(): setting _nextFrameTime to %d based on a framerate of %d", _nextFrameTime, _currentFrameRate);
 			} else {
 				if (tempo == 128 && keyEndsClickWait() && _movie->hasQueuedClickOrKey()) {
@@ -868,7 +918,7 @@ void Score::updateNextFrameTime() {
 			}
 		}
 	} else {
-		_nextFrameTime = g_system->getMillis() + 1000.0 / (float)_currentFrameRate;
+		_nextFrameTime = getFrameEndTime();
 	}
 	_lastTempo = tempo;
 
@@ -2580,8 +2630,14 @@ void Score::loadFrames(Common::SeekableReadStreamEndian &stream, uint16 version,
 
 	// Calculate number of frames and their positions
 	// numOfFrames in the header is often incorrect
+	_tempoSnapshots.clear();
 	for (_numFrames = 1; loadFrame(_numFrames, loadSprites); _numFrames++) {
 		_scoreCache.push_back(new Frame(*_currentFrame));
+
+		// A snapshot for each tenth of the score data
+		if (isWindowsD3() && _tempoSnapshots.size() < 10 &&
+				_framesStream->pos() >= (int64)_framesStreamSize * _tempoSnapshots.size() / 10)
+			_tempoSnapshots.push_back(_numFrames);
 
 		for (int i = 0; i < (int)_currentFrame->_sprites.size(); i++) {
 			if (_currentFrame->_sprites[i]->_castId.member && i > _maxChannelsUsed)

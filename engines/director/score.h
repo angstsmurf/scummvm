@@ -191,6 +191,9 @@ private:
 	// D2-D5 rebuild the frame from the score on every jump, even to the
 	// current frame, dropping Lingo changes to non-puppet sprites
 	bool jumpRebuildsFrame() const { return _version < kFileVer600; }
+	bool isWindowsD3() const;
+	uint32 getFrameEndTime() const;
+	void keepTempoAfterJump(byte oldTempo);
 	// D4+ stop nesting go at depth 2 (skipping stepMovie and enterFrame)
 	bool hasGoNestingLimit() const { return _version >= kFileVer400; }
 
@@ -273,6 +276,7 @@ public:
 	uint32 _nextFrameDelay;
 	LingoState *_startMovieState; // startMovie handler frozen by a go
 	int _lastTempo;
+	Common::Array<uint> _tempoSnapshots; // frames, see keepTempoAfterJump()
 	int _waitForChannel;
 	int _waitForChannelCue;
 	int _waitForVideoChannel;
