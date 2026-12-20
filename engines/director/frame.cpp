@@ -1209,6 +1209,18 @@ void Frame::readChannelD6(Common::MemoryReadStreamEndian &stream, uint16 offset,
 	}
 }
 
+// Use the palette ID from the score data of D6 and later
+void MainChannels::setStoredPalette() {
+	palette.paletteId = palette.storedId;
+	// The built-in palettes have cast library -1 and cast members 1 or more.
+	// An empty palette channel has 0, and often member -1 (I Spy Spooky
+	// Mansion), which is not the Macintosh system palette.
+	if (palette.storedId.castLib == 0 || !g_director->hasPalette(palette.paletteId))
+		palette.paletteId = CastMemberID();
+	if (!palette.paletteId.isNull())
+		scoreCachedPaletteId = palette.paletteId;
+}
+
 void Frame::readMainChannelsD6(Common::MemoryReadStreamEndian &stream, uint16 offset, uint16 size) {
 	if (debugChannelSet(8, kDebugLoading)) {
 		debugC(8, kDebugLoading, "Frame::readMainChannelsD6(): %d byte header", size);
@@ -1218,6 +1230,7 @@ void Frame::readMainChannelsD6(Common::MemoryReadStreamEndian &stream, uint16 of
 	uint32 initPos = stream.pos();
 	uint32 finishPosition = initPos + size;
 	byte unk[16];
+	bool paletteIdRead = false;
 
 	while (stream.pos() < finishPosition) {
 		switch (stream.pos() - initPos + offset) {
@@ -1346,14 +1359,12 @@ void Frame::readMainChannelsD6(Common::MemoryReadStreamEndian &stream, uint16 of
 
 		// Palette
 		case 120+0:
-			_mainChannels.palette.paletteId.castLib = stream.readSint16();
+			_mainChannels.palette.storedId.castLib = stream.readSint16();
+			paletteIdRead = true;
 			break;
 		case 120+2:
-			_mainChannels.palette.paletteId.member = stream.readSint16();
-			if (!g_director->hasPalette(_mainChannels.palette.paletteId))
-				_mainChannels.palette.paletteId = CastMemberID();
-			if (!_mainChannels.palette.paletteId.isNull())
-				_mainChannels.scoreCachedPaletteId = _mainChannels.palette.paletteId;
+			_mainChannels.palette.storedId.member = stream.readSint16();
+			paletteIdRead = true;
 			break;
 		case 120+4:
 			_mainChannels.palette.speed = stream.readByte(); // 52
@@ -1428,6 +1439,9 @@ void Frame::readMainChannelsD6(Common::MemoryReadStreamEndian &stream, uint16 of
 			break;
 		}
 	}
+
+	if (paletteIdRead)
+		_mainChannels.setStoredPalette();
 
 	if (stream.pos() > finishPosition) {
 		// This means that the relevant `case` label reads too many bytes and must be split
@@ -1699,6 +1713,7 @@ void Frame::readMainChannelsD7(Common::MemoryReadStreamEndian &stream, uint16 of
 	uint32 initPos = stream.pos();
 	uint32 finishPosition = initPos + size;
 	byte unk[40];
+	bool paletteIdRead = false;
 
 	while (stream.pos() < finishPosition) {
 		switch (stream.pos() - initPos + offset) {
@@ -1826,14 +1841,12 @@ void Frame::readMainChannelsD7(Common::MemoryReadStreamEndian &stream, uint16 of
 
 		// Palette
 		case 240+0:
-			_mainChannels.palette.paletteId.castLib = stream.readSint16();
+			_mainChannels.palette.storedId.castLib = stream.readSint16();
+			paletteIdRead = true;
 			break;
 		case 240+2:
-			_mainChannels.palette.paletteId.member = stream.readSint16();
-			if (!g_director->hasPalette(_mainChannels.palette.paletteId))
-				_mainChannels.palette.paletteId = CastMemberID();
-			if (!_mainChannels.palette.paletteId.isNull())
-				_mainChannels.scoreCachedPaletteId = _mainChannels.palette.paletteId;
+			_mainChannels.palette.storedId.member = stream.readSint16();
+			paletteIdRead = true;
 			break;
 		case 240+4:
 			_mainChannels.palette.speed = stream.readByte(); // 52
@@ -1889,6 +1902,9 @@ void Frame::readMainChannelsD7(Common::MemoryReadStreamEndian &stream, uint16 of
 			break;
 		}
 	}
+
+	if (paletteIdRead)
+		_mainChannels.setStoredPalette();
 
 	if (stream.pos() > finishPosition) {
 		// This means that the relevant `case` label reads too many bytes and must be split

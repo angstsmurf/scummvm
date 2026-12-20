@@ -64,6 +64,7 @@ enum {
 
 struct PaletteInfo {
 	CastMemberID paletteId;
+	CastMemberID storedId; // D6+, as in the score data
 
 	byte firstColor;
 	byte lastColor;
@@ -169,6 +170,8 @@ struct MainChannels {
 		skipFrameFlag = 0;
 		blend = 0;
 	}
+
+	void setStoredPalette();
 };
 
 struct FrameEntity {
