@@ -641,8 +641,15 @@ void Score::updateCurrentFrame() {
 			// With the advent of demand loading frames and due to partial updates, we rebuild our channel data
 			// when jumping.
 			nextFrameNumberToLoad = _nextFrame;
-		} else if (!_window->_newMovieStarted)
+		} else if (!_window->_newMovieStarted) {
 			nextFrameNumberToLoad = (_curFrameNumber+1);
+
+			// Stepping to the next frame counts as activity with the
+			// timeoutPlay on, but a "go" does not (T_TMOT01). I Spy Spooky
+			// Mansion waits for a timeout while it loops in a frame.
+			if (_movie->_timeOutPlay && _movie->getScore() == this)
+				_movie->_lastTimeOut = _vm->getMacTicks();
+		}
 	}
 
 	// whether this frame is held by an explicit jump (go the frame), which
@@ -1174,11 +1181,6 @@ void Score::update() {
 	// force another cycle of Score::update().
 	if (!_nextFrame && !_window->hasPendingMovieSwitch() && !processFrozenScripts())
 		return;
-
-	if (!_window->_playbackPaused) {
-		if (_movie->_timeOutPlay)
-			_movie->_lastTimeOut = _vm->getMacTicks();
-	}
 
 	// TODO Director 6 - another order
 }
