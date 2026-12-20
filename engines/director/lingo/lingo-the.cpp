@@ -2063,7 +2063,8 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 			if (field == kTheMemberNum) {
 				// If the number is multiplexed with a castLib 2 or higher, the castLib will be used.
 				// Otherwise the existing castLib will be preserved.
-				if (castId.castLib == 1) {
+				// An empty channel has none, so it gets the first one (Robinson Crusoe's bookmark).
+				if (castId.castLib == 1 && sprite->_castId.castLib != 0) {
 					castId = CastMemberID(castId.member, sprite->_castId.castLib);
 				}
 			} else if (field == kTheCastLibNum) {
