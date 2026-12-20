@@ -25,12 +25,18 @@
 
 #include "graphics/macgui/macwindowmanager.h"
 
+#include "common/ptr.h"
+
+#include "graphics/maccursor.h"
+#include "graphics/wincursor.h"
+
 #include "director/types.h"
 #include "director/lingo/lingo.h"
 
 namespace Graphics {
 class ManagedSurface;
 class MacCursor;
+struct WinCursorGroup;
 }
 
 namespace Director {
@@ -50,14 +56,22 @@ class Cursor : public Graphics::MacCursor {
 	bool readFromArchive(Archive *archive, uint16 resourceId);
 	bool readFromResources(uint16 resourceId);
 	bool readFromOpenResFiles(uint16 resourceId);
+	bool readFromExe(const Common::Path &path, uint16 resourceId);
 
 	bool isEmpty() {return _cursorResId.type != ARRAY && Datum(0).equalTo(_cursorResId);}
 	bool operator==(const Cursor &c);
 	bool operator==(const CursorRef &c);
 
-	byte getKeyColor() const override { return _keyColor; }
-	const byte *getPalette() const override { return _usePalette ? _palette : nullptr; }
-	const byte *getMask() const override { return _useMask ? _mask : nullptr; }
+	uint16 getWidth() const override { return _winCursor ? _winCursor->getWidth() : 16; }
+	uint16 getHeight() const override { return _winCursor ? _winCursor->getHeight() : 16; }
+	uint16 getHotspotX() const override { return _winCursor ? _winCursor->getHotspotX() : _hotspotX; }
+	uint16 getHotspotY() const override { return _winCursor ? _winCursor->getHotspotY() : _hotspotY; }
+	const byte *getSurface() const override { return _winCursor ? _winCursor->getSurface() : _surface; }
+	byte getPaletteStartIndex() const override { return _winCursor ? _winCursor->getPaletteStartIndex() : 0; }
+	uint16 getPaletteCount() const override { return _winCursor ? _winCursor->getPaletteCount() : 256; }
+	byte getKeyColor() const override { return _winCursor ? _winCursor->getKeyColor() : _keyColor; }
+	const byte *getPalette() const override { return _winCursor ? _winCursor->getPalette() : _usePalette ? _palette : nullptr; }
+	const byte *getMask() const override { return _winCursor ? _winCursor->getMask() : _useMask ? _mask : nullptr; }
 
  public:
 	Graphics::MacCursorType _cursorType;
@@ -71,6 +85,11 @@ private:
 	bool _useMask;
 	byte _mask[16 * 16];
 	byte _keyColor;
+
+	// A cursor from a Windows library, which can be larger than 16x16. The
+	// group owns it.
+	Common::SharedPtr<Graphics::WinCursorGroup> _winCursorGroup;
+	Graphics::Cursor *_winCursor = nullptr;
 };
 
 // CursorRef acts as a reference to a cursor.

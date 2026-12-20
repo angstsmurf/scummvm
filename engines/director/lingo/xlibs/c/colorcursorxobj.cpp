@@ -32,6 +32,7 @@
  *
  * USED IN:
  * Jewels of the Oracle - Mac
+ * myworld
  *
  **************************************************/
 
@@ -48,9 +49,13 @@ namespace Director {
 const char *const ColorCursorXObj::xlibName = "ColorCursor";
 const XlibFileDesc ColorCursorXObj::fileNames[] = {
 	{ "CCURSOR.XOB",	nullptr },
+	{ "COLORCUR",		nullptr },	// Windows
 	{ "ColorCursor",	nullptr },	// XCOD resource name
 	{ nullptr,			nullptr },
 };
+
+// The Windows DLL holds the cursors itself
+static Common::Path libraryPath;
 
 static const MethodProto xlibMethods[] = {
 	{ "new",				ColorCursorXObj::m_new,		 		0, 0,	400 },
@@ -65,6 +70,9 @@ ColorCursorXObject::ColorCursorXObject(ObjectType ObjectType) :Object<ColorCurso
 }
 
 void ColorCursorXObj::open(ObjectType type, const Common::Path &path) {
+	// Empty when the library is only reopened
+	if (!path.empty())
+		libraryPath = path;
 	if (type == kXObj) {
 		ColorCursorXObject::initMethods(xlibMethods);
 		ColorCursorXObject *xobj = new ColorCursorXObject(kXObj);
@@ -90,6 +98,10 @@ void ColorCursorXObj::m_getSetCursor(int nargs) {
 	int crsrId = g_lingo->pop().asInt();
 
 	Cursor *cursor = new Cursor();
+	if (g_director->getPlatform() == Common::kPlatformWindows && cursor->readFromExe(libraryPath, crsrId)) {
+		g_director->setXObjCursor(cursor);
+		return;
+	}
 	if (!cursor->readFromOpenResFiles(crsrId)) {
 		warning("ColorCursorXObj::m_getSetCursor: 'crsr' resource %d not found", crsrId);
 		delete cursor;

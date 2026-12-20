@@ -352,6 +352,22 @@ bool Cursor::readFromArchive(Archive *archive, uint16 resourceId) {
 	return readSuccessful;
 }
 
+// Load a cursor group from a Windows library
+bool Cursor::readFromExe(const Common::Path &path, uint16 resourceId) {
+	Common::ScopedPtr<Common::WinResources> exe(path.empty() ? nullptr : Common::WinResources::createFromEXE(path));
+	if (!exe)
+		return false;
+
+	Common::SharedPtr<Graphics::WinCursorGroup> group(Graphics::WinCursorGroup::createCursorGroup(exe.get(), resourceId));
+	if (!group || group->cursors.empty())
+		return false;
+
+	resetCursor(Graphics::kMacCursorCustom, true, Datum(Common::String::format("%s %d", path.baseName().c_str(), resourceId)));
+	_winCursorGroup = group;
+	_winCursor = group->cursors[0].cursor;
+	return true;
+}
+
 void Cursor::resetCursor(Graphics::MacCursorType type, bool shouldClear, Datum resId) {
 	if (shouldClear)
 		clear();
@@ -362,6 +378,8 @@ void Cursor::resetCursor(Graphics::MacCursorType type, bool shouldClear, Datum r
 		_usePalette = false;
 
 	_cursorResId = resId;
+	_winCursor = nullptr;
+	_winCursorGroup.reset();
 
 	_hotspotX = 0;
 	_hotspotY = 0;
