@@ -22,12 +22,18 @@
 #ifndef DIRECTOR_UTIL_H
 #define DIRECTOR_UTIL_H
 
+#include "common/ptr.h"
+
 namespace Common {
 class Archive;
 class SeekableReadStream;
 class String;
 class FSNode;
 class Path;
+}
+
+namespace Graphics {
+class ManagedSurface;
 }
 
 namespace GUI {
@@ -145,6 +151,10 @@ Common::String encodePathForDump(const Common::String &path);
 Common::String utf8ToPrintable(const Common::String &str);
 
 Common::String decodePlatformEncoding(Common::String input);
+
+// Reads an 8-bit bitmap resource of a Windows library, keeping the palette
+// indices. Null if it fails. palette gets 256 colors, if given.
+Common::SharedPtr<Graphics::ManagedSurface> loadResourceBitmap(const Common::Path &library, const Common::String &name, byte *palette = nullptr);
 
 Common::String formatStringForDump(const Common::String &str);
 

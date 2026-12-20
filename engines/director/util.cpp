@@ -35,9 +35,11 @@
 #include "common/xpfloat.h"
 #include "common/compression/deflate.h"
 #include "common/formats/ini-file.h"
+#include "common/formats/winexe.h"
 
 #include "director/types.h"
 #include "graphics/macgui/macwindowmanager.h"
+#include "graphics/managed_surface.h"
 #include "gui/EventRecorder.h"
 #include "gui/filebrowser-dialog.h"
 #include "gui/message.h"
@@ -2208,6 +2210,53 @@ private:
 
 Common::Archive *createMacRomanPathArchive(Common::Archive *archive, Common::SeekableReadStream *stream) {
 	return new MacRomanPathArchive(archive, stream);
+}
+
+Common::SharedPtr<Graphics::ManagedSurface> loadResourceBitmap(const Common::Path &library, const Common::String &name, byte *palette) {
+	Common::SharedPtr<Graphics::ManagedSurface> result;
+	Common::ScopedPtr<Common::WinResources> exe(library.empty() ? nullptr : Common::WinResources::createFromEXE(library));
+	if (!exe)
+		return result;
+	Common::ScopedPtr<Common::SeekableReadStream> stream(exe->getResource(Common::kWinBitmap, name));
+	if (!stream)
+		return result;
+
+	uint32 headerSize = stream->readUint32LE();
+	int32 width = stream->readSint32LE();
+	int32 height = stream->readSint32LE();
+	stream->skip(2);	// planes
+	uint16 bitsPerPixel = stream->readUint16LE();
+	uint32 compression = stream->readUint32LE();
+	stream->skip(12);	// size and resolution
+	uint32 numColors = stream->readUint32LE();
+	if (!numColors)
+		numColors = 256;
+	if (headerSize != 40 || bitsPerPixel != 8 || compression != 0 || numColors > 256 ||
+			width <= 0 || width > 4096 || height <= 0 || height > 4096)
+		return result;
+
+	stream->seek(headerSize);
+	if (palette)
+		memset(palette, 0, 256 * 3);
+	for (uint32 i = 0; i < numColors; i++) {
+		byte bgr[4];
+		stream->read(bgr, 4);
+		if (palette) {
+			palette[i * 3 + 0] = bgr[2];
+			palette[i * 3 + 1] = bgr[1];
+			palette[i * 3 + 2] = bgr[0];
+		}
+	}
+
+	result = Common::SharedPtr<Graphics::ManagedSurface>(
+		new Graphics::ManagedSurface(width, height, Graphics::PixelFormat::createFormatCLUT8()));
+	for (int y = height - 1; y >= 0; y--) {
+		stream->read(result->getBasePtr(0, y), width);
+		stream->skip((4 - width % 4) % 4);
+	}
+	if (stream->err())
+		result.reset();
+	return result;
 }
 
 } // End of namespace Director

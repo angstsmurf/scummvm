@@ -53,6 +53,8 @@ class Cursor : public Graphics::MacCursor {
 	void readFromCast(Datum casts);
 	void readFromResource(Datum resourceId);
 	void readBuiltinType(Datum resourceId);
+	// Takes over image. The name tells it from other cursors.
+	void setImage(Graphics::Cursor *image, const Common::String &name);
 	bool readFromArchive(Archive *archive, uint16 resourceId);
 	bool readFromResources(uint16 resourceId);
 	bool readFromOpenResFiles(uint16 resourceId);

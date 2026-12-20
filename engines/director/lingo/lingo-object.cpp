@@ -47,6 +47,7 @@
 #include "director/lingo/xlibs/c/colorcursorxobj.h"
 #include "director/lingo/xlibs/c/consumer.h"
 #include "director/lingo/xlibs/c/cursorxobj.h"
+#include "director/lingo/xlibs/c/curanim.h"
 #include "director/lingo/xlibs/d/darkenscreen.h"
 #include "director/lingo/xlibs/d/dateutil.h"
 #include "director/lingo/xlibs/d/developerStack.h"
@@ -91,6 +92,7 @@
 #include "director/lingo/xlibs/g/getsoundxfcn.h"
 #include "director/lingo/xlibs/h/henry.h"
 #include "director/lingo/xlibs/h/hitmap.h"
+#include "director/lingo/xlibs/i/imgtools.h"
 #include "director/lingo/xlibs/i/inixobj.h"
 #include "director/lingo/xlibs/i/instobj.h"
 #include "director/lingo/xlibs/j/jwxini.h"
@@ -115,6 +117,7 @@
 #include "director/lingo/xlibs/m/movieidxxobj.h"
 #include "director/lingo/xlibs/m/movutils.h"
 #include "director/lingo/xlibs/m/msfile.h"
+#include "director/lingo/xlibs/m/mutils.h"
 #include "director/lingo/xlibs/m/mystisle.h"
 #include "director/lingo/xlibs/m/mazexobj.h"
 #include "director/lingo/xlibs/m/myfolder.h"
@@ -125,6 +128,7 @@
 #include "director/lingo/xlibs/p/palxobj.h"
 #include "director/lingo/xlibs/p/panomovie.h"
 #include "director/lingo/xlibs/p/panel.h"
+#include "director/lingo/xlibs/p/paths.h"
 #include "director/lingo/xlibs/p/pharaohs.h"
 #include "director/lingo/xlibs/p/popupmenuxobj.h"
 #include "director/lingo/xlibs/p/porta.h"
@@ -136,6 +140,7 @@
 #include "director/lingo/xlibs/p/playsoundmoviexobj.h"
 #include "director/lingo/xlibs/q/qtcatmovieplayerxobj.h"
 #include "director/lingo/xlibs/q/qtsupport.h"
+#include "director/lingo/xlibs/q/qttools.h"
 #include "director/lingo/xlibs/q/qtmovie.h"
 #include "director/lingo/xlibs/q/qtversionxfcn.h"
 #include "director/lingo/xlibs/q/qtvr.h"
@@ -180,6 +185,7 @@
 #include "director/lingo/xlibs/x/xplayanim.h"
 #include "director/lingo/xlibs/x/xplaypacoxfcn.h"
 #include "director/lingo/xlibs/x/xprint.h"
+#include "director/lingo/xlibs/x/xray.h"
 #include "director/lingo/xlibs/x/xsoundxfcn.h"
 #include "director/lingo/xlibs/x/xwin.h"
 #include "director/lingo/xlibs/y/yasix.h"
@@ -317,6 +323,7 @@ static const struct XLibProto {
 	XLIBDEF(ColorXObj,			kXObj,			400),	// D4
 	XLIBDEF(ColorCursorXObj,	kXObj,			400),	// D4
 	XLIBDEF(ConsumerXObj,		kXObj,			400),	// D4
+	XLIBDEF(CurAnimXObj,			kXObj,			400),	// D4
 	XLIBDEF(CursorXObj,			kXObj,			400),	// D4
 	XLIBDEF(DLLGlueXObj,		kXObj,			400),	// D4
 	XLIBDEF(DPWAVIXObj,			kXObj,			300),	// D3
@@ -372,6 +379,7 @@ static const struct XLibProto {
 	XLIBDEF(GpidXObj,			kXObj,			400),	// D4
 	XLIBDEF(HenryXObj,			kXObj,			400),	// D4
 	XLIBDEF(HitMapXObj,			kXObj,			400),	// D4
+	XLIBDEF(ImgToolsXObj,			kXObj,			400),	// D4
 	XLIBDEF(IniXObj,			kXObj,			400),	// D4
 	XLIBDEF(InstObjXObj,		kXObj,			400),	// D4
 	XLIBDEF(IsCD,				kXObj,			300),	// D3
@@ -402,6 +410,7 @@ static const struct XLibProto {
 	XLIBDEF(MovieIdxXObj,		kXObj,			400),	// D4
 	XLIBDEF(MovUtilsXObj,		kXObj,			400),	// D4
 	XLIBDEF(MSFile,             kXObj,          400),   // D4
+	XLIBDEF(MUtilsXObj,			kXObj,			400),	// D4
 	XLIBDEF(MuiXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(MyFolderXObj,			kXObj,					400),	// D4
 	XLIBDEF(MystIsleXObj,		kXObj,			400),	// D4
@@ -417,6 +426,7 @@ static const struct XLibProto {
 	XLIBDEF(PalXObj,			kXObj,			400),	// D4
 	XLIBDEF(PanoMovieXCMD,		kXObj,			400),	// D4
 	XLIBDEF(PanelXObj,			kXObj,			200),	// D2
+	XLIBDEF(PathsXObj,			kXObj,			400),	// D4
 	XLIBDEF(PharaohsXObj,		kXObj,			400),	// D4
 	XLIBDEF(PlaySoundMovieXObj,			kXObj,					400),	// D4
 	XLIBDEF(PopUpMenuXObj,		kXObj,			200),	// D2
@@ -429,6 +439,7 @@ static const struct XLibProto {
 	XLIBDEF(QTCatMoviePlayerXObj,kXObj,			400),	// D4
 	XLIBDEF(QTMovie,			kXObj,			400),	// D4
 	XLIBDEF(QTSupport,			kXObj,			600),	// D4
+	XLIBDEF(QTToolsXObj,			kXObj,			400),	// D4
 	XLIBDEF(QTVR,				kXObj,			400),	// D4
 	XLIBDEF(QTVersionXFCN,			kXObj,					300),	// D3
 	XLIBDEF(QtvrxtraXtra,		kXtraObj,		500),	// D5
@@ -489,6 +500,7 @@ static const struct XLibProto {
 	XLIBDEF(XModuleXObj,		kXObj,			400),	// D4
 	XLIBDEF(XPlayPACoXFCN,		kXObj,			300),	// D3
 	XLIBDEF(XPrintXObj,		kXObj,			400),	// D4
+	XLIBDEF(XRayXObj,			kXObj,			400),	// D4
 	XLIBDEF(XSoundXFCN,			kXObj,			400),	// D4
 	XLIBDEF(XWINXObj,			kXObj,			300),	// D3
 	XLIBDEF(XioXObj,			kXObj,			400),	// D3

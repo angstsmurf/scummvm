@@ -81,6 +81,7 @@ MODULE_OBJS = \
 	lingo/xlibs/c/colorcursorxobj.o \
 	lingo/xlibs/c/colorxobj.o \
 	lingo/xlibs/c/consumer.o \
+	lingo/xlibs/c/curanim.o \
 	lingo/xlibs/c/cursorxobj.o \
 	lingo/xlibs/d/darkenscreen.o \
 	lingo/xlibs/d/dateutil.o \
@@ -127,6 +128,7 @@ MODULE_OBJS = \
 	lingo/xlibs/h/henry.o \
 	lingo/xlibs/h/henry10.o \
 	lingo/xlibs/h/hitmap.o \
+	lingo/xlibs/i/imgtools.o \
 	lingo/xlibs/i/inixobj.o \
 	lingo/xlibs/i/instobj.o \
 	lingo/xlibs/i/iscd.o \
@@ -152,6 +154,7 @@ MODULE_OBJS = \
 	lingo/xlibs/m/movieidxxobj.o \
 	lingo/xlibs/m/movutils.o \
 	lingo/xlibs/m/msfile.o \
+	lingo/xlibs/m/mutils.o \
 	lingo/xlibs/m/myfolder.o \
 	lingo/xlibs/m/mystisle.o \
 	lingo/xlibs/o/openbleedwindowiixcmd.o \
@@ -161,6 +164,7 @@ MODULE_OBJS = \
 	lingo/xlibs/p/palxobj.o \
 	lingo/xlibs/p/panel.o \
 	lingo/xlibs/p/panomovie.o \
+	lingo/xlibs/p/paths.o \
 	lingo/xlibs/p/pharaohs.o \
 	lingo/xlibs/p/playsoundmoviexobj.o \
 	lingo/xlibs/p/popupmenuxobj.o \
@@ -173,6 +177,7 @@ MODULE_OBJS = \
 	lingo/xlibs/q/qtcatmovieplayerxobj.o \
 	lingo/xlibs/q/qtmovie.o \
 	lingo/xlibs/q/qtsupport.o \
+	lingo/xlibs/q/qttools.o \
 	lingo/xlibs/q/qtversionxfcn.o \
 	lingo/xlibs/q/qtvr.o \
 	lingo/xlibs/q/quicktime.o \
@@ -216,6 +221,7 @@ MODULE_OBJS = \
 	lingo/xlibs/x/xplayanim.o \
 	lingo/xlibs/x/xplaypacoxfcn.o \
 	lingo/xlibs/x/xprint.o \
+	lingo/xlibs/x/xray.o \
 	lingo/xlibs/x/xsoundxfcn.o \
 	lingo/xlibs/x/xwin.o \
 	lingo/xlibs/y/yasix.o \

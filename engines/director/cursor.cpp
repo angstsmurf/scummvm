@@ -368,6 +368,18 @@ bool Cursor::readFromExe(const Common::Path &path, uint16 resourceId) {
 	return true;
 }
 
+void Cursor::setImage(Graphics::Cursor *image, const Common::String &name) {
+	Common::SharedPtr<Graphics::WinCursorGroup> group(new Graphics::WinCursorGroup());
+	Graphics::WinCursorGroup::CursorItem item;
+	item.id = name;
+	item.cursor = image;
+	group->cursors.push_back(item);
+
+	resetCursor(Graphics::kMacCursorCustom, true, Datum(name));
+	_winCursorGroup = group;
+	_winCursor = image;
+}
+
 void Cursor::resetCursor(Graphics::MacCursorType type, bool shouldClear, Datum resId) {
 	if (shouldClear)
 		clear();
