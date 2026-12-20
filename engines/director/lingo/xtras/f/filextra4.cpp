@@ -35,6 +35,7 @@
  * Loewenzahn 1 (D10, v2.0)
  * TKKG 11 / 13 / 14
  * Oscar the Balloonist Flies into the Mountains
+ * Paula en Egipto (FileXtra3)
  *
  **************************************************/
 
@@ -90,6 +91,10 @@ fx_VolumesToList object me
 fx_ErrorNumber object me
 fx_ErrorString object me
 
+FileXtra3 (v3.0 of 30-Oct-2000) has the same methods, without
+fx_FileGetModNumber, fx_FolderRename, fx_FolderGetWriteState,
+fx_FolderSetWriteState and fx_VolumeSelectDialog.
+
  */
 
 namespace Director {
@@ -97,6 +102,7 @@ namespace Director {
 const char *FileXtra4Xtra::xlibName = "FileXtra4";
 const XlibFileDesc FileXtra4Xtra::fileNames[] = {
 	{ "filextra4",   nullptr },
+	{ "filextra3",   nullptr },
 	{ nullptr,        nullptr },
 };
 
@@ -175,20 +181,22 @@ Datum FileXtra4XtraObject::getProp(const Common::String &propName) {
 }
 
 void FileXtra4Xtra::open(ObjectType type, const Common::Path &path) {
+	// The library is already in the list of open ones
+	const char *name = g_lingo->_openXLibs.contains(xlibName) ? xlibName : "FileXtra3";
     FileXtra4XtraObject::initMethods(xlibMethods);
     FileXtra4XtraObject *xobj = new FileXtra4XtraObject(type);
     if (type == kXtraObj) {
-        g_lingo->_openXtras.push_back(xlibName);
+        g_lingo->_openXtras.push_back(name);
 		g_lingo->_openXtraObjects.push_back(xobj);
 	}
-    g_lingo->exposeXObject(xlibName, xobj);
+    g_lingo->exposeXObject(name, xobj);
     g_lingo->initBuiltIns(xlibBuiltins);
 }
 
 void FileXtra4Xtra::close(ObjectType type) {
     FileXtra4XtraObject::cleanupMethods();
     g_lingo->_globalvars[xlibName] = Datum();
-
+    g_lingo->_globalvars["FileXtra3"] = Datum();
 }
 
 void FileXtra4Xtra::m_new(int nargs) {
