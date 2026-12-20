@@ -198,6 +198,7 @@
 #include "director/lingo/xtras/m/mbox.h"
 #include "director/lingo/xtras/m/mmapi.h"
 #include "director/lingo/xtras/m/mui.h"
+#include "director/lingo/xtras/n/netavail.h"
 #include "director/lingo/xtras/n/netlingo.h"
 #include "director/lingo/xtras/o/openurl.h"
 #include "director/lingo/xtras/o/oscheck.h"
@@ -439,6 +440,7 @@ static const struct XLibProto {
 	XLIBDEF(ScreenWidthXFCN,	kXObj,			300),	// D3
 	XLIBDEF(SerialPortXObj,		kXObj,			200),	// D2
 	XLIBDEF(SetBleedWindowColorXCMD,kXObj,		300),	// D3
+	XLIBDEF(NetAvailXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SetMouseXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(SmackerXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(ShelXObj,			kXObj,			400),	// D4
