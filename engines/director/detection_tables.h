@@ -5117,6 +5117,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	// Windows version on the same disc is not Director
 	MACGAME1("jmmd", "", "Just Me & My Dad", "ea646eccc9a53f44ce082459d4809a06", 486710, 400),
+	MACGAME1("jmmd", "", "Just Me & My Dad", "e79f10c7e39124cd726df6c7f24a2c1a", 489846, 400),
 
 	// Bilingual English & Spanish
 	MACGAME2("journey2life", "", "The Journey to Life", "bcd3c718db258701496b3c5bcb827ef2", 483518,
