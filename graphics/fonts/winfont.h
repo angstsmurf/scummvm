@@ -72,6 +72,7 @@ public:
 	int getStyle() const;
 
 	int getFontSizeInPointsAtDPI(const int dpi) const;
+	int getEmHeight() const { return _pixHeight - _internalLeading; }	//< pixels, the size Windows picks a font by
 
 	static WinFont *scaleFont(const WinFont *src, int newSize);
 private:
@@ -87,6 +88,7 @@ private:
 	uint16 _maxWidth;
 	uint16 _ascent;
 	uint16 _sizeInPoints;
+	uint16 _internalLeading;
 	uint16 _dpi;
 	byte _firstChar;
 	byte _lastChar;

@@ -43,6 +43,7 @@ WinFont::~WinFont() {
 void WinFont::close() {
 	_pixHeight = 0;
 	_sizeInPoints = 0;
+	_internalLeading = 0;
 	_dpi = 0;
 	_maxWidth = 0;
 	_firstChar = 0;
@@ -218,7 +219,7 @@ bool WinFont::loadFromFNT(Common::SeekableReadStream &stream) {
 	_dpi = vertRes;
 
 	_ascent = stream.readUint16LE();
-	/* uint16 internalLeading = */ stream.readUint16LE();
+	_internalLeading = stream.readUint16LE();
 	/* uint16 externalLeading = */ stream.readUint16LE();
 	_italic = stream.readByte();
 	_underline = stream.readByte();
