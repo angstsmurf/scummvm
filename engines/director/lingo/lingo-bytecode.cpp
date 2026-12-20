@@ -116,6 +116,7 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0x6b, LC::cb_v4theentitypushnolib, "b" },
 	{ 0x6c, LC::cb_v4theentityassignnolib, "b" },
 	{ 0x6e, LC::c_intpush,		"B" },	// D8 pushInt16
+	{ 0x70, LC::cb_objectfieldpush, "bN" },	// D8 getChainedProp
 	{ 0x6f, LC::c_intpush,		"B" },	// D8 pushInt32
 	{ 0x72, LC::cb_toplevelproppush, "bN" },	// D10 getTopLevelProp (_movie, _player...)
 
@@ -162,6 +163,7 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0xae, LC::c_intpush,		"W" },	// D8 pushInt16
 	{ 0xaf, LC::c_intpush,		"W" },	// D8 pushInt32
 	{ 0xb2, LC::cb_toplevelproppush, "wN" },
+	{ 0xb0, LC::cb_objectfieldpush, "wN" },
 	{ 0, nullptr, nullptr }
 };
 
