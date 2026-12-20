@@ -259,6 +259,25 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId)
 	_version = g_director->getVersion();
 }
 
+// A picture member (type 5): a PICT, drawn from its top left corner
+BitmapCastMember *BitmapCastMember::createPictureMember(Cast *cast, uint16 castId, Common::SeekableReadStream *pict) {
+	BitmapCastMember *member = new BitmapCastMember(cast, castId);
+	member->_isPict = true;
+	member->_external = true;	// remap the palette
+	member->_loaded = false;
+	if (pict && pict->size() > 10) {
+		pict->seek(2);
+		int top = pict->readSint16BE();
+		int left = pict->readSint16BE();
+		int bottom = pict->readSint16BE();
+		int right = pict->readSint16BE();
+		if (bottom > top && right > left)
+			member->_initialRect = Common::Rect(right - left, bottom - top);
+		pict->seek(0);
+	}
+	return member;
+}
+
 BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId, Image::ImageDecoder *img, uint8 flags1)
 	: CastMember(cast, castId) {
 	_type = kCastBitmap;
@@ -804,6 +823,25 @@ void BitmapCastMember::load() {
 
 	_needsReload = false;
 
+	if (_isPict) {
+		for (auto &it : _children) {
+			if (it.tag != MKTAG('P', 'I', 'C', 'T'))
+				continue;
+			Common::ScopedPtr<Common::SeekableReadStream> pict(_cast->getResource(it.tag, it.index));
+			Image::PICTDecoder decoder;
+			if (pict && pict->size() > 10 && decoder.loadStream(*pict)) {
+				bool wasChanged = _isChanged;
+				setPicture(decoder, true);
+				_isChanged = wasChanged;
+				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
+				_regX = _regY = 0;
+			}
+			break;
+		}
+		_loaded = true;
+		return;
+	}
+
 	uint32 tag = _tag;
 	uint16 imgId = _castId;
 	uint16 realId = 0;
@@ -1346,7 +1384,10 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			// This is a random PICT from somewhere,
 			// set the external flag so we remap the palette.
 			_external = true;
-			if (g_director->getVersion() < 500 && d.u.picture->_hasRect) {
+			if (_isPict) {
+				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
+				_regX = _regY = 0;
+			} else if (g_director->getVersion() < 500 && d.u.picture->_hasRect) {
 				// D4 copies the source member's rect and centres the
 				// registration point in it, rounded down, ignoring the
 				// source's own registration point (T_PICT01). Vince Collins'
@@ -1486,7 +1527,7 @@ uint32 BitmapCastMember::getCastDataSize() {
 
 bool BitmapCastMember::canWriteCastData() {
 	// writeCastData() only knows the D4/D5 layout
-	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer600;
+	return !_isPict && _cast->_version >= kFileVer400 && _cast->_version < kFileVer600;
 }
 
 void BitmapCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {

@@ -1806,10 +1806,19 @@ void Cast::loadCastData(Common::SeekableReadStreamEndian &stream, uint16 id, Res
 		debugC(3, kDebugLoading, "Cast::loadCastData(): loading kCastPalette (%d children)", res->children.size());
 		target = new PaletteCastMember(this, id, castStream, _version);
 		break;
-	case kCastPicture:
-		warning("BUILDBOT: STUB: Cast::loadCastData(): kCastPicture (id=%d, %d children)! This will be missing from the movie and may cause problems", id, res->children.size());
-		castInfoSize = 0;
+	case kCastPicture: {
+		debugC(3, kDebugLoading, "Cast::loadCastData(): loading kCastPicture (%d children)", res->children.size());
+		Common::ScopedPtr<Common::SeekableReadStream> pict;
+		for (auto &it : res->children) {
+			if (it.tag == MKTAG('P', 'I', 'C', 'T')) {
+				pict.reset(getResource(it.tag, it.index));
+				break;
+			}
+		}
+		target = BitmapCastMember::createPictureMember(this, id, pict.get());
+		castStream.skip(castDataSizeToRead);
 		break;
+	}
 	case kCastMovie:
 		debugC(3, kDebugLoading, "Cast::loadCastData(): loading kCastMovie (id=%d, %d children)",  id, res->children.size());
 		target = new MovieCastMember(this, id, castStream, _version);

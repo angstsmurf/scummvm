@@ -64,6 +64,8 @@ public:
 	void load() override;
 	void unload() override;
 
+	static BitmapCastMember *createPictureMember(Cast *cast, uint16 castId, Common::SeekableReadStream *pict);
+
 	PictureReference *getPicture() const;
 	void setPicture(PictureReference &picture);
 	// D4 set the picture: cut white rows and columns off the edges, moving _initialRect with them
@@ -85,6 +87,7 @@ public:
 	bool canWriteCastData() override;
 	uint32 getBITDResourceSize();
 
+	bool _isPict = false;	// a picture member, see createPictureMember()
 	Picture *_picture = nullptr;
 	Graphics::Surface *_ditheredImg;
 	Graphics::Surface *_matte;
