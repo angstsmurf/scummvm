@@ -68,6 +68,8 @@ public:
 	void setChannel(Channel *channel);
 	void startVideo();
 	void startPendingVideo();
+	// A new file waits for the next update of the stage to start playing
+	bool isStartPending() const { return _startPending && !_pausedAtStart; }
 	void stopVideo();
 	void rewindVideo();
 	bool endOfVideo();

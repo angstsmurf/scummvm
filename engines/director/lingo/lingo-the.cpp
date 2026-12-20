@@ -1889,6 +1889,11 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 		// Director 7 always returns a float
 		if (g_director->getVersion() < 700 && ABS(channel->_movieRate - round(channel->_movieRate)) < 0.000001) {
 			d = Datum((int)round(channel->_movieRate));
+		} else if (channel->_movieRate == 0.0 && sprite->_cast && sprite->_cast->_type == kCastDigitalVideo &&
+				((DigitalVideoCastMember *)sprite->_cast)->isStartPending()) {
+			// D7 reads 1 for a video that a new fileName starts with the
+			// next update of the stage; D4 reads 0 until then (T_DVID08)
+			d = Datum(1.0);
 		} else {
 			d = Datum(channel->_movieRate);
 		}
