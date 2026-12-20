@@ -795,7 +795,13 @@ Graphics::MacWidget *DigitalVideoCastMember::createWidget(Common::Rect &bbox, Ch
 
 		if (frame->getPixels()) {
 			// Video should have the dithering palette set, decode using whatever palette we have now
-			_lastFrame = frame->convertTo(g_director->_pixelformat, _ditheringPalette);
+			if (g_director->_pixelformat.bytesPerPixel == 1 && frame->format.bytesPerPixel != 1) {
+				// This codec cannot dither on its own, like Indeo 3 in an AVI
+				// (STAR.AVI in Mega Puzzle Pack)
+				_lastFrame = frame->convertTo(g_director->_pixelformat, nullptr, 0, _ditheringPalette, 256);
+			} else {
+				_lastFrame = frame->convertTo(g_director->_pixelformat, _ditheringPalette);
+			}
 			_frameStale = false;
 		} else {
 			warning("DigitalVideoCastMember::createWidget(): frame has no pixel data");
