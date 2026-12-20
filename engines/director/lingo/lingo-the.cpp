@@ -2319,8 +2319,8 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 		break;
 	case kTheMovieTime:
 		// While a video is paused, the new time can be read back once the
-		// stage has been drawn. Checked in D4 for Windows.
-		if (g_director->getVersion() < 400 || g_director->getVersion() >= 500 || channel->_movieRate != 0.0)
+		// stage has been drawn. Checked in D4 and D5 for Windows.
+		if (g_director->getVersion() < 400 || g_director->getVersion() >= 600 || channel->_movieRate != 0.0)
 			channel->_movieTime = d.asInt();
 		if (sprite->_cast && sprite->_cast->_type == kCastDigitalVideo) {
 			((DigitalVideoCastMember *)sprite->_cast)->setChannel(channel);
