@@ -908,7 +908,12 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			uint16 spriteId = score->getSpriteIDFromPos(pos,
 				g_director->getVersion() >= 400 && g_director->getVersion() < 500);
 			if (spriteId) {
-				d = score->getSpriteById(spriteId)->_castId.toMultiplex();
+				// D5 gives the number the castNum of the sprite gives: a
+				// member of another castLib is multiplexed, or keeps its old
+				// shared cast number in a movie updated from D4 (T_ROLL01 in D5-unit)
+				CastMemberID castId = score->getSpriteById(spriteId)->_castId;
+				int legacy = g_director->getVersion() >= 500 ? movie->legacyMemberNumber(castId) : 0;
+				d = legacy > 0 ? legacy : castId.toMultiplex();
 			} else {
 				d = -1;
 			}
