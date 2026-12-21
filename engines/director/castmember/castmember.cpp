@@ -27,6 +27,7 @@
 #include "director/movie.h"
 #include "director/score.h"
 #include "director/castmember/castmember.h"
+#include "director/castmember/digitalvideo.h"
 #include "director/castmember/script.h"
 #include "director/lingo/lingo-the.h"
 #include "director/util.h"
@@ -204,6 +205,9 @@ Datum CastMember::getField(int field) {
 	case kTheCastType:
 	case kTheType:
 		d = Common::String(castType2str(_type));
+		// A member of the QuickTime Asset Xtra (T_DVID50 in real D7)
+		if (_type == kCastDigitalVideo && ((DigitalVideoCastMember *)this)->_fromXtra)
+			d = Common::String("quickTimeMedia");
 		if (g_director->getVersion() >= 500 && _type == kCastText) {
 			// D5 changes this from "text" to "field"
 			d = Common::String("field");

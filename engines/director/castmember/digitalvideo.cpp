@@ -209,6 +209,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId, Digita
 	_useLinkedPath = source._useLinkedPath;
 	_frameRateType = source._frameRateType;
 	_videoType = source._videoType;
+	_fromXtra = source._fromXtra;
 
 	_frameRate = source._frameRate;
 	_getFirstFrame = source._getFirstFrame;
@@ -267,6 +268,7 @@ enum {
 CastMember *DigitalVideoCastMember::createFromXtra(Cast *cast, uint16 castId, XtraCastMember *xtra) {
 	DigitalVideoCastMember *dv = new DigitalVideoCastMember(cast, castId);
 	dv->_qtmovie = true;
+	dv->_fromXtra = true;
 	const Common::Array<byte> &data = xtra->getXtraData();
 	if (data.size() >= 8 && READ_BE_UINT16(&data[2]) <= 0x1007) {
 		// The QuickTime 3 Asset Xtra of Director 6 keeps its flags in

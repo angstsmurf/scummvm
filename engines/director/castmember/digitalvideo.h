@@ -132,6 +132,7 @@ public:
 	bool _showControls;
 	bool _directToStage;
 	bool _avimovie, _qtmovie;
+	bool _fromXtra = false;	// a #quickTimeMedia member of the QuickTime Asset Xtra
 	bool _dirty;
 	bool _emptyFile;
 	bool _useLinkedPath;
