@@ -387,6 +387,22 @@ static bool isD4orD5() {
 	return g_director->getVersion() >= 400 && g_director->getVersion() < 600;
 }
 
+// The same rules, measured in D6 for Windows too (T_DVID13 passes in the
+// real 6.0.2 projector with QuickTime 2.1.1)
+static bool isD4toD6() {
+	return g_director->getVersion() >= 400 && g_director->getVersion() < 700;
+}
+
+// D6 for Windows plays QuickTime direct to stage: the directToStage of a
+// QuickTime member reads 1 and can't be cleared, a Video for Windows one
+// keeps its own. Changed to a video for Windows, the member keeps the 1.
+// Checked in the 6.0.2 projector with QuickTime 2.1.1 (T_DVID07).
+bool DigitalVideoCastMember::isQuickTimeDirectToStage() {
+	return g_director->getPlatform() == Common::kPlatformWindows &&
+		g_director->getVersion() >= 600 && g_director->getVersion() < 700 &&
+		_videoType != kDVVideoForWindows;
+}
+
 bool DigitalVideoCastMember::loadVideoFromCast() {
 	// Once Lingo has set the fileName, it takes precedence over any
 	// alias stored in the embedded MooV resource
@@ -1056,13 +1072,13 @@ void DigitalVideoCastMember::setStartTime(int stamp) {
 
 	// In D4 and D5, only a playing movie moves, and only if it's now outside of its
 	// segment. A paused one moves when it's started. Checked in D4 and D5 for Windows.
-	if (isD4orD5() && (_channel->_movieRate == 0.0 || !isOutsideSegment()))
+	if (isD4toD6() && (_channel->_movieRate == 0.0 || !isOutsideSegment()))
 		return;
 
 	seekMovie(stamp);
 
 	// The movieTime shows it at once
-	if (isD4orD5())
+	if (isD4toD6())
 		_channel->updateVideoTime();
 }
 
@@ -1098,7 +1114,7 @@ void DigitalVideoCastMember::setMovieTime(int units) {
 	// movieTime and duration are always in scaling units (1/digitalVideoTimeScale)
 
 	// A playing movie can't go before its startTime. Checked in D4 and D5 for Windows.
-	if (isD4orD5() && _channel && _channel->_movieRate != 0.0)
+	if (isD4toD6() && _channel && _channel->_movieRate != 0.0)
 		units = MAX(units, _channel->_startTime);
 
 	_video->seek(timestampFor(units));
@@ -1140,10 +1156,10 @@ void DigitalVideoCastMember::setMovieRate(double rate) {
 		if (!_video->isPlaying())
 			_video->start();
 
-		if (shouldRewindOnPlay() || (isD4orD5() && isOutsideSegment())) {
+		if (shouldRewindOnPlay() || (isD4toD6() && isOutsideSegment())) {
 			rewindVideo();
 			// The movieTime shows it at once
-			if (isD4orD5())
+			if (isD4toD6())
 				_channel->updateVideoTime();
 		}
 	}
@@ -1336,7 +1352,7 @@ Datum DigitalVideoCastMember::getField(int field) {
 		d.type = SYMBOL;
 		break;
 	case kTheDirectToStage:
-		d = _directToStage;
+		d = _directToStage || isQuickTimeDirectToStage();
 		break;
 	case kTheDuration:
 		// sometimes, we will get duration before we start video.
@@ -1433,10 +1449,12 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 
 		// Update the filename, then force the video to be replaced.
 		// An unstretched sprite is drawn at the size of the new video.
+		if (isQuickTimeDirectToStage())
+			_directToStage = true;
 		CastMember::setField(field, d);
 		if (_needsReload) {
 			CastMemberInfo *info = _cast->getCastMemberInfo(_castId);
-			if (isD4orD5() && info && info->fileName.empty()) {
+			if (isD4toD6() && info && info->fileName.empty()) {
 				// The duration is 0 now, the size stays
 				delete _video;
 				_video = nullptr;
@@ -1446,7 +1464,7 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 					_channel->_movieRate = 0.0;
 					_channel->_movieTime = 0;
 				}
-			} else if (isD4orD5() && g_director->getPlatform() == Common::kPlatformWindows && info && info->directory.empty()) {
+			} else if (isD4toD6() && g_director->getPlatform() == Common::kPlatformWindows && info && info->directory.empty()) {
 				// A name without a path gets that of the movie
 				info->directory = g_director->getCurrentAbsolutePath();
 				if (!info->directory.empty() && info->directory.lastChar() == g_director->_dirSeparator)
@@ -1495,7 +1513,7 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 		if (_enableVideo != (bool)d.asInt()) {
 			_enableVideo = (bool)d.asInt();
 			setModified(true);
-			if (!_channel || !isD4orD5() || !_video || !_video->isVideoLoaded())
+			if (!_channel || !isD4toD6() || !_video || !_video->isVideoLoaded())
 				return;
 			if (!_enableVideo) {
 				// This plays the movie from the beginning, also a paused

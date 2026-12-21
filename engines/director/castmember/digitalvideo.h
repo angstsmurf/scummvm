@@ -60,6 +60,7 @@ public:
 
 	bool isModified() override;
 	bool isOutsideSegment();
+	bool isQuickTimeDirectToStage();
 	void drawLastFrame(Graphics::ManagedSurface *target, const Common::Rect &bbox);
 	Graphics::MacWidget *createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) override;
 
