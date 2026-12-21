@@ -215,6 +215,7 @@ MODULE_OBJS = \
 	lingo/xlibs/w/window.o \
 	lingo/xlibs/w/wininfo.o \
 	lingo/xlibs/w/winxobj.o \
+	lingo/xlibs/x/redeyexsound.o \
 	lingo/xlibs/x/xcmdglue.o \
 	lingo/xlibs/x/xio.o \
 	lingo/xlibs/x/xmodule.o \

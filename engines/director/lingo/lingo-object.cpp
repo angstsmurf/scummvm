@@ -181,6 +181,7 @@
 #include "director/lingo/xlibs/w/window.h"
 #include "director/lingo/xlibs/w/wininfo.h"
 #include "director/lingo/xlibs/w/winxobj.h"
+#include "director/lingo/xlibs/x/redeyexsound.h"
 #include "director/lingo/xlibs/x/xcmdglue.h"
 #include "director/lingo/xlibs/x/xio.h"
 #include "director/lingo/xlibs/x/xmodule.h"
@@ -457,6 +458,7 @@ static const struct XLibProto {
 	XLIBDEF(QuitDialogXFCN,		kXObj,			300),	// D3
 	XLIBDEF(ReadPICSXObj,		kXObj,			400),	// D4
 	XLIBDEF(RearWindowXObj,		kXObj,			300),	// D3
+	XLIBDEF(RedEyeXSoundXObj,	kXObj,			400),	// D4
 	XLIBDEF(RegisterComponent,	kXObj,			400),	// D4
 	XLIBDEF(RegistryReaderXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(RemixXCMD,			kXObj,			300),	// D3
