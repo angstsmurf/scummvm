@@ -160,8 +160,9 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 		event.channelId = spriteId;
 	}
 	bool pressedMember = false;
-	const bool isD4orD5 = _vm->getVersion() >= 400 && _vm->getVersion() < 600;
-	if (_vm->getVersion() >= 400 && _vm->getVersion() < 600 &&
+	// Real D6 handles clicks as D4 and D5 do (T_MUPT01-04, T_SEL01 in D6-unit)
+	const bool isD4orD5 = _vm->getVersion() >= 400 && _vm->getVersion() < 700;
+	if (isD4orD5 &&
 			(event.eventHandlerSourceType == kSpriteHandler || event.eventHandlerSourceType == kCastHandler)) {
 		// A mouseDown that the mouseDownScript keeps with dontPassEvent leaves
 		// the mouseUp to the frame and movie scripts in D4 and D5 (T_MUPT03). The text
@@ -388,11 +389,11 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 			}
 			if ((event.event == kEventKeyUp) || (event.event == kEventKeyDown))
 				targetCast = _currentKeyDownCastID;
-			// D4, D5 and D7 take the member under the mouse at mouseUp as well
+			// D4 to D7 take the member under the mouse at mouseUp as well
 			// (T_MUPT03, T_MUPT04). When a mouseDown handler went to another frame, D4
 			// keeps the one that was pressed (T_EVNT06, T_EVNT08).
 			bool currentMember = (_vm->getVersion() >= 700 ||
-					(_vm->getVersion() >= 400 && _vm->getVersion() < 600 && !_mouseDownWent)) &&
+					(_vm->getVersion() >= 400 && !_mouseDownWent)) &&
 				(event.event == kEventMouseUp || event.event == kEventRightMouseUp);
 			if ((event.event == kEventMouseDown) || (event.event == kEventRightMouseDown) ||
 				(event.event == kEventMouseEnter) || (event.event == kEventMouseLeave) || currentMember) {
@@ -544,7 +545,7 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 	// the release then sends nothing, not even to the mouseUpScript or to
 	// the sprite under the mouse (T_MUPT01 in D4-unit and D5-unit). In The Apartment's
 	// Gravity Ball, dropping the ball over the Back button went back.
-	if (event == kEventMouseUp && _vm->getVersion() >= 400 && _vm->getVersion() < 600 &&
+	if (event == kEventMouseUp && _vm->getVersion() >= 400 && _vm->getVersion() < 700 &&
 			_currentMouseDownSpriteImmediate)
 		return;
 
@@ -665,15 +666,21 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 			_mouseDownInMovie = true;
 			// The release can be queued before this press is handled
 			_currentMouseDownSpriteImmediate = sprite && sprite->_immediate;
-			_mouseDownPending = _vm->getVersion() >= 400 && _vm->getVersion() < 600 && !_currentMouseDownSpriteImmediate;
+			_mouseDownPending = _vm->getVersion() >= 400 && _vm->getVersion() < 700 && !_currentMouseDownSpriteImmediate;
 			_mouseUpDuringDown = false;
 		} else if (event == kEventMouseUp) {
 			_mouseUpDuringDown = _mouseDownPending;
+			// D6 sends that release to the behaviors of the pressed
+			// sprite too (T_MUPT04 in D6-unit)
+			if (_vm->getVersion() >= 600 && _vm->getVersion() < 700 && targetId == 0 &&
+					_mouseUpDuringDown && !_mouseDownWent && _currentMouseDownChannelId &&
+					_mouseDownFrame == _score->getCurrentFrameNum())
+				pointedSpriteId = _currentMouseDownChannelId;
 		}
 		//
 		// The same goes for the release of a press in an editable field, in D4
-		// and D5 (T_SEL01).
-		if (event == kEventMouseUp && _vm->getVersion() < 600 &&
+		// to D6 (T_SEL01).
+		if (event == kEventMouseUp && _vm->getVersion() < 700 &&
 				(!_mouseDownInMovie || _mouseDownInField)) {
 			_mouseDownInField = false;
 			queue.push(LingoEvent(event, eventId, kFrameHandler, false, pos));
@@ -685,21 +692,34 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		case kEventKeyUp:
 		case kEventKeyDown:
 		case kEventMouseUp:
-			// D4 and D5 send a release over an immediate sprite to it as usual
-			if (sprite && sprite->_immediate && !(event == kEventMouseUp && _vm->getVersion() < 600)) {
+			// D4 to D6 send a release over an immediate sprite to it as usual
+			if (sprite && sprite->_immediate && !(event == kEventMouseUp && _vm->getVersion() < 700)) {
 				break;
 			}
 			// fall through
 		case kEventMouseDown:
 			if (event == kEventMouseDown && sprite && sprite->_immediate) {
-				queue.push(LingoEvent(kEventMouseDown, eventId, kSpriteHandler, false, pos, spriteId));
+				// D6+ sprites hold behaviors, each one gets the event
+				// (T_MUPT01, T_HILT01 in D6-unit)
+				auto pushSpriteHandlers = [&](LEvent ev, int id) {
+					Channel *channel = _vm->getVersion() >= 600 ? _score->getChannelById(spriteId) : nullptr;
+					if (!channel) {
+						queue.push(LingoEvent(ev, id, kSpriteHandler, false, pos, spriteId));
+						return;
+					}
+					for (uint i = 0; i < channel->scriptInstances().size(); i++) {
+						bool passThrough = (i != channel->scriptInstances().size() - 1);
+						queue.push(LingoEvent(ev, id, kSpriteHandler, passThrough, pos, spriteId, i));
+					}
+				};
+				pushSpriteHandlers(kEventMouseDown, eventId);
 				queue.push(LingoEvent(kEventMouseDown, eventId, kCastHandler, false, pos, spriteId));
 				_nextEventId++;
 				int mouseUpEventId = _nextEventId;
-				// D4 and D5 run the mouseUpScript at the press as well (T_MUPT01)
-				if (_vm->getVersion() < 600)
+				// D4 to D6 run the mouseUpScript at the press as well (T_MUPT01)
+				if (_vm->getVersion() < 700)
 					queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kPrimaryHandler, true, pos));
-				queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kSpriteHandler, false, pos, spriteId));
+				pushSpriteHandlers(kEventMouseUp, mouseUpEventId);
 				queue.push(LingoEvent(kEventMouseUp, mouseUpEventId, kCastHandler, false, pos, spriteId));
 				break;
 			}
@@ -971,7 +991,9 @@ void Lingo::processEvents(Common::Queue<LingoEvent> &queue, bool isInputEvent) {
 	while (!chain.empty() || !queue.empty()) {
 		LingoEvent el = chain.empty() ? queue.pop() : chain.pop();
 
-		if (isInputEvent && el.event != kEventMouseDown)
+		// A release that D6+ queued unresolved has to be seen while the
+		// press is still pending (T_MUPT04 in D6-unit)
+		if (isInputEvent && el.event != kEventMouseDown && el.eventHandlerSourceType != kUnresolvedHandler)
 			movie->_mouseDownPending = false;
 
 		if (sc->_playState == kPlayStopped && el.event != kEventStopMovie)

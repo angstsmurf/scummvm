@@ -185,13 +185,13 @@ void DirectorEngine::processEventQUIT() {
 	}
 }
 
-// Until D5, the mouse button going down in an editable field starts a loop
-// that follows the mouse until the release (T_SEL01 in D4-unit and D5-unit).
-// The movies stand still meanwhile, once the mouseDown handlers are done, and
-// Lingo sees the old selection until the loop ends. D6 and later were not
+// Until D6, the mouse button going down in an editable field starts a loop
+// that follows the mouse until the release (T_SEL01 in D4-unit, D5-unit and
+// D6-unit). The movies stand still meanwhile, once the mouseDown handlers are
+// done, and Lingo sees the old selection until the loop ends. D7 was not
 // checked.
 bool DirectorEngine::isTrackingFieldClick() const {
-	if (getVersion() >= 600)
+	if (getVersion() >= 700)
 		return false;
 	Graphics::MacWidget *widget = _wm->getActiveWidget();
 	return widget && widget->isEditable() && widget->isTrackingClick();

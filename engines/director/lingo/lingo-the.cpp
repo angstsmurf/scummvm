@@ -1136,7 +1136,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 				// same span of the text (The Apartment's "Selecting
 				// Text" test selects a sentence that crosses one).
 				Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
-				bool tracking = _vm->getVersion() < 600 && text->isTrackingClick();
+				bool tracking = _vm->getVersion() < 700 && text->isTrackingClick();
 				Common::U32String sel = tracking ? text->getSelectionBeforeClick() : text->getSelection(false, true);
 				for (uint i = 0; i < sel.size(); i++) {
 					if (sel[i] == '\n')
@@ -1155,7 +1155,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			if (channel->_widget) {
 				Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
 				bool start = entity == kTheSelStart;
-				if (_vm->getVersion() < 600 && text->isTrackingClick())
+				if (_vm->getVersion() < 700 && text->isTrackingClick())
 					d = (int)text->getSelectionIndexBeforeClick(start);
 				else
 					d = (int)text->getSelectionIndex(start);
