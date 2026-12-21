@@ -226,6 +226,8 @@ public:
 	// moveableSprite, by action number
 	Common::HashMap<uint16, ActionType> _immediateActions;
 	Datum _scriptChannelScriptInstance;
+	// The frame script of a spanless script channel that it was made from
+	CastMemberID _scriptChannelScriptMember;
 
 	Common::Array<Frame *> _scoreCache;
 

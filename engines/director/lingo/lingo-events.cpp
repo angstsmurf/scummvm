@@ -1167,8 +1167,11 @@ void Score::killScriptInstances(int frameNum) {
 	if (_version < kFileVer600) // No-op for early Directors
 		return;
 
-	if (frameNum < _currentFrame->_mainChannels.scriptSpriteInfo.startFrame ||
-	    frameNum > _currentFrame->_mainChannels.scriptSpriteInfo.endFrame) {
+	// A script channel without a span (see createScriptInstances()) keeps
+	// its instance until a frame with another script is loaded
+	if (_currentFrame->_mainChannels.scriptSpriteInfo.startFrame > 0 &&
+	    (frameNum < _currentFrame->_mainChannels.scriptSpriteInfo.startFrame ||
+	    frameNum > _currentFrame->_mainChannels.scriptSpriteInfo.endFrame)) {
 		if (_scriptChannelScriptInstance.type == OBJECT) {
 			_scriptChannelScriptInstance = Datum();
 			debugC(1, kDebugLingoExec, "Score::killScriptInstances(): Killed script instances for script channel. frame %d [%d-%d]",
@@ -1287,16 +1290,35 @@ void Score::createScriptInstances(int frameNum) {
 	if (_version < kFileVer600) // No-op for early Directors
 		return;
 
-	if (frameNum >= _currentFrame->_mainChannels.scriptSpriteInfo.startFrame &&
-	    frameNum <= _currentFrame->_mainChannels.scriptSpriteInfo.endFrame) {
+	MainChannels &mainChannels = _currentFrame->_mainChannels;
+	if (mainChannels.scriptSpriteInfo.startFrame <= 0) {
+		// Some D6 movies, likely converted from D5, have frame scripts
+		// with no span in the sprite details (Loranga KARAOKE.DXR, whose
+		// song choice loops in the frame script of frame 11). Director
+		// still runs the frame's script member.
+		if (mainChannels.actionId.member == 0) {
+			_scriptChannelScriptInstance = Datum();
+			_scriptChannelScriptMember = CastMemberID();
+		} else if (_scriptChannelScriptInstance.type != OBJECT || _scriptChannelScriptMember != mainChannels.actionId) {
+			debugC(1, kDebugLingoExec, "Score::createScriptInstances(): Creating script instance for spanless script channel, %s",
+				mainChannels.actionId.asString().c_str());
+			BehaviorElement behavior;
+			behavior.memberID = mainChannels.actionId;
+			_scriptChannelScriptInstance = createScriptInstance(&behavior);
+			_scriptChannelScriptMember = mainChannels.actionId;
+		}
+	} else if (frameNum >= mainChannels.scriptSpriteInfo.startFrame &&
+	    frameNum <= mainChannels.scriptSpriteInfo.endFrame) {
 
-		// We have no instantiated script
-		if (_scriptChannelScriptInstance.type != OBJECT) {
-			if (_currentFrame->_mainChannels.behaviors.size() > 0) {
+		// We have no instantiated script, or one left by a spanless frame
+		if (_scriptChannelScriptInstance.type != OBJECT || !_scriptChannelScriptMember.isNull()) {
+			_scriptChannelScriptInstance = Datum();
+			_scriptChannelScriptMember = CastMemberID();
+			if (mainChannels.behaviors.size() > 0) {
 				debugC(1, kDebugLingoExec, "Score::createScriptInstances(): Creating script instances for script channel, frames [%d-%d]",
-					_currentFrame->_mainChannels.scriptSpriteInfo.startFrame,
-					_currentFrame->_mainChannels.scriptSpriteInfo.endFrame);
-				_scriptChannelScriptInstance = createScriptInstance(&_currentFrame->_mainChannels.behaviors[0]);
+					mainChannels.scriptSpriteInfo.startFrame,
+					mainChannels.scriptSpriteInfo.endFrame);
+				_scriptChannelScriptInstance = createScriptInstance(&mainChannels.behaviors[0]);
 			}
 		}
 	}
