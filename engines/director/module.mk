@@ -250,6 +250,7 @@ MODULE_OBJS = \
 	lingo/xtras/k/keypoll.o \
 	lingo/xtras/m/masterapp.o \
 	lingo/xtras/m/mbox.o \
+	lingo/xtras/m/miles.o \
 	lingo/xtras/m/mmapi.o \
 	lingo/xtras/m/mui.o \
 	lingo/xtras/n/netavail.o \

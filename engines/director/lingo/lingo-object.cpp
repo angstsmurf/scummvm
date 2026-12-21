@@ -210,6 +210,7 @@
 #include "director/lingo/xtras/k/keypoll.h"
 #include "director/lingo/xtras/m/masterapp.h"
 #include "director/lingo/xtras/m/mbox.h"
+#include "director/lingo/xtras/m/miles.h"
 #include "director/lingo/xtras/m/mmapi.h"
 #include "director/lingo/xtras/m/mui.h"
 #include "director/lingo/xtras/n/netavail.h"
@@ -408,6 +409,7 @@ static const struct XLibProto {
 	XLIBDEF(MazeXObj,			kXObj,					400),	// D4
 	XLIBDEF(MemCheckXObj,		kXObj,			400),	// D4
 	XLIBDEF(MemoryXObj,			kXObj,			300),	// D3
+	XLIBDEF(MilesXtra,			kXtraObj,		600),	// D6
 	XLIBDEF(Misc,				kXObj,			400),	// D4
 	XLIBDEF(MiscX,				kXObj,			400),	// D4
 	XLIBDEF(MMaskXObj,			kXObj,			400),	// D4
