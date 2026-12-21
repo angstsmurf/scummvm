@@ -198,6 +198,7 @@ public:
 	void forgetWindow(Window *window);
 	Window *getFrontWindow(const Window *except = nullptr) const;
 	void queueWindowEvent(Window *window, LEvent event);
+	void processAllQueuedInput();
 	void processWindowEvents();
 	bool isWindowRegistered(Window *window) const;
 	void setCurrentWindow(Window *window);

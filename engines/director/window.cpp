@@ -550,9 +550,15 @@ void Window::setStageRect(Datum datum) {
 	// Unpack rect from datum
 	Common::Rect rect = Common::Rect(datum.u.farr->arr[0].asInt(), datum.u.farr->arr[1].asInt(), datum.u.farr->arr[2].asInt(), datum.u.farr->arr[3].asInt());
 
+	const Common::Rect old = _window->getInnerDimensions();
 	_window->setInnerDimensions(rect);
 	// A new size leaves the window without a picture
 	_resetScreen = true;
+
+	// D7 tells a window that Lingo moved, but not one that it only gave
+	// another size (T_WEVT01)
+	if (_vm->getVersion() >= 700 && !_isStage && (old.left != rect.left || old.top != rect.top))
+		sendWindowEvent(kEventMoveWindow);
 }
 
 void Window::setModal(bool modal) {
@@ -660,6 +666,13 @@ void Window::setVisible(bool visible, bool silent) {
 
 	const bool changed = visible != _window->isVisible();
 
+	// D7 tells the windows everything at once, in its own order (T_WEVT01 to
+	// T_WEVT03 in the D7 projector)
+	if (_vm->getVersion() >= 700 && !_isStage) {
+		setVisibleD7(visible, silent, changed);
+		return;
+	}
+
 	// D5 tells the window's movie at once, before Lingo goes on: scripts often
 	// forget the window right after closing it. D4 tells it neither
 	// (T_WEVT01).
@@ -698,6 +711,51 @@ void Window::setVisible(bool visible, bool silent) {
 	}
 }
 
+// Opening: the movie starts, the window that was active hears that it no
+// longer is, then this one that it's active, moved (the first time) and open.
+// Closing: an active window hears that it's inactive, the one behind it that
+// it's active (unless that was moved to the back); then the window hears
+// that it's inactive, active or not, and that it's closed. A window that is
+// forgotten hears none of it.
+void Window::setVisibleD7(bool visible, bool silent, bool changed) {
+	const bool tell = changed && !silent && !_inOpenClose && _currentMovie;
+
+	if (visible) {
+		const bool firstTime = !_wasShown;
+		if (tell)
+			startMovieNow();
+		_window->setVisible(true);
+		_wasShown = true;
+		_behindStage = false;
+		_wm->setActiveWindow(getId());
+		if (tell) {
+			_inOpenClose = true;
+			if (firstTime)
+				sendWindowEvent(kEventMoveWindow);
+			sendEventNow(kEventOpenWindow);
+			_inOpenClose = false;
+		}
+		return;
+	}
+
+	if (silent)
+		_muteWindowEvents = true;
+	if (_wm->getActiveWindow() == getId()) {
+		_wm->deactivateWindow();
+		Window *next = _vm->getFrontWindow(this);
+		if (next && !silent)
+			_wm->setActiveWindow(next->getId());
+	}
+	if (tell) {
+		_inOpenClose = true;
+		sendWindowEvent(kEventDeactivateWindow);
+		sendEventNow(kEventCloseWindow);
+		_inOpenClose = false;
+	}
+	_window->setVisible(false);
+	_muteWindowEvents = false;
+}
+
 void Window::moveToFront() {
 	ensureMovieIsLoaded();
 
@@ -714,8 +772,13 @@ void Window::moveToBack() {
 		return;
 
 	const bool wasActive = _wm->getActiveWindow() == getId();
+	// D7 leaves the window active: none hears anything (T_WEVT01, T_WEVT02)
+	_muteWindowEvents = _vm->getVersion() >= 700;
 	_wm->moveWindowToBack(getId());
+	_muteWindowEvents = false;
 	_behindStage = true;
+	if (_vm->getVersion() >= 700)
+		return;
 	if (!wasActive)
 		return;
 
@@ -1063,8 +1126,10 @@ bool Window::step() {
 			if (!debugChannelSet(-1, kDebugCompileOnly)) {
 				// A pause told to a window whose movie hasn't started yet is
 				// lost in D4 (T_MIAW04). Umezma tells its scenes to pause before
-				// opening them, and never tells them to continue.
-				_playbackPaused = false;
+				// opening them, and never tells them to continue. D7 keeps
+				// the pause, whenever it was told (T_MIAW04 in real D7).
+				if (_vm->getVersion() < 700)
+					_playbackPaused = false;
 
 				debugC(1, kDebugEvents, "Starting playback of movie '%s'", _currentMovie->getMacName().c_str());
 

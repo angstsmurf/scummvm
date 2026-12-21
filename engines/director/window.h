@@ -181,6 +181,7 @@ public:
 	}
 
 	void setVisible(bool visible, bool silent = false);
+	void setVisibleD7(bool visible, bool silent, bool changed);
 	bool setNextMovie(Common::String &movieFilenameRaw);
 
 	void ensureMovieIsLoaded();
@@ -254,6 +255,8 @@ public:
 	bool processWMEvent(Graphics::WindowClick click, Common::Event &event);
 	void sendWindowEvent(LEvent event, bool evenIfHidden = false);
 	void sendEventNow(LEvent event, bool isInputEvent = false);
+	void startMovieNow();
+	void stopMovieNow();
 	void moveToFront();
 	void moveToBack();
 
@@ -312,6 +315,7 @@ private:
 
 	DirectorEngine *_vm;
 	DirectorSound *_soundManager;
+	friend class OwnLingoState;
 	LingoState *_lingoState;
 	Common::Array<LingoState *> _frozenLingoStates;
 	LingoState *_lingoPlayState;
@@ -328,6 +332,7 @@ private:
 	bool _isModal;
 	bool _wasShown;	// Has been visible before
 	bool _inOpenClose;	// Sending openWindow or closeWindow
+	bool _muteWindowEvents = false;	// Being forgotten: hears no window events
 	Common::String _sharedCastFilenameHint;
 	Common::String _soundsFilenameHint;
 

@@ -468,8 +468,9 @@ void Score::step() {
 		// Before D7 the stage's queue is sent after its frame instead, from
 		// DirectorEngine::run(), so a click waiting on the stage comes after
 		// the stage's exitFrame and enterFrame (T_MIAW03 in real D4, D5 and
-		// D6; D7 is not measured).
-		if (_version >= kFileVer700 || _window != g_director->getStage())
+		// D6). D7 sends every window's queue after each movie's frame, from
+		// there as well (T_MIAW03 in real D7).
+		if (_version < kFileVer700 && _window != g_director->getStage())
 			processQueuedInput();
 		if (_version >= kFileVer300 && !_window->_newMovieStarted && _playState != kPlayStopped) {
 			// Like input events, idle is only sent when no Lingo is mid-execution,

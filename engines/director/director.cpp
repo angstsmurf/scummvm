@@ -264,6 +264,10 @@ void DirectorEngine::forgetWindow(Window *window) {
 	Window *front = getFrontWindow();
 	if (wasVisible && front && front->getMacWindow()->isVisible())
 		_wm->setActiveWindow(front->getId());
+
+	// D7 stops the window's movie at once (T_WEVT02 in the D7 projector)
+	if (getVersion() >= 700)
+		window->stopMovieNow();
 }
 
 // The frontmost window that Lingo opened, shown or hidden. The stage isn't one.
@@ -280,6 +284,23 @@ Window *DirectorEngine::getFrontWindow(const Window *except) const {
 		}
 	}
 	return nullptr;
+}
+
+// Send the input that waited for Lingo, of the stage and of every window
+void DirectorEngine::processAllQueuedInput() {
+	Common::Array<Window *> windows;
+	windows.push_back(_stage);
+	windows.push_back(_windowList);
+
+	for (auto &it : windows) {
+		if (!isWindowRegistered(it) || !it->getCurrentMovie())
+			continue;
+		if (it->getCurrentMovie()->_inputEventQueue.empty())
+			continue;
+		setCurrentWindow(it);
+		g_lingo->switchStateFromWindow();
+		it->getCurrentMovie()->getScore()->processQueuedInput();
+	}
 }
 
 void DirectorEngine::queueWindowEvent(Window *window, LEvent event) {
@@ -497,6 +518,12 @@ Common::Error DirectorEngine::run() {
 		// stage's queue is emptied here, after its frame.
 		if (loop && getVersion() < 700 && _stage->getCurrentMovie())
 			_stage->getCurrentMovie()->getScore()->processQueuedInput();
+		// D7 sends it after the frame of each movie, the stage's or a
+		// window's, whichever window it is for: a click that waited for a
+		// loop in a window comes right after that window's next enterFrame
+		// (T_MIAW03 in the D7 projector)
+		if (loop && getVersion() >= 700)
+			processAllQueuedInput();
 
 		if (loop) {
 			processWindowEvents();
@@ -504,6 +531,8 @@ Common::Error DirectorEngine::run() {
 				setCurrentWindow(it);
 				g_lingo->switchStateFromWindow();
 				_currentWindow->step();
+				if (getVersion() >= 700)
+					processAllQueuedInput();
 			}
 		}
 

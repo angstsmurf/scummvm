@@ -666,6 +666,20 @@ void Window::sendWindowEvent(LEvent event, bool evenIfHidden) {
 	if (_vm->getVersion() < 400)
 		return;
 
+	if (_muteWindowEvents)
+		return;
+
+	// D7 tells a window at once that it's active, inactive or moved, also in
+	// the middle of the handler that caused it (T_WEVT01 to T_WEVT03 in the
+	// D7 projector). A movie that hasn't started hears nothing.
+	if (_vm->getVersion() >= 700 && !_isStage &&
+			(event == kEventActivateWindow || event == kEventDeactivateWindow || event == kEventMoveWindow)) {
+		if (_currentMovie && (_window->isVisible() || evenIfHidden) &&
+				_currentMovie->getScore()->_playState == kPlayStarted)
+			sendEventNow(event, !g_lingo->isHandlerRunning());
+		return;
+	}
+
 	if (_currentMovie && (_window->isVisible() || evenIfHidden) && !_isStage) {
 		// We cannot call processEvent here directly because it might
 		// be called from within another event processing (like 'on startMovie'	)
@@ -673,6 +687,48 @@ void Window::sendWindowEvent(LEvent event, bool evenIfHidden) {
 		_vm->queueWindowEvent(this, event);
 	}
 }
+
+// Runs Lingo of this window in the middle of a handler of another window.
+// The Lingo gets a state of its own: a "tell" or a call back into the window
+// of the handler that opened or closed this one would freeze that handler if
+// its state stayed in the window (T_WEVT03).
+class OwnLingoState {
+public:
+	OwnLingoState(Window *window, bool isInputEvent) : _window(window) {
+		_prevWindow = g_director->getCurrentWindow();
+		_prevWindow->incRefCount();
+		_window->incRefCount();
+
+		_prevState = _prevWindow->_lingoState;
+		_prevPassEvent = g_lingo->_passEvent;
+		_prevGoDoesntFreeze = g_lingo->_goDoesntFreeze;
+		_prevWindow->_lingoState = new LingoState;
+		// A "go" in an event sent by Lingo waits for the handler to end
+		g_lingo->_goDoesntFreeze = !isInputEvent;
+
+		g_director->setCurrentWindow(_window);
+		g_lingo->switchStateFromWindow();
+	}
+
+	~OwnLingoState() {
+		delete _prevWindow->_lingoState;
+		_prevWindow->_lingoState = _prevState;
+		g_lingo->_passEvent = _prevPassEvent;
+		g_lingo->_goDoesntFreeze = _prevGoDoesntFreeze;
+		g_director->setCurrentWindow(_prevWindow);
+		g_lingo->switchStateFromWindow();
+
+		_prevWindow->decRefCount();
+		_window->decRefCount();
+	}
+
+private:
+	Window *_window;
+	Window *_prevWindow;
+	LingoState *_prevState;
+	bool _prevPassEvent;
+	bool _prevGoDoesntFreeze;
+};
 
 // Run the window's handler for an event before returning, also in the middle
 // of a handler of another window
@@ -683,33 +739,40 @@ void Window::sendEventNow(LEvent event, bool isInputEvent) {
 	Common::Queue<LingoEvent> queue;
 	_currentMovie->queueEvent(queue, event);
 
-	Window *prevWindow = _vm->getCurrentWindow();
-	prevWindow->incRefCount();
-	incRefCount();
-
-	// The handler gets a Lingo state of its own. A "tell" or a call back into
-	// the window of the handler that opened or closed this one would freeze
-	// that handler if its state stayed in the window (T_WEVT03).
-	LingoState *prevState = prevWindow->_lingoState;
-	const bool prevPassEvent = g_lingo->_passEvent;
-	const bool prevGoDoesntFreeze = g_lingo->_goDoesntFreeze;
-	prevWindow->_lingoState = new LingoState;
-	// A "go" in an event sent by Lingo waits for the handler to end
-	g_lingo->_goDoesntFreeze = !isInputEvent;
-
-	_vm->setCurrentWindow(this);
-	g_lingo->switchStateFromWindow();
+	OwnLingoState state(this, isInputEvent);
 	g_lingo->processEvents(queue, isInputEvent);
+}
 
-	delete prevWindow->_lingoState;
-	prevWindow->_lingoState = prevState;
-	g_lingo->_passEvent = prevPassEvent;
-	g_lingo->_goDoesntFreeze = prevGoDoesntFreeze;
-	_vm->setCurrentWindow(prevWindow);
-	g_lingo->switchStateFromWindow();
+// Start a loaded movie before returning: D7 runs the startMovie handler of a
+// window's movie when the window opens, before the window hears that it's
+// active and open (T_WEVT02, T_WEVT03)
+void Window::startMovieNow() {
+	if (!_currentMovie || _currentMovie->getScore()->_playState != kPlayLoaded)
+		return;
+	if (debugChannelSet(-1, kDebugCompileOnly))
+		return;
 
-	prevWindow->decRefCount();
-	decRefCount();
+	OwnLingoState state(this, false);
+	// A pause told to the window before its movie started stays (T_MIAW04
+	// in real D7)
+	_currentMovie->getScore()->_disableGoPlayUpdateStage = true;
+	_currentMovie->processEvent(kEventPrepareMovie);
+	_currentMovie->getScore()->_disableGoPlayUpdateStage = false;
+	_currentMovie->getScore()->startPlay();
+	if (_startFrame != -1) {
+		_currentMovie->getScore()->setCurrentFrame(_startFrame);
+		_startFrame = -1;
+	}
+}
+
+// Stop the movie before returning: D7 runs the stopMovie handler of a
+// window's movie when the window is forgotten (T_WEVT02)
+void Window::stopMovieNow() {
+	if (!_currentMovie || _currentMovie->getScore()->_playState != kPlayStarted)
+		return;
+
+	OwnLingoState state(this, false);
+	_currentMovie->getScore()->stopPlay();
 }
 
 
