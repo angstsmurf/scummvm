@@ -412,6 +412,20 @@ static Common::U32String widgetText(Common::U32String text) {
 	return text;
 }
 
+// A push button as the Windows players frame it: FrameRoundRect with
+// corners of 9 by 9 through Director's own round rectangle code (Director 5
+// for Windows FUN_00418f70; T_TEXT04 in Director 4, 5 and 6). The Mac
+// players call QuickDraw's FrameRoundRect with 10 by 10.
+class WindowsButton : public Graphics::MacButton {
+public:
+	using Graphics::MacButton::MacButton;
+
+protected:
+	void drawRoundFrame(const Common::Rect &r, Graphics::MacPlotData &pd) override {
+		drawWindowsRoundRect(_wm->getDrawPrimitives(), Common::Rect(r.left, r.top, r.right + 1, r.bottom + 1), 9, 9, 1, _wm->_colorBlack, &pd);
+	}
+};
+
 bool textWindowCallback(Graphics::WindowClick click, Common::Event &event, void *ptr) {
 	return g_director->getCurrentMovie()->processSysEvent(event);
 }
@@ -530,7 +544,10 @@ Graphics::MacWidget *TextCastMember::createWidget(Common::Rect &bbox, Channel *c
 	case kCastButton:
 		// note that we use _initialRect for the dimensions of the button;
 		// the values provided in the sprite bounding box are ignored
-		widget = new Graphics::MacButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, _initialRect.width(), _initialRect.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
+		if (g_director->getPlatform() == Common::kPlatformWindows)
+			widget = new WindowsButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, _initialRect.width(), _initialRect.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
+		else
+			widget = new Graphics::MacButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, _initialRect.width(), _initialRect.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
 		widget->_focusable = true;
 
 		// Window::inkBlitFrom() inverts a pressed button

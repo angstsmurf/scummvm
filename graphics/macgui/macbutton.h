@@ -70,6 +70,11 @@ public:
 	bool processEvent(Common::Event &event) override;
 	Common::Point calculateOffset() override;
 
+protected:
+	// The frame of a push button. r is the box of the frame, its right and
+	// bottom being the last column and row.
+	virtual void drawRoundFrame(const Common::Rect &r, MacPlotData &pd);
+
 private:
 	void init();
 

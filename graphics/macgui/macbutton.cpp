@@ -181,7 +181,7 @@ bool MacButton::draw(bool forceRedraw) {
 		break;
 	}
 	case kRound:
-		primitives.drawRoundRect1(r, 4, _wm->_colorBlack, false, &pd);
+		drawRoundFrame(r, pd);
 		break;
 	case kRadio:
 		primitives.drawEllipse(r.left, r.top + 2, r.left + 11, r.top + 13, _wm->_colorBlack, false, &pd);
@@ -194,6 +194,10 @@ bool MacButton::draw(bool forceRedraw) {
 		invertInner();
 
 	return true;
+}
+
+void MacButton::drawRoundFrame(const Common::Rect &r, MacPlotData &pd) {
+	_wm->getDrawPrimitives().drawRoundRect1(r, 4, _wm->_colorBlack, false, &pd);
 }
 
 bool MacButton::draw(ManagedSurface *g, bool forceRedraw) {
