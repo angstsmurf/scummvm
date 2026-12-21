@@ -502,19 +502,20 @@ bool Sprite::respondsToMouse() {
 		return ((MovieCastMember *)_cast)->_enableScripts;
 
 	// TODO: Check if we need to check against individual events like below
-	// D6 counts any behavior, even one whose script member is gone.
+	// D6 counts any behavior whose script exists, whatever it handles.
 	// D7 (DIRAPI FUN_6800ac9e) counts only behaviors with a click handler:
 	// a full-stage mouseWithin sprite must not catch the clicks for the
-	// sprites under it (Bad Milk phone carousel), nor a behavior pointing
-	// at an empty cast slot (Egypt's image pages, over the "Zoom" labels)
-	if (g_director->getVersion() >= 700) {
+	// sprites under it (Bad Milk phone carousel).
+	// A behavior pointing at a cast slot without a script counts in
+	// neither: the click goes to the sprite below (T_EVNT54 in the D6 and
+	// D7 projectors; Egypt's image pages, over the "Zoom" labels)
+	if (g_director->getVersion() >= 600) {
+		bool d7 = g_director->getVersion() >= 700;
 		for (auto &behavior : _behaviors) {
 			ScriptContext *ctx = _movie->getScriptContext(kScoreScript, behavior.memberID);
-			if (ctx && scriptTakesClicks(ctx))
+			if (ctx && (!d7 || scriptTakesClicks(ctx)))
 				return true;
 		}
-	} else if (g_director->getVersion() >= 600 && _behaviors.size() > 0) {
-		return true;
 	}
 
 	ScriptContext *spriteScript = _movie->getScriptContext(kScoreScript, _scriptId);
