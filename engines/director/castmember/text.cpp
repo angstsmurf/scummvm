@@ -429,7 +429,10 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 	widget->setWindowsLayout(g_director->getPlatform() == Common::kPlatformWindows);
 	// Window::inkBlitFrom() draws the insertion point
 	widget->setCursorOnDestination(true);
-	widget->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
+	if (keepsOwnSelection())
+		widget->setSelRange(0, 0);
+	else
+		widget->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
 	// The default border colour is a palette index
 	if (g_director->_wm->_pixelformat.bytesPerPixel != 1)
 		widget->setBorderColor(g_director->_wm->_colorBlack);

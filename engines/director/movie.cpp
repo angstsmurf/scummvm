@@ -93,10 +93,12 @@ Movie::Movie(Window *window) {
 	_sharedCast = nullptr;
 	_score = new Score(this, true);
 
-	// -1 selects the whole text of the field that gets the focus.
-	// Director 5 and 7 start with the insertion point before the text
-	// (T_SEL01 in D5-unit).
-	_selEnd = _selStart = g_director->getVersion() >= 500 ? 0 : -1;
+	// -1 selects the whole text of the field that gets the focus. The
+	// original starts every movie with selStart 0 and selEnd 32767
+	// (Director 4 for Mac, Director 6 for Mac FUN_100dfdb0, DIRAPI of
+	// Director 7). A field that is editable by its own member flag does
+	// not get this selection: see TextCastMember::keepsOwnSelection().
+	_selEnd = _selStart = -1;
 
 	_checkBoxType = 0;
 	_checkBoxAccess = 0;

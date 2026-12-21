@@ -1236,7 +1236,7 @@ void Channel::updateGlobalAttr() {
 		return;
 
 	// update text info, including selEnd and selStart
-	if (_sprite->_cast->_type == kCastText && _sprite->_editable && _widget)
+	if (_sprite->_cast->_type == kCastText && _sprite->_editable && _widget && !((TextCastMember *)_sprite->_cast)->keepsOwnSelection())
 		((Graphics::MacText *)_widget)->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
 
 	// update button info, including checkBoxType

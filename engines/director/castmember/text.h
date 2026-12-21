@@ -52,6 +52,13 @@ public:
 
 	bool isEditable() override { return _editable; }
 	void setEditable(bool editable) override { _editable = editable; }
+	// The original gives the selStart and the selEnd to the field that
+	// gets the focus, except when the member itself is editable and has
+	// no auto tab: then the field keeps its own selection, which starts
+	// as an insertion point before the text. A field that is editable
+	// through its sprite always gets them (Director 4 for Mac at
+	// 0x42c84, Director 6 for Mac FUN_100bbdc4; T_TYPE01 and T_SEL01).
+	bool keepsOwnSelection() const { return _editable && !(_textFlags & kTextFlagAutoTab); }
 	void updateFromWidget(Graphics::MacWidget *widget, bool spriteEditable) override;
 	Graphics::TextAlign getAlignment();
 
