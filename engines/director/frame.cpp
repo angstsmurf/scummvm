@@ -1655,6 +1655,21 @@ void readSpriteDataD6(Common::SeekableReadStreamEndian &stream, Sprite &sprite, 
 			error("readSpriteDataD6(): Miscomputed field position: %" PRId64, stream.pos() - startPosition);
 		}
 	}
+
+	// As in D5 and D7, the member of a QuickDraw shape is its pattern,
+	// never a cast member to draw (T_UPDS01 converted to D6: the real
+	// player draws the shapes)
+	if (sprite.isQDShape()) {
+		if (sprite._castId.member) {
+			sprite._pattern = sprite._castId.member;
+			sprite._castId = CastMemberID(0, 0);
+			sprite._copyBackMask |= kSCBPattern | kSCBCastId;
+		}
+	} else if (sprite._pattern) {
+		sprite._castId = CastMemberID(sprite._pattern, sprite._castId.castLib ? sprite._castId.castLib : DEFAULT_CAST_LIB);
+		sprite._pattern = 0;
+		sprite._copyBackMask |= kSCBPattern | kSCBCastId;
+	}
 }
 
 void writeSpriteDataD6(Common::SeekableWriteStream *writeStream, Sprite &sprite) {
@@ -1662,8 +1677,13 @@ void writeSpriteDataD6(Common::SeekableWriteStream *writeStream, Sprite &sprite)
 	writeStream->writeByte(sprite._inkData);				// 1
 	writeStream->writeByte(sprite._foreColor);				// 2
 	writeStream->writeByte(sprite._backColor);				// 3
-	writeStream->writeSint16BE(sprite._castId.castLib);		// 4, 5
-	writeStream->writeUint16BE(sprite._castId.member);		// 6, 7
+	if (sprite.isQDShape() && sprite._pattern) {
+		writeStream->writeSint16BE(DEFAULT_CAST_LIB);		// 4, 5
+		writeStream->writeUint16BE(sprite._pattern);		// 6, 7
+	} else {
+		writeStream->writeSint16BE(sprite._castId.castLib);	// 4, 5
+		writeStream->writeUint16BE(sprite._castId.member);	// 6, 7
+	}
 	writeStream->writeUint32BE(sprite._spriteListIdx);		// 8, 9, 10, 11
 	writeStream->writeUint16BE(sprite._startPoint.y);		// 12, 13
 	writeStream->writeUint16BE(sprite._startPoint.x);		// 14, 15
