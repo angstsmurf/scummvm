@@ -182,6 +182,12 @@ void Lingo::func_play(Datum &frame, Datum &movie) {
 		}
 		_playDone = true;
 		if (stage->_movieStack.empty()) {
+			// The Director 6 projector quits instead (T_PLAY02, three runs
+			// under Wine, no crash). D7 is not measured.
+			if (_vm->getVersion() >= 600 && _vm->getVersion() < 700) {
+				stage->getCurrentMovie()->getScore()->_playState = kPlayStopped;
+				return;
+			}
 			// Without a "play" to return from, Director goes to frame 1 of the
 			// movie and drops the rest of the handler. Mylk leaves its last
 			// page that way.

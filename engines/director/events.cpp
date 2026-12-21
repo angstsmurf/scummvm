@@ -363,9 +363,10 @@ bool Movie::processSysEvent(Common::Event &event) {
 
 		if (_currentDraggedChannel) {
 			if (_currentDraggedChannel->_sprite->_moveable) {
-				// Director 7 leaves the sprite where it is while a handler
-				// runs, so a frame the handler goes to is drawn first
-				_hasPendingDrag = _vm->getVersion() >= 700 && _lingo->isHandlerRunning();
+				// Director 6 and 7 leave the sprite where it is while a
+				// handler runs, so a frame the handler goes to is drawn
+				// first (real D6: T_SPRT25, moved during a handler)
+				_hasPendingDrag = _vm->getVersion() >= 600 && _lingo->isHandlerRunning();
 				_pendingDragMouse = event.mouse;
 				if (!_hasPendingDrag)
 					dragSprite(event.mouse);

@@ -186,8 +186,9 @@ private:
 	bool delayBlocksIdle() const { return _version >= kFileVer700; }
 	// D7 sends enterFrame again after a startMovie handler that went to a frame
 	bool startMovieGoRepeatsEnterFrame() const { return _version >= kFileVer700; }
-	// D4-D6 keep sending exitFrame on every pass while a "delay" runs
-	bool exitFrameRepeatsDuringDelay() const { return _version >= kFileVer400 && _version < kFileVer700; }
+	// D4 and D5 keep sending exitFrame on every pass while a "delay" runs;
+	// real D6 doesn't (T_EVNT32)
+	bool exitFrameRepeatsDuringDelay() const { return _version >= kFileVer400 && _version < kFileVer600; }
 	// D2-D5 rebuild the frame from the score on every jump, even to the
 	// current frame, dropping Lingo changes to non-puppet sprites
 	bool jumpRebuildsFrame() const { return _version < kFileVer600; }

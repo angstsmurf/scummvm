@@ -377,8 +377,9 @@ void Lingo::popContext(bool aborting) {
 		if (!fp->allowRetVal) {
 			debugC(5, kDebugLingoExec, "dropping return value, storing as the result");
 			Datum res = pop();
-			// Director 7 also takes the VOID of a "return VOID"
-			if (res.type != VOID || g_director->getVersion() >= 700)
+			// Director 6 and 7 also take the VOID of a "return VOID" or of a
+			// handler with no return (real D6: T_LING03)
+			if (res.type != VOID || g_director->getVersion() >= 600)
 				g_lingo->_theResult = res;
 		}
 	} else if (_state->stack.size() == fp->stackSizeBefore) {

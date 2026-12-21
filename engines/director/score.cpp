@@ -991,14 +991,14 @@ void Score::update() {
 		// and _skipFrameAdvance is set to true.
 		// exitFrame is not called in this case.
 		//
-		// In D4 to D6, while a "delay" runs, each pass of the score loop sends
+		// In D4 and D5, while a "delay" runs, each pass of the score loop sends
 		// idle and then exitFrame again, until the delay is over
 		// (thousands of re-runs per second in the D4 projector). Otherwise,
 		// exitFrame is only sent once per frame; pausing the movie from
 		// exitFrame must not repeat it. The delay is checked after
 		// exitFrame, so the pass that ends the delay sends exitFrame too.
-		// D7 checks the delay first and sends nothing until it is over
-		// (checked in DIRAPI.DLL 7.0.2).
+		// D6 (T_EVNT32) and D7 check the delay first and send nothing until
+		// it is over (D7 checked in DIRAPI.DLL 7.0.2).
 		bool exitFrameAgain = exitFrameRepeatsDuringDelay() &&
 			_nextFrameDelay && !_window->frozenLingoStateCount();
 		if (_haveInteractivity && !_window->_skipFrameAdvance && (!_exitFrameCalled || exitFrameAgain)) {
