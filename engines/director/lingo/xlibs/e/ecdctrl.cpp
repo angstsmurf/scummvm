@@ -20,6 +20,9 @@
  */
 
 #include "common/system.h"
+#include "common/tokenizer.h"
+
+#include "backends/audiocd/audiocd.h"
 
 #include "director/director.h"
 #include "director/lingo/lingo.h"
@@ -31,6 +34,7 @@
  *
  * USED IN:
  * The Legend of Lotus Spring
+ * Loranga, Masarin & Dartanjang: Det kommer tigrar (Ljudsaga, CD audio tracks 1-7)
  *
  **************************************************/
 
@@ -117,26 +121,174 @@ void ECDCtrlXObj::close(ObjectType type) {
 
 }
 
+// An MCI cdaudio device. Positions are tracks, minutes, seconds and frames
+// ("tmsf") or milliseconds; the milliseconds count from the start of the
+// current track here, as we know nothing about the lengths of the others.
+
+void ECDCtrlXObject::playFrom(int track, int frame) {
+	track = MAX(1, track);
+	frame = MAX(0, frame);
+	if (!g_system->getAudioCDManager()->play(track, 1, frame, 0)) {
+		// MCI refuses a track that isn't there and stays where it was
+		warning("ECDCtrlXObj: cannot play CD track %d (no track%02d audio file?)", track, track);
+		return;
+	}
+	_track = track;
+	_startFrame = frame;
+	_playing = true;
+	_playStartTime = g_system->getMillis();
+}
+
+void ECDCtrlXObject::stop() {
+	_stoppedPosition = position();
+	_playing = false;
+	g_system->getAudioCDManager()->stop();
+}
+
+bool ECDCtrlXObject::isPlaying() const {
+	return _playing && g_system->getAudioCDManager()->isPlaying();
+}
+
+int ECDCtrlXObject::position() const {
+	if (!isPlaying())
+		return _stoppedPosition;
+	return _startFrame + (int)((uint64)(g_system->getMillis() - _playStartTime) * 75 / 1000);
+}
+
+static ECDCtrlXObject *ecdMe() {
+	return static_cast<ECDCtrlXObject *>(g_lingo->_state->me.u.obj);
+}
+
+// Parses an MCI position: "t", "t:m", "t:m:s", "t:m:s:f" in tmsf format,
+// a number of milliseconds in ms format
+static void parsePosition(ECDCtrlXObject *me, const Common::String &pos, int &track, int &frame) {
+	if (me->_msFormat) {
+		track = me->_track;
+		frame = (int)((int64)atoi(pos.c_str()) * 75 / 1000);
+		return;
+	}
+	int parts[4] = { 0, 0, 0, 0 };
+	Common::StringTokenizer tok(pos, ":");
+	for (int i = 0; i < 4 && !tok.empty(); i++)
+		parts[i] = atoi(tok.nextToken().c_str());
+	track = parts[0];
+	frame = (parts[1] * 60 + parts[2]) * 75 + parts[3];
+}
+
+// Finds the position after the word "from" or "to" in an MCI command string
+static bool findPosition(const Common::String &cmd, const char *word, Common::String &result) {
+	Common::StringTokenizer tok(cmd, " ");
+	while (!tok.empty()) {
+		Common::String t = tok.nextToken();
+		if (t.equalsIgnoreCase(word) && !tok.empty()) {
+			result = tok.nextToken();
+			return true;
+		}
+	}
+	return false;
+}
+
 void ECDCtrlXObj::m_new(int nargs) {
-	g_lingo->printSTUBWithArglist("ECDCtrlXObj::m_new", nargs);
 	g_lingo->dropStack(nargs);
+	g_system->getAudioCDManager()->open();
 	g_lingo->push(g_lingo->_state->me);
 }
 
-XOBJSTUBNR(ECDCtrlXObj::m_dispose)
+void ECDCtrlXObj::m_dispose(int nargs) {
+	g_lingo->dropStack(nargs);
+	ecdMe()->stop();
+}
+
 XOBJSTUB(ECDCtrlXObj::m_name, "")
 XOBJSTUB(ECDCtrlXObj::m_capability, "")
 XOBJSTUB(ECDCtrlXObj::m_info, "")
-XOBJSTUB(ECDCtrlXObj::m_play, 0)
-XOBJSTUB(ECDCtrlXObj::m_seek, 0)
-XOBJSTUB(ECDCtrlXObj::m_set, 0)
-XOBJSTUB(ECDCtrlXObj::m_status, "")
-XOBJSTUB(ECDCtrlXObj::m_stop, 0)
+
+void ECDCtrlXObj::m_play(int nargs) {
+	Common::String cmd = g_lingo->pop().asString();
+	ECDCtrlXObject *me = ecdMe();
+	Common::String pos;
+	int track = me->_track, frame = me->_stoppedPosition;
+	if (findPosition(cmd, "from", pos))
+		parsePosition(me, pos, track, frame);
+	me->playFrom(track, frame);
+	g_lingo->push(Datum(0));
+}
+
+void ECDCtrlXObj::m_seek(int nargs) {
+	Common::String cmd = g_lingo->pop().asString();
+	ECDCtrlXObject *me = ecdMe();
+	Common::String pos;
+	if (findPosition(cmd, "to", pos)) {
+		int track, frame;
+		parsePosition(me, pos, track, frame);
+		me->stop();
+		me->_track = MAX(1, track);
+		me->_stoppedPosition = frame;
+	}
+	g_lingo->push(Datum(0));
+}
+
+void ECDCtrlXObj::m_set(int nargs) {
+	Common::String cmd = g_lingo->pop().asString();
+	cmd.toLowercase();
+	ECDCtrlXObject *me = ecdMe();
+	if (cmd.contains("time format"))
+		me->_msFormat = !cmd.contains("tmsf") && (cmd.contains(" ms") || cmd.contains("milliseconds"));
+	g_lingo->push(Datum(0));
+}
+
+void ECDCtrlXObj::m_status(int nargs) {
+	Common::String what = g_lingo->pop().asString();
+	what.toLowercase();
+	what.trim();
+	ECDCtrlXObject *me = ecdMe();
+	Common::String result;
+	if (what == "mode") {
+		result = me->isPlaying() ? "playing" : "stopped";
+	} else if (what == "current track") {
+		result = Common::String::format("%d", me->_track);
+	} else if (what == "position") {
+		int pos = me->position();
+		if (me->_msFormat)
+			result = Common::String::format("%d", (int)((int64)pos * 1000 / 75));
+		else
+			result = Common::String::format("%02d:%02d:%02d:%02d", me->_track, pos / (75 * 60), (pos / 75) % 60, pos % 75);
+	} else if (what == "media present" || what == "ready") {
+		result = "true";
+	} else if (what == "time format") {
+		result = me->_msFormat ? "milliseconds" : "tmsf";
+	} else {
+		warning("ECDCtrlXObj::m_status: unhandled \"%s\"", what.c_str());
+	}
+	g_lingo->push(Datum(result));
+}
+
+void ECDCtrlXObj::m_stop(int nargs) {
+	ecdMe()->stop();
+	g_lingo->push(Datum(0));
+}
+
 XOBJSTUB(ECDCtrlXObj::m_error, "")
 XOBJSTUB(ECDCtrlXObj::m_interpretMCI, "")
-XOBJSTUB(ECDCtrlXObj::m_setVolume, 0)
-XOBJSTUB(ECDCtrlXObj::m_getVolume, 0)
-XOBJSTUB(ECDCtrlXObj::m_totalDevices, 0)
+
+void ECDCtrlXObj::m_setVolume(int nargs) {
+	int right = g_lingo->pop().asInt();
+	int left = g_lingo->pop().asInt();
+	ECDCtrlXObject *me = ecdMe();
+	me->_volume = CLIP((left + right) / 2, 0, 255);
+	g_system->getAudioCDManager()->setVolume(me->_volume);
+	g_lingo->push(Datum(0));
+}
+
+void ECDCtrlXObj::m_getVolume(int nargs) {
+	int vol = ecdMe()->_volume;
+	g_lingo->push(Datum((vol << 16) | vol));
+}
+
+void ECDCtrlXObj::m_totalDevices(int nargs) {
+	g_lingo->push(Datum(1));
+}
+
 XOBJSTUB(ECDCtrlXObj::m_setMixer, 0)
 XOBJSTUB(ECDCtrlXObj::m_test, 0)
 XOBJSTUB(ECDCtrlXObj::m_idle, 0)

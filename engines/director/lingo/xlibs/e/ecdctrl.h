@@ -27,6 +27,19 @@ namespace Director {
 class ECDCtrlXObject : public Object<ECDCtrlXObject> {
 public:
 	ECDCtrlXObject(ObjectType objType);
+
+	void playFrom(int track, int frame);
+	void stop();
+	int position() const;	// frames (1/75 s) into the current track
+	bool isPlaying() const;
+
+	int _track = 1;
+	int _startFrame = 0;
+	uint32 _playStartTime = 0;
+	int _stoppedPosition = 0;
+	bool _playing = false;
+	bool _msFormat = false;
+	int _volume = 255;
 };
 
 namespace ECDCtrlXObj {
