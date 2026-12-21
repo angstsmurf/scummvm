@@ -194,6 +194,7 @@
 #include "director/lingo/xtras/a/audio.h"
 #include "director/lingo/xtras/b/border.h"
 #include "director/lingo/xtras/b/budapi.h"
+#include "director/lingo/xtras/c/cpuxtra.h"
 #include "director/lingo/xtras/d/directsound.h"
 #include "director/lingo/xtras/d/displayres.h"
 #include "director/lingo/xtras/d/dmfade.h"
@@ -328,6 +329,7 @@ static const struct XLibProto {
 	XLIBDEF(ColorXObj,			kXObj,			400),	// D4
 	XLIBDEF(ColorCursorXObj,	kXObj,			400),	// D4
 	XLIBDEF(ConsumerXObj,		kXObj,			400),	// D4
+	XLIBDEF(CpuXtra,			kXtraObj,		600),	// D6
 	XLIBDEF(CurAnimXObj,			kXObj,			400),	// D4
 	XLIBDEF(CursorXObj,			kXObj,			400),	// D4
 	XLIBDEF(DLLGlueXObj,		kXObj,			400),	// D4
