@@ -375,6 +375,7 @@ void MacText::resizeScrollBar(int w, int h) {
 	if (_wm->_pixelformat.isCLUT8()) {
 		_borderSurface.clear(_wm->_colorGreen);
 	}
+	_borderSurfaceKey = _wm->_colorGreen;
 	_scrollBorder.blitBorderInto(_borderSurface, kWindowBorderScrollbar | kWindowBorderActive);
 
 	_borderMaskSurface.free();
@@ -1119,6 +1120,13 @@ void MacText::draw(ManagedSurface *g, int x, int y, int w, int h, int xoff, int 
 		return;
 
 	render();
+
+	// The scroll bar is made with the indices of the palette at the time,
+	// its empty area in the transparent green. After a palette change, like
+	// a field made before a new movie's palette is applied, that green would
+	// show and cover the text, so make it again.
+	if (_wm->_pixelformat.isCLUT8() && _borderSurface.w && _scrollBorder.hasBorder(kWindowBorderScrollbar) && _borderSurfaceKey != _wm->_colorGreen)
+		resizeScrollBar(_dims.width(), _dims.height());
 
 	drawStep(g, _canvas._surface, &_borderSurface, x, y, w, h, xoff, yoff, _canvas._tbgcolor, _wm->_pixelformat.isCLUT8() ? _wm->_colorGreen : 0);
 

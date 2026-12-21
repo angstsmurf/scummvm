@@ -311,6 +311,7 @@ protected:
 	bool _scrollBar;
 	MacWindowBorder _scrollBorder;
 	ManagedSurface _borderSurface;
+	uint32 _borderSurfaceKey = 0; // the _colorGreen _borderSurface was built with
 	ManagedSurface _borderMaskSurface;
 
 	int _selEnd;
