@@ -50,7 +50,28 @@ uint32 DirectorEngine::transformColor(uint32 color) {
 	if (color > 0xff)
 		return _wm->findBestColor((color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
 
-	return _wm->findBestColor(_currentPalette[color * 3], _currentPalette[color * 3 + 1], _currentPalette[color * 3 + 2]);
+	const byte *table = getIndexColorTable();
+	return _wm->findBestColor(table[color * 3], table[color * 3 + 1], table[color * 3 + 2]);
+}
+
+/**
+ * The table that turns a colour index into RGB on a true-colour screen.
+ *
+ * The Windows players of Director 5 and 6 only load a movie palette into
+ * the colour table of a screen that has one (D5: FUN_0043ab50 in the
+ * Safecracker player, D6 6.0.2: FUN_004a3158; both skip every device of
+ * the direct type).
+ * A true-colour screen keeps the table it got at startup, the system
+ * palette for Windows (resource SYUT 0xb6), and the stage colour and
+ * the fore and back colours of sprites are looked up in it
+ * (FUN_00436669). So a movie that uses the Mac system palette shows
+ * stage colour 24 as orange there and as magenta on a 256-colour screen.
+ */
+const byte *DirectorEngine::getIndexColorTable() const {
+	if (_pixelformat.bytesPerPixel != 1 && getPlatform() == Common::kPlatformWindows &&
+			getVersion() >= 500 && getVersion() < 700)
+		return winD5Palette;
+	return _currentPalette;
 }
 
 /**
@@ -64,12 +85,13 @@ uint32 DirectorEngine::reverseTransformColor(uint32 color) {
 	byte r, g, b;
 	_pixelformat.colorToRGB(color, r, g, b);
 
+	const byte *table = getIndexColorTable();
 	uint32 best = 0;
 	uint32 bestDistance = 0xffffffff;
 	for (uint32 i = 0; i < 256; i++) {
-		int dr = _currentPalette[i * 3] - r;
-		int dg = _currentPalette[i * 3 + 1] - g;
-		int db = _currentPalette[i * 3 + 2] - b;
+		int dr = table[i * 3] - r;
+		int dg = table[i * 3 + 1] - g;
+		int db = table[i * 3 + 2] - b;
 		uint32 distance = dr * dr + dg * dg + db * db;
 		if (distance < bestDistance) {
 			best = i;
