@@ -1458,8 +1458,14 @@ Datum LC::compareArrays(Datum (*compareFunc)(Datum, Datum), Datum d1, Datum d2, 
 	//   of the array need to be checked.
 	uint arraySize = location ? d1size : ((d1isArr && d2isArr) ? MIN(d1size, d2size) : MAX(d1size, d2size));
 
+	// In D7, an ordering comparison of a list with a value that is not a
+	// list is true when it holds for any element, and false for an empty
+	// list; D6 wants it to hold for every element (T_LIST01 in the D6 and
+	// D7 projectors).
+	bool any = (g_director->getVersion() >= 700) && !location && !(d1isArr && d2isArr);
+
 	Datum res;
-	res = location ? -1 : 1;
+	res = location ? -1 : (any ? 0 : 1);
 	Datum a = d1;
 	Datum b = d2;
 	for (uint i = 0; i < arraySize; i++) {
@@ -1488,7 +1494,7 @@ Datum LC::compareArrays(Datum (*compareFunc)(Datum, Datum), Datum d1, Datum d2, 
 
 		res = compareFunc(a, b);
 		if (!location) {
-			if (res.u.i == 0) {
+			if ((res.u.i != 0) == any) {
 				break;
 			}
 		} else {
