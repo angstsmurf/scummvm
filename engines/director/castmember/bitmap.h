@@ -56,7 +56,7 @@ public:
 	void setField(int field, const Datum &value) override;
 
 private:
-	void redrawSprites();
+	void redrawSprites(bool keepOldArea = false);
 public:
 
 	Common::String formatInfo() override;

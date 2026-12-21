@@ -1404,6 +1404,8 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 				trimWhiteBorder();
 				_regX = _initialRect.left + _initialRect.width() / 2;
 				_regY = _initialRect.top + _initialRect.height() / 2;
+				redrawSprites(true);
+				return;
 			} else {
 				// D5 puts the new image at 0,0 and recentres the
 				// registration point on it, rounded to nearest.
@@ -1492,7 +1494,8 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 // The castId is unchanged, so redraw the sprites showing this cast.
 // An unstretched sprite is drawn at the size of the new picture,
 // but keeps the size stored for it.
-void BitmapCastMember::redrawSprites() {
+void BitmapCastMember::redrawSprites(bool keepOldArea) {
+	bool first = true;
 	Movie *movie = g_director->getCurrentMovie();
 	Score *score = movie ? movie->getScore() : nullptr;
 	if (!score)
@@ -1501,6 +1504,17 @@ void BitmapCastMember::redrawSprites() {
 		Channel *ch = score->_channels[i];
 		if (ch && ch->_sprite && ch->_sprite->_cast == this && !ch->_sprite->_stretch) {
 			ch->setDirty();
+			// D4 redraws each sprite showing the member in turn, lowest
+			// channel first, over the union of its old and new rect. But
+			// the first redraw already works out every channel's rect
+			// again, so the later sprites find their new rect as the old
+			// one and whatever their old image had outside it stays on
+			// the stage (T_PUPT01; Mac projector 0x6c858 and 0x47dd0,
+			// Windows 4.0.4 130f:0efc). D5 collects the rects of all the
+			// channels before it redraws anything.
+			if (keepOldArea && !first)
+				ch->_lastRenderedBbox = ch->getBbox();
+			first = false;
 		}
 	}
 }
