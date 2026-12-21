@@ -267,10 +267,14 @@ void DirectorEngine::forgetWindow(Window *window) {
 }
 
 // The frontmost window that Lingo opened, shown or hidden. The stage isn't one.
-Window *DirectorEngine::getFrontWindow() const {
+// With a window to leave out, the frontmost of the others that is shown and
+// wasn't moved to the back.
+Window *DirectorEngine::getFrontWindow(const Window *except) const {
 	const Common::List<Graphics::BaseMacWindow *> &stack = _wm->getWindowStack();
 	for (Common::List<Graphics::BaseMacWindow *>::const_iterator it = stack.reverse_begin(); it != stack.end(); --it) {
 		for (auto &window : _windowList) {
+			if (except && (window == except || window->_behindStage || !window->getMacWindow()->isVisible()))
+				continue;
 			if (window->getMacWindow() == *it && Common::find(_windowsToForget.begin(), _windowsToForget.end(), window) == _windowsToForget.end())
 				return window;
 		}

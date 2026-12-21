@@ -196,7 +196,7 @@ public:
 	Window *findWindow(const Common::String &name) const;
 	Window *getOrCreateWindow(Common::String &name);
 	void forgetWindow(Window *window);
-	Window *getFrontWindow() const;
+	Window *getFrontWindow(const Window *except = nullptr) const;
 	void queueWindowEvent(Window *window, LEvent event);
 	void processWindowEvents();
 	bool isWindowRegistered(Window *window) const;

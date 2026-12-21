@@ -672,9 +672,18 @@ void Window::setVisible(bool visible, bool silent) {
 	_window->setVisible(visible);
 
 	if (!visible) {
-		// No other window becomes active instead
-		if (!_isStage && _wm->getActiveWindow() == getId())
+		// In D4 and D5 no other window becomes active instead. D6 activates
+		// the frontmost one that is still open, unless that was moved to the
+		// back, where the stage comes before it (T_WEVT01 and T_WEVT02 in
+		// the D6 projector)
+		if (!_isStage && _wm->getActiveWindow() == getId()) {
 			_wm->deactivateWindow();
+			if (_vm->getVersion() >= 600) {
+				Window *next = _vm->getFrontWindow(this);
+				if (next)
+					_wm->setActiveWindow(next->getId());
+			}
+		}
 		return;
 	}
 
@@ -683,14 +692,17 @@ void Window::setVisible(bool visible, bool silent) {
 	// and D5 projectors)
 	const bool inPlace = changed && _wasShown && !_isStage && _vm->getVersion() < 600 && _vm->getFrontWindow() != this;
 	_wasShown = true;
-	if (!inPlace)
+	if (!inPlace) {
+		_behindStage = false;
 		_wm->setActiveWindow(getId());
+	}
 }
 
 void Window::moveToFront() {
 	ensureMovieIsLoaded();
 
 	// This opens a closed window too
+	_behindStage = false;
 	if (_window->isVisible())
 		_wm->setActiveWindow(getId());
 	else
@@ -703,6 +715,7 @@ void Window::moveToBack() {
 
 	const bool wasActive = _wm->getActiveWindow() == getId();
 	_wm->moveWindowToBack(getId());
+	_behindStage = true;
 	if (!wasActive)
 		return;
 
