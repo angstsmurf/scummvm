@@ -165,6 +165,10 @@ struct SoundChannel {
 	FadeParams *fade;
 	bool fadedOut = false; // Silent since the end of a fade out
 	int lastCuePointIndex;
+	// The cue points (ms) and their names of the file the channel plays
+	// with "sound playFile", which has no cast member to keep them
+	Common::Array<int32> fileCuePoints;
+	Common::StringArray fileCuePointNames;
 
 	// a non-zero sound ID if the channel is a puppet. i.e. it's controlled by lingo
 	SoundID puppet;

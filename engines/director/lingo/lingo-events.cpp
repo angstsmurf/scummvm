@@ -750,6 +750,7 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		case kEventEnterFrame:
 		case kEventExitFrame:
 		case kEventTimeout:
+		case kEventCuePassed:		// D6
 			// D6+ broadcasts enterFrame and exitFrame: each sprite's
 			// behaviors get them, then the frame and movie scripts.
 			if (_vm->getVersion() >= 600 && pointedSpriteId != 0 &&
@@ -1108,7 +1109,13 @@ bool Lingo::processEvent(LEvent event, ScriptType st, CastMemberID scriptId, int
 			// The event may come in the middle of another handler: stop when this one returns
 			int depth = state->callstack.size();
 			push(Datum(obj));
-			LC::call(_eventHandlerTypes[event], 1, false);
+			int objArgs = 1;
+			if (event == kEventCuePassed) {
+				for (auto &arg : _cuePassedArgs)
+					push(arg);
+				objArgs += _cuePassedArgs.size();
+			}
+			LC::call(_eventHandlerTypes[event], objArgs, false);
 			bool res = execute(depth);
 
 			if (_state == state) {
@@ -1140,6 +1147,11 @@ bool Lingo::processEvent(LEvent event, ScriptType st, CastMemberID scriptId, int
 			(event == kEventMouseLeave && script->_eventHandlers[event].name->equalsIgnoreCase("endRollover"))) {
 			push(Datum(channelId));
 			nargs = 1;
+		}
+		if (event == kEventCuePassed) {
+			for (auto &arg : _cuePassedArgs)
+				push(arg);
+			nargs = _cuePassedArgs.size();
 		}
 
 		// The event may come in the middle of another handler, such as one that

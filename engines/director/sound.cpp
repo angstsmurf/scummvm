@@ -160,6 +160,11 @@ void DirectorSound::playFile(Common::String filename, int soundChannel) {
 	// Set the last played sound so that cast member 0 in the sound channel doesn't stop this file.
 	setLastPlayedSound(soundChannel, SoundID(), false);
 	_channels[soundChannel]->fromLastMovie = false;
+
+	// Its markers send cuePassed like those of a sound member
+	// (Loranga KARAOKE.DXR lights the lyrics and starts the dances by them)
+	if (sound)
+		af.readCuePoints(_channels[soundChannel]->fileCuePoints, _channels[soundChannel]->fileCuePointNames);
 }
 
 void DirectorSound::playMCI(Audio::SeekableAudioStream *stream, uint32 from, uint32 to) {
@@ -456,7 +461,14 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 			}
 
 			// Don't stop the currently playing sound, just set the last played sound to 0.
-			setLastPlayedSound(soundChannel, SoundID(), false);
+			// A file from "sound playFile" keeps its cue points.
+			SoundChannel *channel = _channels[soundChannel];
+			if (channel->lastPlayedSound == SoundID() && !channel->fileCuePoints.empty()) {
+				channel->stopOnZero = false;
+				channel->movieChanged = false;
+			} else {
+				setLastPlayedSound(soundChannel, SoundID(), false);
+			}
 		}
 	} else {
 		Movie *movie = sourceMovie(source);
@@ -931,6 +943,8 @@ void DirectorSound::changingMovie() {
 void DirectorSound::setLastPlayedSound(int soundChannel, SoundID soundId, bool stopOnZero) {
 	_channels[soundChannel]->lastPlayedSound = soundId;
 	_channels[soundChannel]->lastCuePointIndex = -1;
+	_channels[soundChannel]->fileCuePoints.clear();
+	_channels[soundChannel]->fileCuePointNames.clear();
 	_channels[soundChannel]->stopOnZero = stopOnZero;
 	_channels[soundChannel]->movieChanged = false;
 }
@@ -1338,36 +1352,56 @@ void DirectorSound::processCuePoints() {
 	for (auto &it : _channels) {
 		SoundChannel *channel = it._value;
 
+		const Common::Array<int32> *cuePoints = &channel->fileCuePoints;
+		const Common::StringArray *cuePointNames = &channel->fileCuePointNames;
+		Movie *movie = sourceMovie(channel->lastPlayedWindow);
+
 		const SoundID &lastPlayedSound = channel->lastPlayedSound;
-		if (lastPlayedSound.type == kSoundCast) {
+		if (lastPlayedSound.type == kSoundCast && lastPlayedSound.u.cast.member != 0) {
 			CastMemberID memberID(lastPlayedSound.u.cast.member, lastPlayedSound.u.cast.castLib);
-			Movie *movie = sourceMovie(channel->lastPlayedWindow);
 			CastMember *member = movie ? movie->getCastMember(memberID) : nullptr;
 
 			if (!member || member->_type != kCastSound)
 				continue;
 			SoundCastMember *soundCast = (SoundCastMember *)member;
+			cuePoints = &soundCast->_cuePoints;
+			cuePointNames = &soundCast->_cuePointNames;
+		} else if (!movie) {
+			movie = g_director->getCurrentMovie();
+		}
 
-			if (soundCast->_cuePoints.empty())
-				continue;
+		if (!movie || cuePoints->empty() || !isChannelActive(it._key))
+			continue;
 
-			uint32 elapsedTime = streamElapsedTime(channel);
+		uint32 elapsedTime = streamElapsedTime(channel);
 
-			if (!elapsedTime)
-				continue;
+		if (!elapsedTime)
+			continue;
 
-			for (uint i = channel->lastCuePointIndex + 1; i < soundCast->_cuePoints.size(); i++) {
-				int32 cuePoint = soundCast->_cuePoints[i];
+		for (uint i = channel->lastCuePointIndex + 1; i < cuePoints->size(); i++) {
+			int32 cuePoint = (*cuePoints)[i];
 
-				if (cuePoint > (int32)elapsedTime)
-					break;
+			if (cuePoint > (int32)elapsedTime)
+				break;
 
-				debugC(5, kDebugSound, "DirectorSound::processCuePoints(): cue point %d reached on channel %d", cuePoint, it._key);
+			debugC(5, kDebugSound, "DirectorSound::processCuePoints(): cue point %d reached on channel %d", cuePoint, it._key);
 
-				movie->processEvent(kEventCuePassed, i);
+			channel->lastCuePointIndex = i;
 
-				channel->lastCuePointIndex = i;
-			}
+			// on cuePassed channel, number, name
+			Common::String name = i < cuePointNames->size() ? (*cuePointNames)[i] : Common::String();
+			Datum channelId(Common::String::format("sound%d", it._key));
+			channelId.type = SYMBOL;
+			g_lingo->_cuePassedArgs.clear();
+			g_lingo->_cuePassedArgs.push_back(channelId);
+			g_lingo->_cuePassedArgs.push_back(Datum((int)i + 1));
+			g_lingo->_cuePassedArgs.push_back(Datum(name));
+			movie->processEvent(kEventCuePassed);
+			g_lingo->_cuePassedArgs.clear();
+
+			// The handler can play another sound in the channel
+			if (channel->lastCuePointIndex != (int)i)
+				break;
 		}
 	}
 }

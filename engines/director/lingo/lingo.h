@@ -398,6 +398,8 @@ enum LingoExecState {
 class Lingo {
 
 public:
+	// The channel, number and name that cuePassed handlers get
+	Common::Array<Datum> _cuePassedArgs;
 	Lingo(DirectorEngine *vm);
 	~Lingo();
 
@@ -451,6 +453,7 @@ public:
 private:
 	void initEventHandlerTypes();
 	bool processEvent(LEvent event, ScriptType st, CastMemberID scriptId, int channelId = -1, AbstractObject *obj = nullptr);
+
 
 public:
 	ScriptType event2script(LEvent ev);
