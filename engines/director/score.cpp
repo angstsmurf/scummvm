@@ -1223,8 +1223,10 @@ void Score::renderFrame(uint16 frameId, RenderMode mode, bool sound1Changed, boo
 
 	// Entering the last frame of the score while locked leaves no
 	// transition pending in the D5 projector: the frame loader then takes
-	// the pending flag from a score field that the stage leaves at 0.
-	_frameDrawPending = _window->_updateLock && frameId + 1 < _numFrames;
+	// the pending flag from a score field that the stage leaves at 0. The
+	// D6 projector does the same; in D7 the unlock plays the transition of
+	// the last frame as of any other (T_LOCK01).
+	_frameDrawPending = _window->_updateLock && (frameId + 1 < _numFrames || _version >= kFileVer700);
 	if (_window->_updateLock) {
 		// The D5 projector skips the whole frame draw while the stage is
 		// locked, transition included. The frame stays
