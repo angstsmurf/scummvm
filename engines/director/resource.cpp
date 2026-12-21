@@ -693,6 +693,11 @@ void Window::loadXtrasFromPath() {
 	for (auto &it : targets) {
 		if (it->isDirectory())
 			continue;
+		// An XObject DLL in the Xtras folder is not loaded with the Xtras:
+		// the movie opens it with openXLib (Loranga's ECDCTRL.DLL)
+		Common::String xlibName = g_lingo->normalizeXLibName(it->getFileName());
+		if (g_lingo->_xlibTypes.contains(xlibName) && !(g_lingo->_xlibTypes[xlibName] & kXtraObj))
+			continue;
 		debugC(5, kDebugLingoExec, "Window::loadXtrasFromPath(): attempting to open Xtra %s", it->getPathInArchive().toString(g_director->_dirSeparator).c_str());
 		g_lingo->openXLib(it->getFileName(), kXtraObj, it->getPathInArchive());
 	}
