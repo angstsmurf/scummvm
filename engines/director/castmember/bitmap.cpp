@@ -188,7 +188,9 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId, Common::SeekableRe
 		_regY = stream.readUint16();
 		_regX = stream.readUint16();
 
-		_updateFlags = stream.readByte();
+		// A 1-bit bitmap that Director 6 converted from a Director 4 movie
+		// ends here, after 22 bytes
+		_updateFlags = stream.pos() < stream.size() ? stream.readByte() : 0;
 
 		// 22 bytes
 		// This is color image flag
