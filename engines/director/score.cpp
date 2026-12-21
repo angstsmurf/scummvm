@@ -162,14 +162,15 @@ bool Score::hasPuppetPalette() {
 }
 
 bool Score::controlsPalette() {
-	// In D4 and D5, only the stage's palette channel (and puppetPalette)
+	// In D4 to D6, only the stage's palette channel (and puppetPalette)
 	// changes the screen palette; movies in windows have it disabled and
 	// show the stage's palette. In real D5 for Windows, a window whose
 	// palette channel sets Rainbow still reads framePalette -101 and draws
 	// in the stage's colours, with or without a stage puppet palette
-	// (T_SPRT05). The D6 and D7 code shows no such check, so windows keep
-	// their palette there (unverified in a real D6/D7).
-	if (_version < kFileVer600)
+	// (T_SPRT05). In real D6 for Windows such a window reads the stage's
+	// puppet palette as well (T_SPRT05 on a true-colour screen). D7 is not
+	// measured, so windows keep their palette there.
+	if (_version < kFileVer700)
 		return _window->isStage();
 	return true;
 }
@@ -464,10 +465,11 @@ void Score::step() {
 		_movie->applyPendingDrag();
 		if (!_window->frozenLingoStateCount())
 			WindowXObj::processEvents();
-		// Before D6 the stage's queue is sent after its frame instead, from
+		// Before D7 the stage's queue is sent after its frame instead, from
 		// DirectorEngine::run(), so a click waiting on the stage comes after
-		// the stage's exitFrame and enterFrame (T_MIAW03).
-		if (_version >= kFileVer600 || _window != g_director->getStage())
+		// the stage's exitFrame and enterFrame (T_MIAW03 in real D4, D5 and
+		// D6; D7 is not measured).
+		if (_version >= kFileVer700 || _window != g_director->getStage())
 			processQueuedInput();
 		if (_version >= kFileVer300 && !_window->_newMovieStarted && _playState != kPlayStopped) {
 			// Like input events, idle is only sent when no Lingo is mid-execution,
