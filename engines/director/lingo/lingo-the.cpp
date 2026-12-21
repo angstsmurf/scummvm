@@ -2454,12 +2454,13 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 		sprite->_trails = (d.asInt() ? true : false);
 		break;
 	case kTheType:
-		// In D5 and D6, a sprite of type 16 takes only the types 0 and 16,
-		// and so does one that was set to 0: a bitmap set to 0 and then
-		// to 1 stays hidden (T_UPDS01 in real D5 and D6)
+		// In D5 and D6, a sprite of type 16 takes only the types 0 and 16.
+		// One that was set to 0 takes the shape types (T_SPRT27), but a
+		// bitmap set to 0 and then to 1 stays hidden (T_UPDS01 in real D5
+		// and D6).
 		if (g_director->getVersion() >= 500 && g_director->getVersion() < 700 &&
-				(sprite->_spriteType == kCastMemberSprite || sprite->_spriteType == kInactiveSprite) &&
-				d.asInt() != kInactiveSprite && d.asInt() != kCastMemberSprite)
+				((sprite->_spriteType == kCastMemberSprite && d.asInt() != kInactiveSprite && d.asInt() != kCastMemberSprite) ||
+				 (sprite->_spriteType == kInactiveSprite && d.asInt() == kBitmapSprite)))
 			break;
 
 		if (d.asInt() != sprite->_spriteType) {
