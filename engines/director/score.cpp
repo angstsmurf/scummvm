@@ -2988,6 +2988,10 @@ Common::Array<CastMember *> Score::getUsedCasts(int firstFrame, int lastFrame) {
 void Score::setSpriteCasts() {
 	// Update sprite cache of cast pointers/info
 	for (uint16 j = 0; j < _currentFrame->_sprites.size(); j++) {
+		// A film loop's own score stores castLib -1 for the loop's own cast
+		// (Loranga's menu). FilmLoopCastMember resolves it when it draws.
+		if (!_haveInteractivity && _currentFrame->_sprites[j]->_castId.castLib < 0)
+			continue;
 		_currentFrame->_sprites[j]->setCast(_currentFrame->_sprites[j]->_castId);
 
 		debugC(8, kDebugLoading, "Score::setSpriteCasts(): Frame: 0 Channel: %d castId: %s type: %d (%s)",
