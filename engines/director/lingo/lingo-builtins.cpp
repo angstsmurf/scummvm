@@ -2714,9 +2714,14 @@ void LB::b_startTimer(int nargs) {
 }
 
 void LB::b_stopEvent(int nargs) {
-	warning("STUB: b_stopEvent");
-	// TEquivalent to the dontPassEvent command used in earlier
-	//versions of Director, this command also applies to sprite scripts.
+	// Equivalent to the dontPassEvent command used in earlier
+	// versions of Director, this command also applies to sprite scripts.
+	// Kitchenette calls it in tight loops: warn once only.
+	static bool warned = false;
+	if (!warned) {
+		warning("STUB: b_stopEvent: does not stop the event's other behaviors");
+		warned = true;
+	}
 	g_lingo->_passEvent = false;
 }
 
