@@ -3153,7 +3153,38 @@ void LB::b_erase(int nargs) {
 	Datum d = g_lingo->pop();
 	Movie *movie = g_director->getCurrentMovie();
 	if (movie->getCastMember(d.asMemberID())) {
+		CastMember *member = movie->getCastMember(d.asMemberID());
+		Common::Array<Channel *> later;
+		Channel *lowest = nullptr;
+		Score *score = movie->getScore();
+		if (g_director->getVersion() >= 400 && g_director->getVersion() < 500 && score) {
+			bool first = true;
+			for (uint i = 0; i < score->_channels.size(); i++) {
+				Channel *ch = score->_channels[i];
+				if (ch && ch->_sprite && ch->_sprite->_cast == member) {
+					if (first)
+						lowest = ch;
+					else
+						later.push_back(ch);
+					first = false;
+				}
+			}
+		}
 		movie->eraseCastMember(d.asMemberID());
+		// D4 redraws each sprite that showed the member in turn, lowest
+		// channel first. The first redraw already works out every
+		// channel's rect again, so the later sprites have no old rect
+		// left to clear and their image stays on the stage (T_SPRT10;
+		// Mac projector 0x6c858 and 0x47dd0, Windows 4.0.4 130f:0efc).
+		// D5 and D6 collect the rects of all the channels first.
+		// A sprite without its member has an empty rect.
+		if (lowest)
+			lowest->_sprite->_width = lowest->_sprite->_height = 0;
+		for (auto &ch : later) {
+			ch->_sprite->_width = ch->_sprite->_height = 0;
+			ch->_needsDraw = false;
+			ch->_lastRenderedBbox = Common::Rect();
+		}
 		movie->getWindow()->render();
 		g_director->draw();
 	}
