@@ -1812,6 +1812,10 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 		break;
 	case kTheCursor:
 		d = channel->_cursor._cursorResId;
+		// D7 answers -1 for a cursor set to a list of members; D4 to D6
+		// answer 0 (T_LING09 in the D7 projector)
+		if (g_director->getVersion() >= 700 && channel->_cursorFromList)
+			d = -1;
 		break;
 	case kTheEditableText:
 		d = sprite->_editable;
@@ -2173,6 +2177,7 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 		} else {
 			channel->_cursor.readFromCast(d);
 		}
+		channel->_cursorFromList = (d.type == ARRAY);
 		score->_cursorDirty = true;
 		break;
 	case kTheEditableText:

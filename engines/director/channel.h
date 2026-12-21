@@ -132,6 +132,7 @@ public:
 public:
 	Sprite *_sprite;
 	Cursor _cursor;
+	bool _cursorFromList = false;	// "the cursor of sprite" was last set to a list
 	Graphics::MacWidget *_widget;
 
 	bool _widgetDirty;
