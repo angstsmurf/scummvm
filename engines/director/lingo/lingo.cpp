@@ -1974,7 +1974,7 @@ void Lingo::varAssign(const Datum &var, const Datum &value, bool partial) {
 			}
 			switch (member->_type) {
 			case kCastText:
-				((TextCastMember *)member)->setRawText(value.asString(), partial);
+				((TextCastMember *)member)->setRawText(value.asString(), partial, true);
 				movie->markModified(*var.u.cast);
 				break;
 			default:

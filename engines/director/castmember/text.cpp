@@ -206,6 +206,10 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, TextCastMember &source
 	_bgColorSet = source._bgColorSet;
 	_fgcolor = source._fgcolor;
 	_fgColorFromStxt = source._fgColorFromStxt;
+	_endColorKept = source._endColorKept;
+	_endpalinfo1 = source._endpalinfo1;
+	_endpalinfo2 = source._endpalinfo2;
+	_endpalinfo3 = source._endpalinfo3;
 }
 
 // Every run of the text takes the new colour: the member's formatting is
@@ -272,6 +276,17 @@ void TextCastMember::setColors(uint32 *fgcolor, uint32 *bgcolor) {
 	if (fgcolor) {
 		_fgcolor = *fgcolor;
 		_fgColorFromStxt = false;
+		// Real D4 gives the new colour to the characters of the field, but
+		// not to the end of its text. That keeps the old colour, and so
+		// does whatever "put" adds there or puts in place of the whole
+		// text afterwards. "set the text" keeps the new colour (T_TRLF01).
+		if (g_director->getVersion() >= 400 && g_director->getVersion() < 500 &&
+				!_endColorKept && !_ptext.empty()) {
+			_endColorKept = true;
+			_endpalinfo1 = _fgpalinfo1;
+			_endpalinfo2 = _fgpalinfo2;
+			_endpalinfo3 = _fgpalinfo3;
+		}
 		setTextRunsColor(_fgcolor);
 	}
 
@@ -653,6 +668,15 @@ bool TextCastMember::replaceStyledText(const Common::U32String &oldText, const C
 	while (end < shorter - start && oldText[oldText.size() - 1 - end] == newText[newText.size() - 1 - end])
 		end++;
 	uint insertedStyle = styles[MIN<uint>(start, styles.size() - 1)];
+	if (_endColorKept && start >= styles.size()) {
+		// Text added at the end takes the colour the end of the text kept
+		Common::U32String format = formats[insertedStyle];
+		Common::String rgb = Common::String::format("%04x%04x%04x", _endpalinfo1, _endpalinfo2, _endpalinfo3);
+		for (uint j = 0; j < 12; j++)
+			format.setChar(rgb[j], 12 + j);
+		formats.push_back(format);
+		insertedStyle = formats.size() - 1;
+	}
 
 	Common::U32String result;
 	int current = -1;
@@ -674,9 +698,12 @@ bool TextCastMember::replaceStyledText(const Common::U32String &oldText, const C
 	return true;
 }
 
-void TextCastMember::setRawText(const Common::String &text, bool keepStyles) {
+void TextCastMember::setRawText(const Common::String &text, bool keepStyles, bool isPut) {
+	// A "put" of the whole text takes the colour kept at the end of the
+	// text, even when the text is the same as before
+	bool endColor = isPut && _endColorKept;
 	// Do nothing if text did not change
-	if (_ptext.equals(Common::U32String(text)))
+	if (_ptext.equals(Common::U32String(text)) && (!endColor || keepStyles))
 		return;
 
 	Common::U32String oldText = _ptext;
@@ -685,6 +712,13 @@ void TextCastMember::setRawText(const Common::String &text, bool keepStyles) {
 	_rtext = _ptext.encode(detectFontEncoding(_cast->_platform, _fontId));
 
 	if (!keepStyles || _ptext.empty() || !replaceStyledText(oldText, _ptext)) {
+		if (endColor) {
+			_fgpalinfo1 = _endpalinfo1;
+			_fgpalinfo2 = _endpalinfo2;
+			_fgpalinfo3 = _endpalinfo3;
+			_fgColorFromStxt = true;
+		}
+		_endColorKept = false;
 		// All of a new text gets the cached style, which is that of the last run in the STXT
 		Common::U32String formatting = Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", _fontId, _textSlant, _fontSize, _fgpalinfo1, _fgpalinfo2, _fgpalinfo3);
 		_ftext = formatting + _ptext;

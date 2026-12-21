@@ -142,7 +142,7 @@ public:
 
 	Common::U32String getText();
 	Common::String getRawText();
-	void setRawText(const Common::String &text, bool keepStyles = false);
+	void setRawText(const Common::String &text, bool keepStyles = false, bool isPut = false);
 	bool replaceStyledText(const Common::U32String &oldText, const Common::U32String &newText);
 	void setTextRunsColor(uint32 color);
 	void redrawSpritesNow();
@@ -157,6 +157,9 @@ private:
 	uint32 _bgcolor;
 	uint32 _fgcolor;
 	bool _fgColorFromStxt = false; // match the text's color when it is used
+	// D4: the colour the end of the text kept when the whole field was given a new one
+	bool _endColorKept = false;
+	uint16 _endpalinfo1 = 0, _endpalinfo2 = 0, _endpalinfo3 = 0;
 	bool _bgColorSet;
 };
 
