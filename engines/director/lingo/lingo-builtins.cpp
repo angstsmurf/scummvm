@@ -4207,6 +4207,13 @@ void LB::b_updateStage(int nargs) {
 		if (channel->_widgetDirty && channel->_sprite->_puppet)
 			channel->setClean(score->_currentFrame->_sprites[i], true);
 	}
+	// D6 loads every member on the stage again here, even when nothing
+	// changed; D5 only those it draws (T_LING10)
+	if (g_director->getVersion() >= 600 && g_director->getVersion() < 700) {
+		for (auto &it : score->_channels)
+			if (it->_visible && it->_sprite && it->_sprite->_cast)
+				it->_sprite->_cast->setUnloaded(false);
+	}
 	score->updateWidgets(movie->_videoPlayback);
 	// The sprites are drawn now: Lingo reads their new rects from here on
 	for (auto &it : score->_channels)

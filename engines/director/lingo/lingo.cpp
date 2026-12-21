@@ -1305,8 +1305,8 @@ Common::String Datum::asString(bool printonly) const {
 	case FLOAT:
 		if (isinf(u.f))
 			s = u.f < 0 ? "-INF" : "INF";
-		else if (fabs(u.f) >= 1e20 && g_director->getVersion() >= 400 && g_director->getVersion() < 600 && g_director->getPlatform() == Common::kPlatformWindows)
-			// D4 and D5 for Windows write out 3.5e19, but not 5.2e21 (T_LING10)
+		else if (fabs(u.f) >= 1e20 && g_director->getVersion() >= 400 && g_director->getVersion() < 700 && g_director->getPlatform() == Common::kPlatformWindows)
+			// D4 to D6 for Windows write out 3.5e19, but not 5.2e21 (T_LING10)
 			s = Common::String::format("%.17e", u.f);
 		else
 			s = Common::String::format(g_lingo->_floatPrecisionFormat.c_str(), u.f);
@@ -1444,8 +1444,8 @@ Common::String Datum::asString(bool printonly) const {
 		s = Common::String::format("menu(%d, %d)", u.menu->menuIdNum, u.menu->menuItemIdNum);
 		break;
 	case PICTUREREF:
-		// D4 prints a handle number, like <5 158>, D5 <Picture:170> (T_LING10)
-		if (g_director->getVersion() >= 500 && g_director->getVersion() < 600)
+		// D4 prints a handle number, like <5 158>, D5 and D6 <Picture:170> (T_LING10)
+		if (g_director->getVersion() >= 500 && g_director->getVersion() < 700)
 			s = Common::String::format("<Picture:%d>", (int)(((uintptr)u.picture->_picture >> 4) & 0x3ff));
 		else
 			s = Common::String::format("<5 %d>", (int)(((uintptr)u.picture->_picture >> 4) & 0x3ff));
