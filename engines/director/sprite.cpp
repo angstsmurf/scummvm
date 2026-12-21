@@ -545,6 +545,16 @@ bool Sprite::isActive() {
 	if (_cast && _cast->_type == kCastButton)
 		return true;
 
+	// A D6 sprite script is a behavior, and it makes the sprite take a
+	// highlight like a D5 sprite script does (T_HILT01 in D6-unit).
+	// D7 isn't checked.
+	if (g_director->getVersion() >= 600 && g_director->getVersion() < 700) {
+		for (auto &behavior : _behaviors) {
+			if (_movie->getScriptContext(kScoreScript, behavior.memberID))
+				return true;
+		}
+	}
+
 	return (_movie->getScriptContext(kScoreScript, _scriptId) != nullptr)
 		|| (_movie->getScriptContext(kCastScript, _castId) != nullptr);
 }
@@ -568,6 +578,13 @@ bool Sprite::shouldHilite() {
 			// The Auto Hilite flag was introduced in D3.
 
 			CastMemberInfo *castInfo = _cast->getInfo();
+			// D6 doesn't highlight a shape member for its Auto Hilite
+			// flag, only for matte ink (T_HILT01 in D6-unit: a member
+			// with the flag and copy ink stays plain). Not known whether
+			// a flag that is off stops a matte one.
+			if (_cast->_type == kCastShape && g_director->getVersion() >= 600 &&
+					g_director->getVersion() < 700)
+				castInfo = nullptr;
 			if (castInfo)
 				return castInfo->autoHilite;
 
