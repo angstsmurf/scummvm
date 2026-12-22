@@ -1821,8 +1821,11 @@ void Lingo::executePerFrameHook(int frame, int subframe, bool stepFrame) {
 			push(_perFrameHook);
 			push(frame);
 			push(subframe);
+			// The hook may come in the middle of a handler, such as one that
+			// calls updateStage in Director 7: stop when this one returns
+			int depth = _state->callstack.size();
 			LC::call(method, 3, false);
-			execute();
+			execute(depth);
 		}
 	}
 
@@ -1843,8 +1846,9 @@ void Lingo::executePerFrameHook(int frame, int subframe, bool stepFrame) {
 				int nargs = method.nargs > 0 ? 1 : 0;
 				if (nargs)
 					push(actor);
+				int depth = _state->callstack.size();
 				LC::call(method, nargs, false);
-				execute();
+				execute(depth);
 			}
 		}
 	}

@@ -4192,6 +4192,23 @@ void LB::b_updateStage(int nargs) {
 		return;
 	}
 
+	// Director 7 steps the actorList and sends prepareFrame before every
+	// updateStage, as it does before it draws a frame. An updateStage inside
+	// a prepareFrame handler sends neither, and is ignored above. Measured
+	// in Director 7.0.2 for Windows (T_PREP01).
+	if (g_director->getVersion() >= 700) {
+		bool prevDis = score->_disableGoPlayUpdateStage;
+		bool prevSending = score->_sendingBeginOrPrepare;
+		score->_disableGoPlayUpdateStage = true;
+		score->_sendingBeginOrPrepare = true;
+
+		g_lingo->executePerFrameHook(score->getCurrentFrameNum(), 0);
+		movie->broadcastEvent(kEventPrepareFrame);
+
+		score->_disableGoPlayUpdateStage = prevDis;
+		score->_sendingBeginOrPrepare = prevSending;
+	}
+
 	if (score->_framePaletteHold == Score::kHeldUntilUpdate)
 		score->_framePaletteHold = Score::kNotHeld;
 	for (auto &it : score->_channels) {
