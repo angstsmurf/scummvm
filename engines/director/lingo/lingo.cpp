@@ -33,12 +33,14 @@
 #include "director/sprite.h"
 #include "director/util.h"
 #include "director/window.h"
+#include "director/castmember/bitmap.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/text.h"
 
 #include "director/lingo/lingo-ast.h"
 #include "director/lingo/lingo-builtins.h"
 #include "director/lingo/lingo-code.h"
+#include "director/lingo/lingo-image.h"
 #include "director/lingo/lingo-codegen.h"
 #include "director/lingo/lingo-the.h"
 
@@ -375,6 +377,15 @@ Symbol Lingo::getHandler(const Common::String &name) {
 }
 
 
+// Any script can call the handlers of a movie script. Up to Director 7 this
+// holds for score scripts too, and the script with the lowest member number
+// wins; from 8.0 on they are private (checked with 7.0.2, 8.0 and 8.5).
+// Barbie as the Princess and the Pauper has a behavior with an `on put`,
+// which must not replace the command.
+bool LingoArchive::hasGlobalHandlers(ScriptType type) {
+	return type == kMovieScript || (type == kScoreScript && g_director->getVersion() < 800);
+}
+
 void LingoArchive::patchCode(const Common::U32String &code, ScriptType type, uint16 id, const char *scriptName, uint32 preprocFlags) {
 	debugC(1, kDebugCompile, "LingoArchive::patchCode: Patching code for type %s(%d) with id %d in '%s%s'\n"
 			"***********\n%s\n\n***********", scriptType2str(type), type, id, utf8ToPrintable(g_director->getCurrentPath()).c_str(), utf8ToPrintable(cast->getMacName()).c_str(), formatStringForDump(code.encode()).c_str());
@@ -390,7 +401,8 @@ void LingoArchive::patchCode(const Common::U32String &code, ScriptType type, uin
 		for (auto &it : sc->_functionHandlers) {
 			it._value.ctx = scriptContexts[type][id];
 			scriptContexts[type][id]->_functionHandlers[it._key] = it._value;
-			functionHandlers[it._key] = it._value;
+			if (g_director->getVersion() < 800 || hasGlobalHandlers(type))
+				functionHandlers[it._key] = it._value;
 			if (g_lingo->_eventHandlerTypeIds.contains(it._key)) {
 				scriptContexts[type][id]->_eventHandlers[g_lingo->_eventHandlerTypeIds[it._key]] = it._value;
 			}
@@ -445,6 +457,8 @@ void LingoArchive::removeCode(ScriptType type, uint16 id) {
 		uint16 bestId = 0;
 		Symbol best;
 		for (ScriptType t : { kScoreScript, kMovieScript }) {
+			if (!hasGlobalHandlers(t))
+				continue;
 			for (auto &sc : scriptContexts[t]) {
 				if ((best.type == VOIDSYM || sc._key < bestId) && sc._value->_functionHandlers.contains(it._key)) {
 					best = sc._value->_functionHandlers[it._key];
@@ -1245,8 +1259,9 @@ int Datum::asInt() const {
 		res = u.i;
 		break;
 	case FLOAT:
-		if (g_director->getVersion() < 400) {
-			res = round(u.f);
+		// D7 rounds again, a half away from zero (T_LING11)
+		if (g_director->getVersion() < 400 || g_director->getVersion() >= 700) {
+			res = (int)round(u.f);
 		} else {
 			res = (int)u.f;
 		}
@@ -1338,7 +1353,13 @@ Common::String Datum::asString(bool printonly) const {
 		s = Common::String::format("media %08x", ((uint32)(size_t)((void *)u.obj)) & 0xffffffff);
 		break;
 	case OBJECT:
-		if (!printonly) {
+		if (g_director->getVersion() >= 500 && u.obj->getObjType() == kScriptObj && u.obj->getInheritanceLevel() > 1) {
+			// Instances of parent scripts and behaviors, for example
+			// <offspring "Bird" 2 87ecc8>. Games look for the script name in it.
+			s = Common::String::format("<offspring \"%s\" %d %x>", u.obj->getName().c_str(), *refCount, (uint32)(size_t)((void *)u.obj));
+		} else if (g_director->getVersion() >= 700 && u.obj->getObjType() == kScriptObj) {
+			s = Common::String::format("(script \"%s\")", u.obj->getName().c_str());
+		} else if (!printonly) {
 			// Object names in Director are: "<Object:hex>"
 			// the starting '<' is important, it's used when comparing objects and integers
 			s = Common::String::format("<Object:%08x>", ((uint32)(size_t)((void *)u.obj)) & 0xffffffff);
@@ -1434,7 +1455,7 @@ Common::String Datum::asString(bool printonly) const {
 		for (uint i = 0; i < u.farr->arr.size(); i++) {
 			if (i > 0)
 				s += ", ";
-			s += Common::String::format("%d", u.farr->arr[i].asInt());
+			s += u.farr->arr[i].type == FLOAT && g_director->getVersion() >= 700 ? u.farr->arr[i].asString() : Common::String::format("%d", u.farr->arr[i].asInt());
 		}
 		s += ")";
 
@@ -1444,7 +1465,7 @@ Common::String Datum::asString(bool printonly) const {
 		for (uint i = 0; i < u.farr->arr.size(); i++) {
 			if (i > 0)
 				s += ", ";
-			s += Common::String::format("%d", u.farr->arr[i].asInt());
+			s += u.farr->arr[i].type == FLOAT && g_director->getVersion() >= 700 ? u.farr->arr[i].asString() : Common::String::format("%d", u.farr->arr[i].asInt());
 		}
 
 		s += ")";
@@ -1453,6 +1474,10 @@ Common::String Datum::asString(bool printonly) const {
 		s = Common::String::format("menu(%d, %d)", u.menu->menuIdNum, u.menu->menuItemIdNum);
 		break;
 	case PICTUREREF:
+		if (u.picture->_isImage) {
+			s = Common::String::format("<%s:%x>", u.picture->_isMask ? "mask" : "image", (uint)((uintptr)u.picture->getPicture() & 0xffffff));
+			break;
+		}
 		// D4 prints a handle number, like <5 158>, D5 to D7 <Picture:170> (T_LING10)
 		if (g_director->getVersion() >= 500)
 			s = Common::String::format("<Picture:%d>", (int)(((uintptr)u.picture->_picture >> 4) & 0x3ff));
@@ -1574,6 +1599,8 @@ const char *Datum::type2str(bool ilk) const {
 	case PARRAY:
 		return ilk ? "proplist" : "PARRAY";
 	case PICTUREREF:
+		if (ilk && u.picture->_isImage)
+			return u.picture->_isMask ? "mask" : "image";
 		return ilk ? "picture" :  "PICTUREREF";
 	case POINT:
 		return ilk ? "point" : "POINT";
@@ -1581,6 +1608,8 @@ const char *Datum::type2str(bool ilk) const {
 		return "PROPREF";
 	case RECT:
 		return ilk ? "rect" : "RECT";
+	case SPRITEREF:
+		return ilk ? "sprite" : "SPRITEREF";
 	case STRING:
 		return ilk ? "string" : "STRING";
 	case SYMBOL:
@@ -1637,8 +1666,14 @@ int Datum::equalTo(const Datum &d, bool ignoreCase) const {
 		return u.obj == d.u.obj;
 	case CASTREF:
 		return *u.cast == *d.u.cast;
-	case CASTLIBREF:
+	case SPRITEREF:
+		return u.i == d.u.i;
 	case PICTUREREF:
+		// Images are equal if their pixels are (8.5)
+		if (u.picture->_isImage && d.type == PICTUREREF && d.u.picture->_isImage)
+			return LingoImage(*this).equals(LingoImage(d));
+		return 0;
+	case CASTLIBREF:
 		return 0; // Original always returns 0 on picture reference comparison
 	default:
 		debugC(1, kDebugLingoExec, "Datum::equalTo(): Invalid equality check between types %s and %s", type2str(), d.type2str());
@@ -2322,6 +2357,17 @@ Breakpoint *Lingo::getBreakpoint(int id) {
 		}
 	}
 	return nullptr;
+}
+
+Picture *PictureReference::getPicture() const {
+	if (_member.isNull())
+		return _picture;
+	Movie *movie = g_director->getCurrentMovie();
+	CastMember *member = movie ? movie->getCastMember(_member) : nullptr;
+	if (!member || member->_type != kCastBitmap)
+		return nullptr;
+	member->load();
+	return ((BitmapCastMember *)member)->_picture;
 }
 
 PictureReference::~PictureReference() {

@@ -349,6 +349,7 @@ public:
 	Common::HashMap<Common::Path, Common::SharedPtr<Archive>, Common::Path::IgnoreCaseAndMac_Hash, Common::Path::IgnoreCaseAndMac_EqualTo> _openResFiles;
 	// List of all currently open resource files
 	Common::List<Common::Path> _allOpenResFiles;
+	Common::List<Movie *> _runningLinkedMovies;	// movie cast members being stepped
 	// Archives in _allSeenResFiles whose file was rewritten by saveMovie,
 	// to be read again from disk the next time they are opened
 	Common::HashMap<Common::Path, bool, Common::Path::IgnoreCaseAndMac_Hash, Common::Path::IgnoreCaseAndMac_EqualTo> _staleResFiles;
@@ -515,6 +516,7 @@ struct DirectorPlotData {
 // graphics.cpp
 void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect, int lineSize, bool filled, uint32 color, void *data);
 void drawWindowsRoundRect(Graphics::Primitives &primitives, const Common::Rect &r, int ovalWidth, int ovalHeight, int penSize, uint32 color, void *data);
+void buildImagingInverseTable(Common::Array<byte> &table, const byte *pal, int n);
 
 extern DirectorEngine *g_director;
 extern Debugger *g_debugger;

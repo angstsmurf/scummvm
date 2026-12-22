@@ -80,7 +80,16 @@ Common::U32String LingoCompiler::codePreprocessor(const Common::U32String &code,
 	// \xAC\n  ->  \xAC
 	// This will greatly simplify newline processing, still leaving
 	// the line number tracking intact
+	bool backslash = g_director->getVersion() >= 800;
 	while (*s) {
+		if (backslash && *s == '\\' && (*(s + 1) == '\r' || *(s + 1) == '\n')) {
+			// Director 8 continues lines with a backslash. Barbie as the
+			// Princess and the Pauper has such lines in the lists it
+			// passes to value().
+			res += CONTINUATION;
+			s += (*(s + 1) == '\r' && *(s + 2) == '\n') ? 3 : 2;
+			continue;
+		}
 		if (*s == CONTINUATION) {
 			res += *s++;
 			if (!*s)	// Who knows, maybe it is the last symbol in the script

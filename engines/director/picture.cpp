@@ -34,10 +34,23 @@ Picture::Picture(Image::ImageDecoder &img) {
 Picture::Picture(Picture &picture) {
 	_surface.copyFrom(picture._surface);
 	copyPalette(picture._palette, picture._paletteColors);
+	if (picture._alpha) {
+		_alpha = new Graphics::Surface();
+		_alpha->copyFrom(*picture._alpha);
+	}
 }
 
 Picture::~Picture() {
 	_surface.free();
+	freeAlpha();
+}
+
+void Picture::freeAlpha() {
+	if (_alpha) {
+		_alpha->free();
+		delete _alpha;
+		_alpha = nullptr;
+	}
 }
 
 void Picture::copyPalette(const byte *src, int numColors) {

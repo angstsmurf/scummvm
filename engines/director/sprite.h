@@ -55,6 +55,8 @@ enum AutoPuppetProperty {
 	kAPWidth,
 	kAPThickness,
 	kAPLocZ,
+	kAPRotation,
+	kAPSkew,
 };
 
 enum ColorCodeFlags {
@@ -164,6 +166,7 @@ public:
 	Common::Rect getBbox(bool unstretched);
 	bool isFixedField();
 	void setBbox(int l, int t, int r, int b);
+	bool setTransformedBbox(int l, int t, int r, int b);
 
 	Common::Point getPosition();
 	void setPosition(int x, int y);
@@ -191,6 +194,12 @@ public:
 	// bounding box. Dropped when the rect is set again.
 	bool _hasQuad = false;
 	float _quad[4][2];
+
+	// D7: whether the rotation, skew, flipH or flipV move the corners
+	bool isTransformed();
+	// The corners of a sprite with a quad or one of those, false without
+	bool getQuad(double (&quad)[4][2]);
+	bool isWarped() { return _hasQuad || isTransformed(); }
 
 	bool _enabled;
 	SpriteType _spriteType;
@@ -245,7 +254,7 @@ public:
 	byte _flags;
 	byte _fgColorG, _fgColorB;		// R component sits in _foreColor
 	byte _bgColorG, _bgColorB;		// R component sits in _backColor
-	int32 _angleRot;
+	int32 _angleRot; // in 1/100 degrees
 	int32 _angleSkew;
 
 	Common::Array<BehaviorElement> _behaviors; // D6+

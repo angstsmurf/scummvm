@@ -43,6 +43,7 @@
 // THIS SOFTWARE.
 
 #include "common/endian.h"
+#include "common/tokenizer.h"
 
 #include "director/director.h"
 #include "director/movie.h"
@@ -258,7 +259,7 @@ ScriptContext *LingoCompiler::compileLingo(const Common::U32String &code, LingoA
 	}
 
 	// Register this context's functions with the containing archive.
-	if (_assemblyArchive) {
+	if (_assemblyArchive && (g_director->getVersion() < 800 || LingoArchive::hasGlobalHandlers(_assemblyContext->_scriptType))) {
 		for (auto &it : _assemblyContext->_functionHandlers) {
 			if (!_assemblyArchive->functionHandlers.contains(it._key)) {
 				_assemblyArchive->functionHandlers[it._key] = it._value;
@@ -408,6 +409,45 @@ void LingoCompiler::codeVarGet(const Common::String &name) {
 	codeString(name.c_str());
 }
 
+// Dot syntax of D7: the lexer takes "gVar.fader.startGame" for one name
+static bool isDottedName(const Common::String &name) {
+	size_t dot = name.findFirstOf('.');
+	return g_director->getVersion() >= 700 && dot != Common::String::npos && dot > 0 && name.lastChar() != '.' && !name.contains("..");
+}
+
+// Code everything before the last dot, and return what is after it
+Common::String LingoCompiler::codeDottedObject(const Common::String &name) {
+	Common::StringArray parts = Common::StringTokenizer(name, ".").split();
+	VarNode var(new Common::String(parts[0]));
+	bool refModeStore = _refMode;
+	_refMode = false;
+	var.accept(this);
+	_refMode = refModeStore;
+	for (uint i = 1; i + 1 < parts.size(); i++) {
+		code1(LC::c_objectproppush);
+		codeString(parts[i].c_str());
+	}
+	return parts.back();
+}
+
+// The same for a DotNode
+bool LingoCompiler::codeDotNodeObject(DotNode *node, Common::String &last) {
+	bool refModeStore = _refMode;
+	_refMode = false;
+	bool success = node->obj->accept(this);
+	_refMode = refModeStore;
+	if (!success)
+		return false;
+
+	Common::StringArray parts = Common::StringTokenizer(*node->name, ".").split();
+	for (uint i = 0; i + 1 < parts.size(); i++) {
+		code1(LC::c_objectproppush);
+		codeString(parts[i].c_str());
+	}
+	last = parts.back();
+	return true;
+}
+
 void LingoCompiler::registerMethodVar(const Common::String &name, VarType type) {
 	if (!_methodVars->contains(name)) {
 		if (_indef && type == kVarGeneric) {
@@ -554,6 +594,13 @@ bool LingoCompiler::visitCmdNode(CmdNode *node) {
 	NodeStore store(node);
 	uint numargs = node->args->size();
 
+	if (isDottedName(*node->name)) {
+		Common::String method = codeDottedObject(*node->name);
+		COMPILE_LIST(node->args);
+		codeCmd(method, numargs + 1);
+		return true;
+	}
+
 	if (node->name->equalsIgnoreCase("go") && numargs == 1 && (*node->args)[0]->type == kVarNode){
 		VarNode *var = static_cast<VarNode *>((*node->args)[0]);
 		if (var->name->equalsIgnoreCase("loop") ||
@@ -678,6 +725,24 @@ int LingoCompiler::getTheFieldID(int entity, const Common::String &field, bool s
 
 bool LingoCompiler::visitSetNode(SetNode *node) {
 	NodeStore store(node);
+	if (node->var->type == kVarNode && isDottedName(*static_cast<VarNode *>(node->var)->name)) {
+		COMPILE(node->val);
+		Common::String prop = codeDottedObject(*static_cast<VarNode *>(node->var)->name);
+		code1(LC::c_objectpropassign);
+		codeString(prop.c_str());
+		return true;
+	}
+
+	if (node->var->type == kDotNode) {
+		COMPILE(node->val);
+		Common::String prop;
+		if (!codeDotNodeObject(static_cast<DotNode *>(node->var), prop))
+			return false;
+		code1(LC::c_objectpropassign);
+		codeString(prop.c_str());
+		return true;
+	}
+
 	if (node->var->type == kTheNode) {
 		TheNode *the = static_cast<TheNode *>(node->var);
 		if (g_lingo->_theEntities.contains(*the->prop) && !g_lingo->_theEntities[*the->prop]->hasId) {
@@ -1241,6 +1306,13 @@ bool LingoCompiler::visitPropPairNode(PropPairNode *node) {
 
 bool LingoCompiler::visitFuncNode(FuncNode *node) {
 	NodeStore store(node);
+	if (isDottedName(*node->name)) {
+		Common::String method = codeDottedObject(*node->name);
+		COMPILE_LIST(node->args);
+		codeFunc(method, node->args->size() + 1);
+		return true;
+	}
+
 	if (node->name->equalsIgnoreCase("field") && node->args->size() >= 1) {
 		COMPILE((*node->args)[0]);
 		if (g_director->getVersion() >= 500) {
@@ -1269,6 +1341,28 @@ bool LingoCompiler::visitFuncNode(FuncNode *node) {
 	return true;
 }
 
+/* DotNode */
+
+bool LingoCompiler::visitDotNode(DotNode *node) {
+	NodeStore store(node);
+	Common::String last;
+	if (!codeDotNodeObject(node, last))
+		return false;
+
+	if (!node->args) {
+		code1(LC::c_objectproppush);
+		codeString(last.c_str());
+		return true;
+	}
+
+	COMPILE_LIST(node->args);
+	if (node->isCmd)
+		codeCmd(last, node->args->size() + 1);
+	else
+		codeFunc(last, node->args->size() + 1);
+	return true;
+}
+
 /* VarNode */
 
 bool LingoCompiler::visitVarNode(VarNode *node) {
@@ -1284,6 +1378,12 @@ bool LingoCompiler::visitVarNode(VarNode *node) {
 	if (g_lingo->_builtinConsts.contains(*node->name)) {
 		code1(LC::c_constpush);
 		codeString(node->name->c_str());
+		return true;
+	}
+	if (isDottedName(*node->name)) {
+		Common::String prop = codeDottedObject(*node->name);
+		code1(LC::c_objectproppush);
+		codeString(prop.c_str());
 		return true;
 	}
 	if (_refMode) {

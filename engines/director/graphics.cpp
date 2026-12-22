@@ -865,6 +865,24 @@ static void buildInverseTable(Common::Array<byte> &table, const byte *pal, int n
 }
 
 /**
+ * The inverse table of Director 7's imaging library for any palette. On
+ * Windows the library keeps its palettes the other way round (Iml32.dll of
+ * Director 8.5, 0x6903aa80).
+ */
+void buildImagingInverseTable(Common::Array<byte> &table, const byte *pal, int n) {
+	if (g_director->getPlatform() != Common::kPlatformWindows) {
+		buildInverseTable(table, pal, n, true);
+		return;
+	}
+	Common::Array<byte> reversed(n * 3);
+	for (int i = 0; i < n; i++)
+		memcpy(&reversed[i * 3], pal + (n - 1 - i) * 3, 3);
+	buildInverseTable(table, reversed.data(), n, true);
+	for (auto &index : table)
+		index = n - 1 - index;
+}
+
+/**
  * QuickDraw's inverse colour table with the usual 4 bits per channel: every
  * palette entry claims its own cell and the free cells fill outwards from
  * there. The first and the last entry, normally white and black, go in
@@ -1416,6 +1434,13 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		return;
 	}
 
+	// On a true colour stage, D8.0 and D8.5 draw nothing at all for a 1-bit
+	// bitmap with one of these inks (measured, any colours). Barbie as the
+	// Princess and the Pauper hides its hot spots this way.
+	if (sizeof(T) != 1 && p->oneBitImage && p->sprite == kBitmapSprite && p->d->getVersion() >= 800 &&
+			(p->ink == kInkTypeNotTrans || p->ink == kInkTypeNotReverse || p->ink == kInkTypeNotGhost))
+		return;
+
  	switch (p->ink) {
 	case kInkTypeBackgndTrans:
 		if (p->srfMask) {
@@ -1500,7 +1525,7 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 				*dst = *dst | ~src;
 			} else {
 				// In 32-bit mode, this is an AND.
-				*dst = *dst & ~(src & 0xffffff00);
+				*dst = *dst & ~(src & rgbMask(wm->_pixelformat));
 			}
 		}
 		break;

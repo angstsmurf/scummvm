@@ -42,6 +42,14 @@ namespace Director {
 void Lingo::freezeForGo(Window *stage) {
 	stage->_skipFrameAdvance = true;
 
+	// A linked movie that tells its host to go: the handler belongs to the
+	// linked movie, which the host is stepping right now. It runs to its end,
+	// and the host goes after that.
+	for (auto &frame : _state->callstack) {
+		if (frame->tellLinkedMovie)
+			return;
+	}
+
 	// If there isn't already frozen Lingo (e.g. from a previous func_goto we haven't yet unfrozen),
 	// freeze this script context. We'll return to it after entering the next frame.
 

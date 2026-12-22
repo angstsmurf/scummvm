@@ -251,6 +251,13 @@ static void quirkPretend16Bit() {
 	g_director->_colorDepth = 16;
 }
 
+static void quirkDesktop800x600() {
+	// The launcher switches the screen to 800x600 before it starts the projector.
+	// At any other size, the projector first asks the player to do so.
+	g_director->_wmWidth = 800;
+	g_director->_wmHeight = 600;
+}
+
 static void quirkForceFileIOXObj() {
 	g_director->_fileIOType = kXObj;
 }
@@ -555,6 +562,9 @@ const struct Quirk {
 
 	// Pippin game that uses Unix path separators rather than Mac
 	{ "pipcatalog", Common::kPlatformPippin, &quirkPipCatalog },
+
+	// Some games expect the desktop size that their launcher sets
+	{ "barbpauper", Common::kPlatformWindows, &quirkDesktop800x600 },
 
 	// Some games pop up a nag mesasage if the color depth isn't exactly 16 bit.
 	{ "badday", Common::kPlatformWindows, &quirkPretend16Bit },

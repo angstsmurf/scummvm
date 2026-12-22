@@ -674,7 +674,12 @@ bool Cast::loadConfig() {
 		debugC(1, kDebugLoading, "Cast::loadConfig(): platform: %s, defaultPalette: %s, frameRate: %d", getPlatformAbbrev(_platform), _defaultPalette.asString().c_str(), _frameRate);
 	}
 
-	if (humanVer > _vm->getVersion()) {
+	// The engine of Director MX is 8.5.1, but it opens movies saved by MX 2004
+	// and plays them by its own rules (checked with the authoring tool; Barbie
+	// as the Princess and the Pauper is such a mix)
+	bool keepVersion = _vm->getVersion() == 900 && humanVer == 1000;
+
+	if (humanVer > _vm->getVersion() && !keepVersion) {
 		if (_vm->getVersion() > 0)
 			warning("Movie is from later version v%d", humanVer);
 		_vm->setVersion(humanVer);

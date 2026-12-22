@@ -39,6 +39,7 @@
 #include "director/score.h"
 #include "director/sprite.h"
 #include "director/lingo/lingo.h"
+#include "director/lingo/lingo-image.h"
 #include "director/types.h"
 #include "director/window.h"
 #include "director/castmember/bitmap.h"
@@ -324,10 +325,6 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId, BitmapCastMember &
 	_picture = source._picture ? new Picture(*source._picture) : nullptr;
 	_ditheredImg = nullptr;
 	_matte = nullptr;
-	if (source._alpha) {
-		_alpha = new Graphics::Surface();
-		_alpha->copyFrom(*source._alpha);
-	}
 
 	_pitch = source._pitch;
 	_regX = source._regX;
@@ -354,6 +351,7 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId, BitmapCastMember &
 }
 
 BitmapCastMember::~BitmapCastMember() {
+	freeAlphaScaled();
 	delete _picture;
 
 	if (_ditheredImg) {
@@ -367,16 +365,15 @@ BitmapCastMember::~BitmapCastMember() {
 		delete _matte;
 		_matte = nullptr;
 	}
-
-	freeAlpha();
 }
 
 void BitmapCastMember::freeAlpha() {
-	if (_alpha) {
-		_alpha->free();
-		delete _alpha;
-		_alpha = nullptr;
-	}
+	if (_picture)
+		_picture->freeAlpha();
+	freeAlphaScaled();
+}
+
+void BitmapCastMember::freeAlphaScaled() {
 	if (_alphaScaled) {
 		_alphaScaled->free();
 		delete _alphaScaled;
@@ -385,17 +382,18 @@ void BitmapCastMember::freeAlpha() {
 }
 
 const Graphics::Surface *BitmapCastMember::getAlphaMask(const Common::Rect &bbox) {
-	if (!_alpha || bbox.isEmpty())
+	if (!hasAlpha() || bbox.isEmpty())
 		return nullptr;
-	if (_alpha->w == bbox.width() && _alpha->h == bbox.height())
-		return _alpha;
+	const Graphics::Surface *alpha = _picture->_alpha;
+	if (alpha->w == bbox.width() && alpha->h == bbox.height())
+		return alpha;
 	if (!_alphaScaled || _alphaScaled->w != bbox.width() || _alphaScaled->h != bbox.height()) {
 		if (_alphaScaled) {
 			_alphaScaled->free();
 			delete _alphaScaled;
 		}
 		// Nearest-neighbour, like copyStretchImg does for the image
-		_alphaScaled = _alpha->scale(bbox.width(), bbox.height(), false);
+		_alphaScaled = alpha->scale(bbox.width(), bbox.height(), false);
 	}
 	return _alphaScaled;
 }
@@ -1013,21 +1011,24 @@ void BitmapCastMember::load() {
 	setPicture(*img, true);
 	_isChanged = wasChanged;
 
+	// An image object can read the alpha channel, or turn it on, later
+	const bool keepAlpha = (_updateFlags & kFlagFollowAlpha) || g_director->getVersion() >= 800;
+
 	// D7 32-bit bitmaps can ask for their alpha channel to be followed
 	// (F13's Murder and Mayhem screensaver: the FOR SALE sign)
-	if (bitd && bitd->getAlpha() && _cast->_version >= kFileVer700 && (_updateFlags & kFlagFollowAlpha)) {
-		_alpha = new Graphics::Surface();
-		_alpha->copyFrom(*bitd->getAlpha());
+	if (bitd && bitd->getAlpha() && _cast->_version >= kFileVer700 && keepAlpha) {
+		_picture->_alpha = new Graphics::Surface();
+		_picture->_alpha->copyFrom(*bitd->getAlpha());
 	}
 
 	// D8.5+ keeps the alpha channel of a JPEG (ediM) bitmap in an ALFA child.
 	// A 32-bit BITD carries its own alpha plane, which the ALFA repeats.
 	if (alfaId >= 0)
 		debugC(5, kDebugImages, "BitmapCastMember::load(): ALFA %d for %s %d (%dx%d), updateFlags: %x", alfaId, tag2str(tag), imgId, img->getSurface()->w, img->getSurface()->h, _updateFlags);
-	if (alfaId >= 0 && !_alpha && (_updateFlags & kFlagFollowAlpha)) {
+	if (alfaId >= 0 && !_picture->_alpha && keepAlpha) {
 		Common::SeekableReadStream *alfa = _cast->getResource(MKTAG('A', 'L', 'F', 'A'), alfaId);
 		if (alfa) {
-			_alpha = decodeAlfa(*alfa, img->getSurface()->w, img->getSurface()->h);
+			_picture->_alpha = decodeAlfa(*alfa, img->getSurface()->w, img->getSurface()->h);
 			delete alfa;
 		}
 	}
@@ -1087,25 +1088,48 @@ PictureReference *BitmapCastMember::getPicture() const {
 	picture->_hasRect = true;
 	picture->_isTransparent = _isTransparent;
 	picture->_rect = _initialRect;
+	picture->_bitsPerPixel = _bitsPerPixel;
 
 	return picture;
 }
 
 void BitmapCastMember::setPicture(PictureReference &picture) {
+	Picture *source = picture.getPicture();
+	if (!source)
+		return;
+	Picture *copy = new Picture(*source);
 	delete _picture;
-	_picture = new Picture(*picture._picture);
-	freeAlpha();
+	_picture = copy;
+	if (!picture._isImage)
+		freeAlpha();
 
-	// Force redither
+	imageChanged();
+	// TODO: Should size be adjusted?
+}
+
+// Drops everything made from the image and makes sure we get redrawn
+void BitmapCastMember::imageChanged() {
+	freeAlphaScaled();
 	if (_ditheredImg) {
 		_ditheredImg->free();
 		delete _ditheredImg;
 		_ditheredImg = nullptr;
 	}
-
-	// Make sure we get redrawn
+	if (_matte) {
+		_matte->free();
+		delete _matte;
+		_matte = nullptr;
+	}
+	_noMatte = false;
 	setModified(true);
-	// TODO: Should size be adjusted?
+}
+
+void BitmapCastMember::setUseAlpha(bool useAlpha) {
+	if (useAlpha)
+		_updateFlags |= kFlagFollowAlpha;
+	else
+		_updateFlags &= ~kFlagFollowAlpha;
+	imageChanged();
 }
 
 void BitmapCastMember::trimWhiteBorder() {
@@ -1189,6 +1213,10 @@ Common::Point BitmapCastMember::getRegistrationOffset() {
 
 Common::Point BitmapCastMember::getRegistrationOffset(int16 width, int16 height) {
 	Common::Point offset = getRegistrationOffset();
+	// Measured in Director 7 and 8.5; older versions are not checked
+	if (g_director->getVersion() >= 700 && !_initialRect.isEmpty())
+		return Common::Point((int)floor((double)offset.x * width / _initialRect.width() + 0.5),
+			(int)floor((double)offset.y * height / _initialRect.height() + 0.5));
 	return Common::Point(offset.x * width / MAX((int16)1, _initialRect.width()), offset.y * height / MAX((int16)1, _initialRect.height()));
 }
 
@@ -1231,6 +1259,8 @@ bool BitmapCastMember::hasField(int field) {
 	case kThePaletteRef:
 	case kThePicture:
 	case kTheImage:
+	case kTheUseAlpha:
+	case kTheAlphaThreshold:
 		return true;
 	default:
 		break;
@@ -1244,6 +1274,12 @@ Datum BitmapCastMember::getField(int field) {
 	switch (field) {
 	case kTheDepth:
 		d = _bitsPerPixel;
+		break;
+	case kTheUseAlpha:
+		d = getUseAlpha() ? 1 : 0;
+		break;
+	case kTheAlphaThreshold:
+		d = _alphaThreshold;
 		break;
 	case kTheRect:
 		// D5 reports the rect at 0,0 like the regPoint, see getRegPoint()
@@ -1307,9 +1343,14 @@ Datum BitmapCastMember::getField(int field) {
 		}
 		break;
 	case kThePicture:
-	case kTheImage:
 		d.type = PICTUREREF;
 		d.u.picture = getPicture();
+		break;
+	case kTheImage:
+		d.type = PICTUREREF;
+		d.u.picture = new PictureReference;
+		d.u.picture->_isImage = true;
+		d.u.picture->_member = CastMemberID(_castId, _cast->_castLibID);
 		break;
 	default:
 		d = CastMember::getField(field);
@@ -1348,6 +1389,16 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			}
 			return;
 		}
+	case kTheUseAlpha:
+		if (getUseAlpha() != (d.asInt() != 0)) {
+			setUseAlpha(d.asInt() != 0);
+			setModified(true);
+			redrawSprites();
+		}
+		return;
+	case kTheAlphaThreshold:
+		_alphaThreshold = CLIP(d.asInt(), 0, 255);
+		return;
 	case kThePaletteRef:
 		{
 			CastMemberID newClut = _clut;
@@ -1419,12 +1470,20 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 		}
 		return;
 	case kTheImage:
-		// Unlike the picture, a new image keeps the registration point
-		if (d.type == PICTUREREF && d.u.picture != nullptr && d.u.picture->_picture) {
+		// The registration point goes to the middle, rounded down, even with
+		// the centerRegPoint off
+		if (d.type == PICTUREREF && d.u.picture != nullptr && d.u.picture->getPicture()) {
+			LingoImage source(d);
+			const bool useAlpha = source.useAlpha();
 			setPicture(*d.u.picture);
 			_external = true;
 			_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
-			_bitsPerPixel = _picture->_surface.format.bytesPerPixel * 8;
+			_regX = _initialRect.width() / 2;
+			_regY = _initialRect.height() / 2;
+			_bitsPerPixel = source._depth;
+			if (source._depth <= 8 && !source._clut.isNull())
+				_clut = source._clut;
+			setUseAlpha(useAlpha);
 			redrawSprites();
 		} else {
 			warning("BitmapCastMember::setField(): Wrong Datum type %d for kTheImage (or nullptr)", d.type);

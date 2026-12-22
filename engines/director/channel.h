@@ -85,6 +85,8 @@ public:
 	void setWidth(int w);
 	void setHeight(int h);
 	void setBbox(int l, int t, int r, int b);
+	void setTransform(int32 rotation, int32 skew, byte flip);
+	void setQuad(const float (&quad)[4][2]);
 	// The rect Lingo reads, which follows a new size only once it is drawn
 	Common::Rect getLingoBbox() { return _hasLingoBbox ? _lingoBbox : getBbox(); }
 	void keepLingoBbox();
@@ -191,6 +193,7 @@ private:
 	Graphics::MacText *mouseTextWidget(const char *query);
 	Graphics::ManagedSurface *getSurface();
 	const Graphics::Surface *getSourceMask(bool forceMatte, int w = 0, int h = 0);
+	Movie *getSpriteMovie() const;
 	void buildQuad(Graphics::ManagedSurface *srf, bool forceMatte);
 
 	// The member warped to 'the quad of sprite' (D7), in the bbox, with
@@ -201,7 +204,8 @@ private:
 	// What _quadSurface/_quadMask were last built from
 	bool _quadValid = false;
 	CastMemberID _textPalette;	// palette the text widget's colours were matched to
-	float _quadKeyQuad[4][2];
+	double _quadKeyQuad[4][2];
+	Graphics::ManagedSurface *_quadAlpha = nullptr;
 	Common::Rect _quadKeyBbox;
 	const Graphics::ManagedSurface *_quadKeySrf = nullptr;
 	int _quadKeyInk = 0;

@@ -243,6 +243,17 @@ struct PictureReference {
 	bool _hasRect = false;
 	Common::Rect _rect;
 	bool _isTransparent = false;	// a PICT with the transparent transfer mode
+	int _bitsPerPixel = 0;		// of the member, 0 if that of the surface
+
+	// Image objects (D8). The image of a member is the member's own, so
+	// changing it changes the member; _picture stays empty then.
+	bool _isImage = false;
+	bool _isMask = false;		// from createMask() or createMatte()
+	bool _useAlpha = false;
+	CastMemberID _clut;
+	CastMemberID _member;
+
+	Picture *getPicture() const;	// null if the member is gone
 	~PictureReference();
 };
 
@@ -295,6 +306,8 @@ struct CFrame {	/* proc/func call stack frame */
 	int				paramCount;			/* original number of arguments submitted */
 	Common::Array<Datum> paramList;		/* original argument list */
 	Window			*retWindow = nullptr;	/* window to restore on return */
+	Movie			*tellLinkedMovie = nullptr;	/* linked movie to go back to when its `tell the stage` ends */
+	uint			tellDepth = 0;		/* tells nested in that one, itself included */
 };
 
 struct LingoEvent {
@@ -357,6 +370,9 @@ struct LingoArchive {
 	Common::Array<Common::String> names;
 	Common::HashMap<uint32, Common::String> primaryEventHandlers;
 	SymbolHash functionHandlers;
+
+	// Whether scripts of this type share their handlers with all others
+	static bool hasGlobalHandlers(ScriptType type);
 
 	ScriptContext *getScriptContext(ScriptType type, uint16 id);
 	ScriptContext *findScriptContext(uint16 id);

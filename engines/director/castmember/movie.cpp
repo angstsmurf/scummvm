@@ -62,6 +62,7 @@ MovieCastMember::MovieCastMember(Cast *cast, uint16 castId, MovieCastMember &sou
 }
 
 MovieCastMember::~MovieCastMember() {
+	g_director->_runningLinkedMovies.remove(_linkedMovie);
 	delete _linkedMovie;
 	delete _embeddedLingoState;
 	for (auto &it : _embeddedFrozenStates)
@@ -123,6 +124,7 @@ void MovieCastMember::load() {
 		return;
 
 	// A reload rebuilds the linked movie
+	g_director->_runningLinkedMovies.remove(_linkedMovie);
 	delete _linkedMovie;
 	_linkedMovie = nullptr;
 	_score = nullptr;
@@ -187,6 +189,7 @@ void MovieCastMember::update() {
 	Window *window = _linkedMovie->getWindow();
 	Movie *hostMovie = window->getCurrentMovie();
 	window->setCurrentMovie(_linkedMovie);
+	g_director->_runningLinkedMovies.push_back(_linkedMovie);
 
 	// With scripts enabled, give the linked movie its own Lingo state for the
 	// step so its go()/freeze does not block the host's scripts. With scripts
@@ -207,12 +210,15 @@ void MovieCastMember::update() {
 	if (_enableScripts && !_linkedMovie->_inputEventQueue.empty())
 		g_lingo->processEvents(_linkedMovie->_inputEventQueue, true);
 
-	score->step();
+	// Its Lingo may have sent the host to another movie
+	if (hostMovie->getScore()->_playState != kPlayStopped)
+		score->step();
 
 	if (_enableScripts) {
 		window->swapLingoState(_embeddedLingoState, _embeddedFrozenStates);
 		g_lingo->switchStateFromWindow();
 	}
+	g_director->_runningLinkedMovies.remove(_linkedMovie);
 	window->setCurrentMovie(hostMovie);
 }
 

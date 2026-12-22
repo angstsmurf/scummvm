@@ -58,6 +58,7 @@ struct ListNode;
 struct PropListNode;
 struct PropPairNode;
 struct FuncNode;
+struct DotNode;
 struct VarNode;
 struct ParensNode;
 struct UnaryOpNode;
@@ -124,6 +125,7 @@ enum NodeType {
 	kPropListNode,
 	kPropPairNode,
 	kFuncNode,
+	kDotNode,
 	kVarNode,
 	kParensNode,
 	kUnaryOpNode,
@@ -195,6 +197,7 @@ public:
 	virtual bool visitPropListNode(PropListNode *node) = 0;
 	virtual bool visitPropPairNode(PropPairNode *node) = 0;
 	virtual bool visitFuncNode(FuncNode *node) = 0;
+	virtual bool visitDotNode(DotNode *node) = 0;
 	virtual bool visitVarNode(VarNode *node) = 0;
 	virtual bool visitParensNode(ParensNode *node) = 0;
 	virtual bool visitUnaryOpNode(UnaryOpNode *node) = 0;
@@ -764,6 +767,29 @@ struct FuncNode : ExprNode {
 	}
 	virtual bool accept(NodeVisitor *visitor) {
 		return visitor->visitFuncNode(this);
+	}
+};
+
+/* DotNode */
+
+// D7 dot syntax on an expression: a property, or a method call if there
+// are arguments. The name may hold more dots.
+struct DotNode : ExprNode {
+	Node *obj;
+	Common::String *name;
+	NodeList *args;
+	bool isCmd;
+
+	DotNode(Node *objIn, Common::String *nameIn, NodeList *argsIn, bool isCmdIn = false)
+		: ExprNode(kDotNode), obj(objIn), name(nameIn), args(argsIn), isCmd(isCmdIn) {}
+	virtual ~DotNode() {
+		delete obj;
+		delete name;
+		if (args)
+			deleteList(args);
+	}
+	virtual bool accept(NodeVisitor *visitor) {
+		return visitor->visitDotNode(this);
 	}
 };
 

@@ -230,6 +230,7 @@ private:
 	static const uint32 kNoParent = 0xFFFFFFFF;
 	uint32 findParentIndex(uint32 tag, uint32 index);	// kNoParent when absent
 	CastMember *findResourceOwner(Movie *movie, uint32 tag, uint32 index);	// nullptr when unresolvable
+	void giveOwnXMED(CastMember *member, Resource *res);
 	CastMember *findChangedOwner(Movie *movie, uint32 tag, uint32 index);	// nullptr when kept verbatim
 	Cast *findCast(Movie *movie, uint32 libResourceId);	// the movie's cast stored in this archive
 	Cast *findConfigCast(Movie *movie);	// the cast whose config this archive holds

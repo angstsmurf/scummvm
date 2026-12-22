@@ -127,6 +127,12 @@ static void yyerror(const char *s) {
 	warning("#      %s^ about here", arrow.c_str());
 }
 
+static NodeList *singleArg(Node *arg) {
+	NodeList *args = new NodeList;
+	args->push_back(arg);
+	return args;
+}
+
 static void checkEnd(Common::String *token, Common::String *expect, bool required) {
 	if (required) {
 		if (token->compareToIgnoreCase(*expect)) {
@@ -157,7 +163,7 @@ static void checkEnd(Common::String *token, Common::String *expect, bool require
 
 %token<i> tINT
 %token<f> tFLOAT
-%token<s> tVARID tSTRING tSYMBOL
+%token<s> tVARID tSTRING tSYMBOL tDOTID
 %token<s> tENDCLAUSE
 %token tCAST tFIELD tSCRIPT tWINDOW tMEMBER tCASTLIB
 %token tDELETE tDOWN tELSE tEXIT tFRAME tGLOBAL tGO tHILITE tIF tIN tINTO tMACRO tRETURN
@@ -212,7 +218,7 @@ static void checkEnd(Common::String *token, Common::String *expect, bool require
 %type<node> the theobj menu thedatetime thenumberof
 %type<node> writablethe writabletheobj
 %type<node> list proppair
-%type<node> chunk object
+%type<node> chunk object call dotted dotobj stmtdotobj
 %type<nodelist> refargs proplist exprlist nonemptyexprlist
 
 %left tAND tOR
@@ -483,6 +489,9 @@ proc: CMDID cmdargs '\n'				{ $$ = new CmdNode($CMDID, $cmdargs, g_lingo->_compi
 	| tDELETE chunk error '\n'				{ TRIM_GARBAGE($$, new DeleteNode($chunk)); }
 	| tHILITE chunk '\n'				{ $$ = new HiliteNode($chunk); }
 	| tHILITE chunk error '\n'				{ TRIM_GARBAGE($$, new HiliteNode($chunk)); }
+	| stmtdotobj tDOTID '\n'			{ $$ = new DotNode($stmtdotobj, $tDOTID, new NodeList, true); }
+	| stmtdotobj tDOTID '(' ')' '\n'	{ $$ = new DotNode($stmtdotobj, $tDOTID, new NodeList, true); }
+	| stmtdotobj tDOTID '(' nonemptyexprlist[args] trailingcomma ')' '\n'	{ $$ = new DotNode($stmtdotobj, $tDOTID, $args, true); }
 	| tASSERTERROR stmtoneliner			{ $$ = new AssertErrorNode($stmtoneliner); }
 	;
 
@@ -591,6 +600,7 @@ asgn: tPUT expr tINTO varorchunk '\n'	{ $$ = new PutIntoNode($expr, $varorchunk)
 	// (only plain names: ID also covers keywords such as "end" and "on")
 	| CMDID tEQ expr '\n'				{ $$ = new SetNode(new VarNode($CMDID), $expr); }
 	| CMDID tEQ expr error '\n'			{ TRIM_GARBAGE($$, new SetNode(new VarNode($CMDID), $expr)); }
+	| stmtdotobj tDOTID tEQ expr '\n'	{ $$ = new SetNode(new DotNode($stmtdotobj, $tDOTID, nullptr), $expr); }
 	| writablethe tEQ expr '\n'			{ $$ = new SetNode($writablethe, $expr); }
 	| writablethe tEQ expr error '\n'	{ TRIM_GARBAGE($$, new SetNode($writablethe, $expr)); }
 	;
@@ -724,8 +734,8 @@ simpleexpr_nounarymath:
 	| tSYMBOL						{ $$ = new SymbolNode($tSYMBOL); }	// D3
 	| tSTRING						{ $$ = new StringNode($tSTRING); }
 	| tNOT simpleexpr[arg]  %prec tUNARY	{ $$ = new UnaryOpNode(LC::c_not, $arg); }
-	| ID '(' ')'					{ $$ = new FuncNode($ID, new NodeList); }
-	| ID '(' nonemptyexprlist[args] trailingcomma ')'	{ $$ = new FuncNode($ID, $args); }
+	| call
+	| dotted
 	| ID '(' var[method] expr_nounarymath trailingcomma ')'	{
 		// This matches `obj(method arg)`
 		NodeList *args = new NodeList;
@@ -745,6 +755,39 @@ simpleexpr_nounarymath:
 	| list
 	;
 
+call: ID '(' ')'					{ $$ = new FuncNode($ID, new NodeList); }
+	| ID '(' nonemptyexprlist[args] trailingcomma ')'	{ $$ = new FuncNode($ID, $args); }
+	;
+
+// D7 dot syntax on the result of a call, e.g. sprite(7).loc
+dotted: dotobj tDOTID				{ $$ = new DotNode($dotobj, $tDOTID, nullptr); }
+	| dotobj tDOTID '(' ')'			{ $$ = new DotNode($dotobj, $tDOTID, new NodeList); }
+	| dotobj tDOTID '(' nonemptyexprlist[args] trailingcomma ')'	{ $$ = new DotNode($dotobj, $tDOTID, $args); }
+	;
+
+dotobj: call
+	| dotted
+	| tSPRITE '(' expr ')'			{ $$ = new FuncNode(new Common::String("sprite"), singleArg($expr)); }
+	| tMEMBER '(' expr ')'			{ $$ = new FuncNode(new Common::String("member"), singleArg($expr)); }
+	| tMEMBER '(' expr ',' nonemptyexprlist[args] trailingcomma ')'	{
+		$args->insert_at(0, $expr);
+		$$ = new FuncNode(new Common::String("member"), $args); }
+	| tCASTLIB '(' expr ')'			{ $$ = new FuncNode(new Common::String("castLib"), singleArg($expr)); }
+	| tSCRIPT '(' expr ')'			{ $$ = new FuncNode(new Common::String("script"), singleArg($expr)); }
+	| tWINDOW '(' expr ')'			{ $$ = new FuncNode(new Common::String("window"), singleArg($expr)); }
+	| tFIELD '(' expr ')'			{ $$ = new FuncNode(new Common::String("field"), singleArg($expr)); }
+	;
+
+// The same at the start of a statement, where a call looks like a command
+stmtdotobj: CMDID '(' ')'			{ $$ = new FuncNode($CMDID, new NodeList); }
+	| CMDID '(' expr ')'			{ $$ = new FuncNode($CMDID, singleArg($expr)); }
+	| CMDID '(' expr ',' nonemptyexprlist[args] trailingcomma ')'	{
+		$args->insert_at(0, $expr);
+		$$ = new FuncNode($CMDID, $args); }
+	| stmtdotobj[obj] tDOTID '(' ')'	{ $$ = new DotNode($obj, $tDOTID, new NodeList); }
+	| stmtdotobj[obj] tDOTID '(' nonemptyexprlist[args] trailingcomma ')'	{ $$ = new DotNode($obj, $tDOTID, $args); }
+	;
+
 var: ID							{ $$ = new VarNode($ID); } ;
 
 varorchunk: var
@@ -753,6 +796,7 @@ varorchunk: var
 
 varorthe: var
 	| writablethe
+	| dotobj tDOTID			{ $$ = new DotNode($dotobj, $tDOTID, nullptr); }
 	;
 
 chunk: tFIELD refargs		{ $$ = new FuncNode(new Common::String("field"), $refargs); }

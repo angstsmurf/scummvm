@@ -25,6 +25,7 @@
 #include "director/cast.h"
 #include "director/channel.h"
 #include "director/picture.h"
+#include "director/quadmap.h"
 #include "director/sprite.h"
 #include "director/types.h"
 #include "director/window.h"
@@ -150,6 +151,7 @@ Channel::~Channel() {
 	delete _maskColor;
 	delete _quadSurface;
 	delete _quadMask;
+	delete _quadAlpha;
 	delete _quadMaskColor;
 	if (_sprite)
 		delete _sprite;
@@ -209,7 +211,8 @@ DirectorPlotData Channel::getPlotData() {
 	pd.dst = nullptr;
 
 	pd.srf = getSurface();
-	if (_sprite->_hasQuad && pd.srf) {
+	const bool warped = _sprite->isWarped();
+	if (warped && pd.srf) {
 		buildQuad(pd.srf, false);
 		pd.srf = _quadSurface;
 	}
@@ -270,7 +273,7 @@ DirectorPlotData Channel::getPlotData() {
 	// Murder and Mayhem's FOR SALE sign is copy ink, and Evil Genius's
 	// monitor glare is a black image with the glare in its alpha, drawn
 	// notCopy so it comes out white. Other inks are unverified.
-	if (pd.srf && !_sprite->_hasQuad && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
+	if (pd.srf && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
 			((BitmapCastMember *)_sprite->_cast)->hasAlpha() &&
 			(_sprite->_ink == kInkTypeCopy || _sprite->_ink == kInkTypeNotCopy || _sprite->_ink == kInkTypeMatte ||
 			 _sprite->_ink == kInkTypeBackgndTrans || _sprite->_ink == kInkTypeBlend || _sprite->_ink == kInkTypeMask)) {
@@ -279,7 +282,10 @@ DirectorPlotData Channel::getPlotData() {
 		// MX 2004)
 		if (_sprite->_ink == kInkTypeMask)
 			pd.ink = kInkTypeCopy;
-		pd.alphaMask = ((BitmapCastMember *)_sprite->_cast)->getAlphaMask(getBbox());
+		if (warped)
+			pd.alphaMask = _quadAlpha ? &_quadAlpha->rawSurface() : nullptr;
+		else
+			pd.alphaMask = ((BitmapCastMember *)_sprite->_cast)->getAlphaMask(getBbox());
 	}
 
 	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap && ((BitmapCastMember *)_sprite->_cast)->_bitsPerPixel == 8) {
@@ -327,7 +333,7 @@ Graphics::ManagedSurface *Channel::getSurface() {
 }
 
 const Graphics::Surface *Channel::getMask(bool forceMatte) {
-	if (_sprite->_hasQuad && _sprite->_cast && _sprite->getMemberType() != kTextSprite) {
+	if (_sprite->isWarped() && _sprite->_cast && _sprite->getMemberType() != kTextSprite) {
 		Graphics::ManagedSurface *srf = getSurface();
 		if (!srf)
 			return getSourceMask(forceMatte);
@@ -337,33 +343,66 @@ const Graphics::Surface *Channel::getMask(bool forceMatte) {
 	return getSourceMask(forceMatte);
 }
 
+// The movie whose casts the sprite's member numbers refer to. For a sprite of
+// a linked movie member that isn't the movie in the window.
+Movie *Channel::getSpriteMovie() const {
+	return _sprite->_movie ? _sprite->_movie : g_director->getCurrentMovie();
+}
+
 // Valid after getMask()
 const Graphics::Surface *Channel::getMaskColor() {
 	if (_sprite->_ink != kInkTypeMask)
 		return nullptr;
-	if (_sprite->_hasQuad)
+	if (_sprite->isWarped())
 		return _quadMaskColor ? &_quadMaskColor->rawSurface() : nullptr;
 	return _maskColor ? &_maskColor->rawSurface() : nullptr;
 }
 
-// Warps the sprite's surface, drawn at the bbox, to its quad: each pixel of
-// the bbox is mapped back through the bilinear map of the unit square onto
-// the quad. Pixels outside the quad, or outside the ink's own matte, are
-// left out of the mask.
+// D7: rotation and skew in 1/100 degrees
+void Channel::setTransform(int32 rotation, int32 skew, byte flip) {
+	if (rotation == _sprite->_angleRot && skew == _sprite->_angleSkew && flip == (_sprite->_thickness & kTFlip))
+		return;
+	keepLingoBbox();
+	const bool warped = _sprite->isWarped();
+	_sprite->_angleRot = rotation;
+	_sprite->_angleSkew = skew;
+	_sprite->_thickness = (_sprite->_thickness & ~kTFlip) | (flip & kTFlip);
+	// A warped bitmap has a widget of the member's own size
+	if (warped != _sprite->isWarped())
+		replaceWidget(CastMemberID(0, 0), true);
+	setDirty();
+}
+
+// D7: the corners replace the angles and flips. The sprite keeps its position and
+// size (measured in Director 8.5).
+void Channel::setQuad(const float (&quad)[4][2]) {
+	keepLingoBbox();
+	const bool warped = _sprite->isWarped();
+	memcpy(_sprite->_quad, quad, sizeof(quad));
+	_sprite->_hasQuad = true;
+	_sprite->setAutoPuppet(kAPBbox, true);
+	replaceWidget(CastMemberID(0, 0), !warped);
+}
+
+// Warps the sprite's surface, drawn at the bbox, to its quad. Pixels outside
+// the quad, or outside the ink's own matte, are left out of the mask.
 void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	Common::Rect bbox = getBbox();
 	int w = bbox.width(), h = bbox.height();
+	double q[4][2];
+	if (!_sprite->getQuad(q))
+		return;
 
 	// getPlotData and getMask both ask for it on every draw
 	if (_quadValid && _quadKeySrf == srf && _quadKeyBbox == bbox && _quadKeyInk == _sprite->_ink &&
-			_quadKeyMatte == forceMatte && !memcmp(_quadKeyQuad, _sprite->_quad, sizeof(_quadKeyQuad)))
+			_quadKeyMatte == forceMatte && !memcmp(_quadKeyQuad, q, sizeof(_quadKeyQuad)))
 		return;
 	_quadValid = true;
 	_quadKeySrf = srf;
 	_quadKeyBbox = bbox;
 	_quadKeyInk = _sprite->_ink;
 	_quadKeyMatte = forceMatte;
-	memcpy(_quadKeyQuad, _sprite->_quad, sizeof(_quadKeyQuad));
+	memcpy(_quadKeyQuad, q, sizeof(_quadKeyQuad));
 
 	if (!_quadSurface || _quadSurface->w != w || _quadSurface->h != h || _quadSurface->format != srf->format) {
 		delete _quadSurface;
@@ -380,6 +419,16 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	// the source's size: it then stays cached and lines up with the pixels.
 	const Graphics::Surface *srcMask = getSourceMask(forceMatte, srf->w, srf->h);
 
+	const Graphics::Surface *srcAlpha = nullptr;
+	delete _quadAlpha;
+	_quadAlpha = nullptr;
+	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap)
+		srcAlpha = ((BitmapCastMember *)_sprite->_cast)->getAlphaMask(Common::Rect(srf->w, srf->h));
+	if (srcAlpha) {
+		_quadAlpha = new Graphics::ManagedSurface(_quadSurface->w, _quadSurface->h, Graphics::PixelFormat::createFormatCLUT8());
+		_quadAlpha->clear(0);
+	}
+
 	// The shares of a 32-bit mask are warped along with the pixels
 	const Graphics::ManagedSurface *srcColor = _sprite->_ink == kInkTypeMask && srcMask ? _maskColor : nullptr;
 	delete _quadMaskColor;
@@ -395,7 +444,7 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	Common::Rect crop(srf->w, srf->h);
 	if (g_director->getVersion() < 800 && _sprite->_ink == kInkTypeMask && srcMask && _sprite->_cast) {
 		CastMemberID maskID(_sprite->_castId.member + 1, _sprite->_castId.castLib);
-		CastMember *member = g_director->getCurrentMovie()->getCastMember(maskID);
+		CastMember *member = getSpriteMovie()->getCastMember(maskID);
 		if (member && member->_type == kCastBitmap) {
 			Common::Rect own = _sprite->_cast->getBbox(srf->w, srf->h);
 			Common::Rect maskBox = ((BitmapCastMember *)member)->getBbox();
@@ -406,52 +455,23 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 		}
 	}
 
-	// Director spreads the picture evenly along the edges, with no
-	// perspective: p = p0 + u e + v f + u v g (seen in D7)
-	const float (*q)[2] = _sprite->_quad;
-	double ex = q[1][0] - q[0][0], ey = q[1][1] - q[0][1];
-	double fx = q[3][0] - q[0][0], fy = q[3][1] - q[0][1];
-	double gx = q[0][0] - q[1][0] + q[2][0] - q[3][0], gy = q[0][1] - q[1][1] + q[2][1] - q[3][1];
-	double k2 = gx * fy - gy * fx;
-
 	int bpp = srf->format.bytesPerPixel;
-	for (int y = 0; y < h; y++) {
-		double py = bbox.top + y;
-		for (int x = 0; x < w; x++) {
-			double px = bbox.left + x;
-			double hx = px - q[0][0], hy = py - q[0][1];
-			double k1 = ex * fy - ey * fx + hx * gy - hy * gx;
-			double k0 = hx * ey - hy * ex;
-			double u = -1.0, v = -1.0;
-			for (int root = 0; root < 2; root++) {
-				if (fabs(k2) < 1e-9) {
-					if (root || fabs(k1) < 1e-12)
-						break;
-					v = -k0 / k1;
-				} else {
-					double disc = k1 * k1 - 4.0 * k0 * k2;
-					if (disc < 0.0)
-						break;
-					v = (-k1 + (root ? sqrt(disc) : -sqrt(disc))) / (2.0 * k2);
-				}
-				double dx = ex + gx * v, dy = ey + gy * v;
-				if (fabs(dx) >= fabs(dy) && fabs(dx) > 1e-12)
-					u = (hx - fx * v) / dx;
-				else if (fabs(dy) > 1e-12)
-					u = (hy - fy * v) / dy;
-				else
-					u = -1.0;
-				if (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0)
-					break;
-			}
-			if (u < 0.0 || u >= 1.0 || v < 0.0 || v >= 1.0)
+	QuadMapper mapper(q, crop, false);
+	while (mapper.nextRow() && mapper._y < bbox.bottom) {
+		const int y = mapper._y - bbox.top;
+		if (y < 0)
+			continue;
+		for (uint i = 0; i < mapper._source.size(); i++) {
+			const int x = mapper._x + (int)i - bbox.left;
+			const int su = mapper._source[i].x, sv = mapper._source[i].y;
+			if (x < 0 || x >= w)
 				continue;
-			int su = crop.left + CLIP<int>((int)(u * crop.width()), 0, crop.width() - 1);
-			int sv = crop.top + CLIP<int>((int)(v * crop.height()), 0, crop.height() - 1);
 			if (srcMask && (su >= srcMask->w || sv >= srcMask->h || !*(const byte *)srcMask->getBasePtr(su, sv)))
 				continue;
 			memcpy(_quadSurface->getBasePtr(x, y), srf->getBasePtr(su, sv), bpp);
 			*(byte *)_quadMask->getBasePtr(x, y) = 0xff;
+			if (srcAlpha)
+				*(byte *)_quadAlpha->getBasePtr(x, y) = *(const byte *)srcAlpha->getBasePtr(su, sv);
 			if (srcColor && su < srcColor->w && sv < srcColor->h)
 				_quadMaskColor->setPixel(x, y, srcColor->getPixel(su, sv));
 		}
@@ -463,7 +483,7 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 		return nullptr;
 
 	// The alpha channel of the bitmap takes the place of the mask member
-	if (_sprite->_ink == kInkTypeMask && !_sprite->_hasQuad && _sprite->_cast->_type == kCastBitmap &&
+	if (_sprite->_ink == kInkTypeMask && _sprite->_cast->_type == kCastBitmap &&
 			((BitmapCastMember *)_sprite->_cast)->hasAlpha())
 		return nullptr;
 
@@ -554,7 +574,7 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 		}
 	} else if (_sprite->_ink == kInkTypeMask) {
 		CastMemberID maskID(_sprite->_castId.member + 1, _sprite->_castId.castLib);
-		CastMember *member = g_director->getCurrentMovie()->getCastMember(maskID);
+		CastMember *member = getSpriteMovie()->getCastMember(maskID);
 
 		if (member) {
 			if (member->_type != kCastBitmap) {
@@ -809,7 +829,8 @@ bool Channel::isDirty(Sprite *nextSprite) {
 			// else about it (Alice: STONE.DIR, frames 44-47).
 			_sprite->_moveable != nextSprite->_moveable ||
 			_sprite->_blendAmount != nextSprite->_blendAmount ||
-			_sprite->getDrawThickness() != nextSprite->getDrawThickness();
+			_sprite->getDrawThickness() != nextSprite->getDrawThickness() ||
+			_sprite->_angleRot != nextSprite->_angleRot || _sprite->_angleSkew != nextSprite->_angleSkew;
 		// A score frame may change only the sprite type, e.g. to show a
 		// sprite that was inactive (type 0) in the previous frame (Pingu
 		// KUZIRA.MMM, frames 2-3). Only a type the score wrote counts: a
@@ -1211,12 +1232,18 @@ void Channel::setClean(Sprite *nextSprite, bool partial) {
 			InkType ink = _sprite->_ink;
 			uint32 foreColor = _sprite->_foreColor, backColor = _sprite->_backColor;
 			byte blendAmount = _sprite->_blendAmount;
+			byte flip = _sprite->_thickness & kTFlip;
+			int32 angleRot = _sprite->_angleRot, angleSkew = _sprite->_angleSkew;
+			bool warped = _sprite->isWarped();
 			replaceSprite(nextSprite);
+			// A warped bitmap has a widget of the member's own size
+			dimsChanged |= warped != _sprite->isWarped();
 			if (autoPuppet) {
 				bool sizeChanged = width != _sprite->_width || height != _sprite->_height;
 				replace |= previousCastId != _sprite->_castId || pos != _sprite->getPosition() ||
 					sizeChanged || ink != _sprite->_ink || foreColor != _sprite->_foreColor ||
-					backColor != _sprite->_backColor || blendAmount != _sprite->_blendAmount;
+					backColor != _sprite->_backColor || blendAmount != _sprite->_blendAmount ||
+					flip != (_sprite->_thickness & kTFlip) || angleRot != _sprite->_angleRot || angleSkew != _sprite->_angleSkew;
 				dimsChanged |= sizeChanged && !hasTextCastMember(_sprite);
 			}
 		}
@@ -1484,7 +1511,7 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 
 	// A bitmap drawn through a quad is warped from the member at its own
 	// size, so moving the corners needs no new widget
-	bool quadBitmap = _sprite && _sprite->_hasQuad && _sprite->_cast && _sprite->_cast->_type == kCastBitmap;
+	bool quadBitmap = _sprite && _sprite->isWarped() && _sprite->_cast && _sprite->_cast->_type == kCastBitmap;
 	if (!force && quadBitmap && _widget && _widgetCastId == _sprite->_castId && !_sprite->_cast->isModified()) {
 		Common::Rect native = _sprite->_cast->getInitialRect();
 		Graphics::ManagedSurface *srf = _widget->getSurface();

@@ -716,7 +716,74 @@ int Sprite::getDrawnHeight() {
 	return usesMemberSize() ? _cast->getInitialRect().height() : _height;
 }
 
+static void rotateBox(double (&quad)[4][2], const Common::Rect &box, int32 rotation, int32 skew) {
+	const double rot = (rotation % 36000) * 0.00017453292519943294;
+	const double both = (skew % 36000) * 0.00017453292519943294 + rot;
+	const double sinX = sin(rot), cosX = cos(rot), sinY = sin(both), cosY = cos(both);
+	for (int i = 0; i < 4; i++) {
+		const double x = (i == 1 || i == 2) ? box.right : box.left, y = i >= 2 ? box.bottom : box.top;
+		quad[i][0] = x * cosX - y * sinY;
+		quad[i][1] = x * sinX + y * cosY;
+	}
+}
+
+bool Sprite::isTransformed() {
+	return g_director->getVersion() >= 700 && !_hasQuad && _cast && _cast->_type == kCastBitmap &&
+		(_angleRot % 36000 || _angleSkew % 36000 || (_thickness & kTFlip));
+}
+
+// Measured in Director 7 and 8.5, and read from Dirapi.dll 0x6806977d: the box is
+// skewed and rotated clockwise around the registration point. A flip is half a turn
+// of one or both of the angles.
+bool Sprite::getQuad(double (&quad)[4][2]) {
+	if (_hasQuad) {
+		for (int i = 0; i < 4; i++) {
+			quad[i][0] = _quad[i][0];
+			quad[i][1] = _quad[i][1];
+		}
+		return true;
+	}
+	if (!isTransformed())
+		return false;
+
+	int32 rotation = _angleRot, skew = _angleSkew;
+	if (_thickness & kTFlipH) {
+		rotation += 18000;
+		skew += 18000;
+	}
+	if (_thickness & kTFlipV)
+		skew += 18000;
+	const Common::Rect box = _cast->getBbox(getDrawnWidth(), getDrawnHeight());
+	rotateBox(quad, box, rotation, skew);
+	for (int i = 0; i < 4; i++) {
+		quad[i][0] += _startPoint.x;
+		quad[i][1] += _startPoint.y;
+	}
+	return true;
+}
+
+// Rounding errors can make the bounds of right angles one pixel bigger, and they do
+// so in Director too
+static Common::Rect getQuadBounds(const double (&quad)[4][2]) {
+	double left = quad[0][0], top = quad[0][1], right = left, bottom = top;
+	for (int i = 1; i < 4; i++) {
+		left = MIN(left, quad[i][0]);
+		right = MAX(right, quad[i][0]);
+		top = MIN(top, quad[i][1]);
+		bottom = MAX(bottom, quad[i][1]);
+	}
+	return Common::Rect((int16)floor(left), (int16)floor(top), (int16)ceil(right), (int16)ceil(bottom));
+}
+
+// The bounds of the sprite on the stage, or with unstretched its box before
+// it is rotated, skewed or flipped
 Common::Rect Sprite::getBbox(bool unstretched) {
+	if (!unstretched && isWarped()) {
+		double quad[4][2];
+		getQuad(quad);
+		return getQuadBounds(quad);
+	}
+
 	int16 width = getDrawnWidth();
 	int16 height = getDrawnHeight();
 	Common::Rect result(width, height);
@@ -739,7 +806,78 @@ Common::Rect Sprite::getBbox(bool unstretched) {
 
 }
 
+// Scales with rounding, as MapPoint does
+static int scaleRounded(int value, int from, int to) {
+	if (!from || from == to)
+		return value;
+	const int product = value * to;
+	return (product + (product < 0 ? -(from / 2) : from / 2)) / from;
+}
+
+// The angle plus the whole turns that take it closest to the old one
+static double nearestTurn(double old, double angle) {
+	const double turns = (old - angle) / 360.0;
+	return trunc(turns + (turns >= 0.0 ? 0.5 : -0.5)) * 360.0 + angle;
+}
+
+// A rotated or skewed sprite is stretched into the new bounds as it is drawn, which
+// changes its angles too (Dirapi.dll 0x6806985f in Director 8.5; measured in 7 as well)
+bool Sprite::setTransformedBbox(int l, int t, int r, int b) {
+	if (g_director->getVersion() < 700 || _hasQuad || !_cast || _cast->_type != kCastBitmap)
+		return false;
+	const int width = getDrawnWidth(), height = getDrawnHeight();
+	const bool flipH = _thickness & kTFlipH, flipV = _thickness & kTFlipV;
+	// Whole turns count here
+	if ((!_angleRot && !_angleSkew && !flipH && !flipV) || !width || !height)
+		return false;
+
+	const Common::Rect natural = _cast->getInitialRect();
+	Common::Point reg = _cast->getRegistrationOffset();
+	if (flipH)
+		reg.x = natural.width() - reg.x;
+	if (flipV)
+		reg.y = natural.height() - reg.y;
+	Common::Rect box(width, height);
+	box.translate(-(reg.x * width / MAX<int>(natural.width(), 1)), -(reg.y * height / MAX<int>(natural.height(), 1)));
+
+	double quad[4][2];
+	rotateBox(quad, box, _angleRot, _angleSkew);
+	for (int i = 0; i < 4; i++) {
+		quad[i][0] += _startPoint.x;
+		quad[i][1] += _startPoint.y;
+	}
+	const Common::Rect old = getQuadBounds(quad);
+	const double scaleX = (double)(r - l) / MAX<int>(old.width(), 1), scaleY = (double)(b - t) / MAX<int>(old.height(), 1);
+	for (int i = 0; i < 4; i++) {
+		quad[i][0] *= scaleX;
+		quad[i][1] *= scaleY;
+	}
+
+	const double bottomX = quad[2][0] - quad[3][0], bottomY = quad[2][1] - quad[3][1];
+	const double leftX = quad[0][0] - quad[3][0], leftY = quad[0][1] - quad[3][1];
+	const double rot = atan2(bottomY, bottomX) * 180.0 / M_PI;
+	const double skew = 90.0 - (rot - atan2(leftY, leftX) * 180.0 / M_PI);
+	const double oldRot = _angleRot / 100.0, oldSkew = _angleSkew / 100.0;
+	const double newRot = nearestTurn(oldRot, rot), newSkew = nearestTurn(oldSkew, skew);
+
+	_width = (int16)(sqrt(bottomX * bottomX + bottomY * bottomY) + 0.5);
+	_height = (int16)(sqrt(leftX * leftX + leftY * leftY) + 0.5);
+	_reportedWidth = _reportedHeight = -1;
+	if (newRot != oldRot)
+		_angleRot = (int32)(newRot * 100.0);
+	if (newSkew != oldSkew)
+		_angleSkew = (int32)(newSkew * 100.0);
+	_startPoint.x = l + scaleRounded(_startPoint.x - old.left, old.width(), r - l);
+	_startPoint.y = t + scaleRounded(_startPoint.y - old.top, old.height(), b - t);
+
+	setAutoPuppet(kAPBbox, true);
+	return true;
+}
+
 void Sprite::setBbox(int l, int t, int r, int b) {
+	if (setTransformedBbox(l, t, r, b))
+		return;
+
 	_width = r - l;
 	_height = b - t;
 	_reportedWidth = _reportedHeight = -1;
@@ -978,6 +1116,12 @@ void Sprite::replaceFrom(Sprite *nextSprite) {
 		_blendAmount = nextSprite->_blendAmount;
 	if (!getAutoPuppet(kAPThickness) && (nextSprite->_copyBackMask & kSCBThickness))
 		_thickness = nextSprite->_thickness;
+	if (nextSprite->_copyBackMask & kSCBAngle) {
+		if (!keepRect && !getAutoPuppet(kAPRotation))
+			_angleRot = nextSprite->_angleRot;
+		if (!keepRect && !getAutoPuppet(kAPSkew))
+			_angleSkew = nextSprite->_angleSkew;
+	}
 	if (nextSprite->_copyBackMask & kSCBPattern)
 		_pattern = nextSprite->_pattern;
 	if (!getAutoPuppet(kAPLocZ))

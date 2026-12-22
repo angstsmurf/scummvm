@@ -151,6 +151,10 @@ public:
 	// original 'CASt' bytes when saving. New member types must opt in
 	// once their writer is implemented.
 	virtual bool canWriteCastData() { return false; }
+	// Whether the member writes its text to an 'XMED' child resource
+	virtual bool canWriteXMED() const { return false; }
+	virtual uint32 getXMEDResourceSize() { return 0; }
+	virtual void writeXMEDResource(Common::SeekableWriteStream *writeStream, uint32 offset) {}
 
 	CastType _type;
 	// The cast type as stored on disk, which can differ from the in-memory

@@ -295,6 +295,20 @@ xtras		{ count(); return tXTRAS; } // D5
 
 		return tVARID;
 	}
+\.{identifier}	{
+		// Dot syntax of D7 after a call: sprite(7).updateStone(). Any
+		// other dot is skipped, and the name lexed on its own.
+		LingoCompiler *compiler = g_lingo->_compiler;
+		bool afterCall = compiler->_bytenumber > 0 && inputbuffer[compiler->_bytenumber - 1] == ')';
+		if (g_director->getVersion() < 700 || !afterCall || yytext[yyleng - 1] == '.' || strstr(yytext, "..")) {
+			yyless(1);
+			count();
+		} else {
+			count();
+			yylval.s = new Common::String(yytext + 1);
+			return tDOTID;
+		}
+	}
 {constfloat}	{ count(); yylval.f = atof(yytext); return tFLOAT; }
 {constinteger}	{ count(); yylval.i = strtol(yytext, NULL, 10); return tINT; }
 {operator}		{ count(); return *yytext; }

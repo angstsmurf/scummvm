@@ -34,6 +34,7 @@ struct Picture {
 	Graphics::Surface _surface;
 	byte _palette[256*3];
 	int _paletteColors = 0;
+	Graphics::Surface *_alpha = nullptr;	// one byte per pixel, if not all opaque
 
 	int getPaletteSize() const {
 		return _paletteColors * 3;
@@ -48,6 +49,7 @@ struct Picture {
 	Picture(Picture &picture);
 	~Picture();
 
+	void freeAlpha();
 	void copyPalette(const byte *src, int numColors);
 };
 

@@ -2118,39 +2118,39 @@ void readSpriteDataD7(Common::SeekableReadStreamEndian &stream, Sprite &sprite, 
 			break;
 		case 23:
 			sprite._flags = stream.readByte();
-			sprite._flags |= kSCBFlags;
+			sprite._copyBackMask |= kSCBFlags;
 			break;
 		case 24:
 			sprite._fgColorG = (uint8)stream.readByte();
-			sprite._flags |= kSCBForeColor;
+			sprite._copyBackMask |= kSCBForeColor;
 			break;
 		case 25:
 			sprite._bgColorG = (uint8)stream.readByte();
-			sprite._flags |= kSCBBackColor;
+			sprite._copyBackMask |= kSCBBackColor;
 			break;
 		case 26:
 			sprite._fgColorB = (uint8)stream.readByte();
-			sprite._flags |= kSCBForeColor;
+			sprite._copyBackMask |= kSCBForeColor;
 			break;
 		case 27:
 			sprite._bgColorB = (uint8)stream.readByte();
-			sprite._flags |= kSCBBackColor;
+			sprite._copyBackMask |= kSCBBackColor;
 			break;
 		case 28:
 			readSplitUint32(stream, sprite._angleRot, false, finishPosition);
-			sprite._flags |= kSCBAngle;
+			sprite._copyBackMask |= kSCBAngle;
 			break;
 		case 30:	// half of the field
 			readSplitUint32(stream, sprite._angleRot, true, finishPosition);
-			sprite._flags |= kSCBAngle;
+			sprite._copyBackMask |= kSCBAngle;
 			break;
 		case 32:
 			readSplitUint32(stream, sprite._angleSkew, false, finishPosition);
-			sprite._flags |= kSCBAngle;
+			sprite._copyBackMask |= kSCBAngle;
 			break;
 		case 34:	// half of the field
 			readSplitUint32(stream, sprite._angleSkew, true, finishPosition);
-			sprite._flags |= kSCBAngle;
+			sprite._copyBackMask |= kSCBAngle;
 			break;
 		case 36:
 			stream.read(unk, 12); // alignment bytes

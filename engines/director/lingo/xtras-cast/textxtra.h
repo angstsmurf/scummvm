@@ -60,7 +60,10 @@ struct XMEDDocument {
 };
 
 CastMember *createCastMember(Cast *cast, uint16 castId, XtraCastMember *xtra);
+// new(#text)
+CastMember *createEmptyCastMember(Cast *cast, uint16 castId);
 bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc);
+Common::Array<byte> encodeXMED(const XMEDDocument &doc);
 bool parseXtraData(const Common::Array<byte> &data, Common::Rect &rect);
 
 } // End of namespace TextXtra
@@ -71,6 +74,7 @@ bool parseXtraData(const Common::Array<byte> &data, Common::Rect &rect);
 // chunks, this one as an ASCII-hex encoded 'XMED' child resource.
 class TextXtraCastMember : public CastMember {
 public:
+	TextXtraCastMember(Cast *cast, uint16 castId);
 	TextXtraCastMember(Cast *cast, uint16 castId, XtraCastMember &source);
 	TextXtraCastMember(Cast *cast, uint16 castId, TextXtraCastMember &source);
 
@@ -101,6 +105,13 @@ public:
 
 	Common::String formatInfo() override;
 
+	bool canWriteCastData() override;
+	uint32 getCastDataSize() override;
+	void writeCastData(Common::SeekableWriteStream *writeStream) override;
+	bool canWriteXMED() const override { return true; }
+	uint32 getXMEDResourceSize() override;
+	void writeXMEDResource(Common::SeekableWriteStream *writeStream, uint32 offset) override;
+
 	// The HREF of the hyperlink under a point of a sprite showing the member
 	Common::String getHyperlinkAt(Channel *channel, Common::Point pos) override;
 	bool getCharLoc(int charNum, Common::Point &loc) override;
@@ -124,6 +135,9 @@ private:
 	void setHtml(const Common::String &html);
 	Common::String toHtml();
 	void fitHeight();
+	Common::Array<byte> encode();
+
+	Common::Array<byte> _xtraData;	// as stored; only its box is updated
 };
 
 } // End of namespace Director

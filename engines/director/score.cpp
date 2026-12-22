@@ -1194,6 +1194,10 @@ void Score::update() {
 	// Window is drawn between the prepareFrame and enterFrame events (Lingo in a Nutshell, p.100)
 	renderFrame(_curFrameNumber, kRenderModeNormal, sound1Changed, sound2Changed);
 
+	// A linked movie in this frame told this one to go to another movie
+	if (_playState == kPlayStopped && _window->hasPendingMovieSwitch())
+		return;
+
 	// then call the stepMovie hook (if one exists)
 	// D4 and above only call it if _allowOutdatedLingo is enabled.
 	count = _window->frozenLingoStateCount();

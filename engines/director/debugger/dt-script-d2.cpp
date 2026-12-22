@@ -500,6 +500,25 @@ public:
 		return true;
 	}
 
+	virtual bool visitDotNode(DotNode *node) {
+		node->obj->accept(this);
+		ImGui::SameLine();
+		ImGui::Text(".%s%s", node->name->c_str(), node->args ? "(" : "");
+		if (!node->args)
+			return true;
+		ImGui::SameLine();
+		for (uint i = 0; i < node->args->size(); i++) {
+			(*node->args)[i]->accept(this);
+			ImGui::SameLine();
+			if (i != (node->args->size() - 1)) {
+				ImGui::Text(", ");
+				ImGui::SameLine();
+			}
+		}
+		ImGui::Text(")");
+		return true;
+	}
+
 	virtual bool visitFuncNode(FuncNode *node) {
 		const bool isBuiltin = g_lingo->_builtinCmds.contains(*node->name) || g_lingo->_builtinFuncs.contains(*node->name);
 		const ImVec4 color = (ImVec4)ImColor(isBuiltin ? _state->theme->builtin_color : _state->theme->call_color);

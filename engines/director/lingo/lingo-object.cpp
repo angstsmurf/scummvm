@@ -676,7 +676,9 @@ void LM::m_new(int nargs) {
 	// This is usually overridden by a user-defined mNew
 	//
 	// However, in behaviors it is often absent, and it is
-	// in essence our default constructor.
+	// in essence our default constructor. It ignores any arguments
+	// (the stained glass in Barbie as the Princess and the Pauper).
+	g_lingo->dropStack(nargs);
 	g_lingo->push(g_lingo->_state->me);
 }
 
@@ -1146,6 +1148,12 @@ Datum Window::getField(int field) {
 			d.type = PICTUREREF;
 			d.u.picture = new PictureReference;
 			d.u.picture->_picture = picture;
+			d.u.picture->_isImage = true;
+			// Always 32 bits deep on a true-colour screen
+			if (picture->_surface.format.bytesPerPixel > 1) {
+				picture->_surface.convertToInPlace(Graphics::PixelFormat(4, 8, 8, 8, 8, 24, 16, 8, 0));
+				d.u.picture->_bitsPerPixel = 32;
+			}
 			return d;
 		}
 	case kTheSourceRect:

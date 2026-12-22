@@ -44,6 +44,9 @@
 
 namespace Director {
 
+// Marks the 'XMED' resources made by giveOwnXMED()
+static const uint32 kOwnXMED = MKTAG('S', 'V', 'M', 'X');
+
 // Size and writer of a child resource re-serialized from its changed owner
 // (see RIFXArchive::findChangedOwner())
 static uint32 changedResourceSize(CastMember *member, uint32 tag) {
@@ -56,6 +59,8 @@ static uint32 changedResourceSize(CastMember *member, uint32 tag) {
 		return ((PaletteCastMember *)member)->getPaletteDataSize();
 	case MKTAG('S', 'C', 'V', 'W'):
 		return ((FilmLoopCastMember *)member)->getSCVWResourceSize();
+	case MKTAG('X', 'M', 'E', 'D'):
+		return member->getXMEDResourceSize();
 	default:
 		error("changedResourceSize(): unexpected tag %s", tag2str(tag));
 	}
@@ -74,6 +79,9 @@ static void writeChangedResource(CastMember *member, uint32 tag, Common::Seekabl
 		break;
 	case MKTAG('S', 'C', 'V', 'W'):
 		((FilmLoopCastMember *)member)->writeSCVWResource(out, offset);
+		break;
+	case MKTAG('X', 'M', 'E', 'D'):
+		member->writeXMEDResource(out, offset);
 		break;
 	default:
 		error("writeChangedResource(): unexpected tag %s", tag2str(tag));
@@ -222,6 +230,7 @@ bool RIFXArchive::writeToFile(Common::String filename, Movie *movie, SaveMode mo
 		case MKTAG('S', 'T', 'X', 'T'):
 		case MKTAG('C', 'L', 'U', 'T'):
 		case MKTAG('S', 'C', 'V', 'W'):
+		case MKTAG('X', 'M', 'E', 'D'):
 			{
 				// Unchanged members keep their original data, as in Director,
 				// which rewrites only dirty resources: e.g. the bitmap writer
@@ -707,6 +716,9 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 						res->children.push_back(child);
 					}
 
+					if (jt._value->canWriteXMED())
+						giveOwnXMED(jt._value, res);
+
 					for (const auto &child : res->children) {
 						_keyData[child.tag][res->index].push_back(child.index);
 						_keyTableUsedCount += 1;
@@ -725,6 +737,9 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 					}
 
 					res->children = jt._value->_children;
+
+					if (jt._value->canWriteXMED())
+						giveOwnXMED(jt._value, res);
 
 					for (const auto &child : res->children) {
 						_keyData[child.tag][res->index].push_back(child.index);
@@ -841,6 +856,7 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 		case MKTAG('C', 'L', 'U', 'T'):
 		case MKTAG('B', 'I', 'T', 'D'):
 		case MKTAG('S', 'C', 'V', 'W'):
+		case MKTAG('X', 'M', 'E', 'D'):
 			{
 				// Kept verbatim unless changed; see the matching case in writeToFile()
 				CastMember *member = findChangedOwner(movie, it->tag, it->index);
@@ -994,6 +1010,43 @@ CastMember *RIFXArchive::findResourceOwner(Movie *movie, uint32 tag, uint32 inde
 	return cast ? cast->getCastMember(parent.castId + cast->_castArrayStart) : nullptr;
 }
 
+// Text made at runtime has no 'XMED', and a duplicate's is its source's: give
+// the member one of its own, the same one in every save. It has no data
+// besides the member's, which is always written (see findChangedOwner()).
+void RIFXArchive::giveOwnXMED(CastMember *member, Resource *res) {
+	const uint32 tag = MKTAG('X', 'M', 'E', 'D');
+	member->load();
+
+	Resource own;
+	bool found = false;
+	for (uint i = 0; i < res->children.size(); i++) {
+		if (res->children[i].tag != tag)
+			continue;
+		own = res->children[i];
+		res->children.remove_at(i--);
+		if (own.accessed && own.castId == res->index && own.libResourceId == kOwnXMED)
+			found = true;
+	}
+	if (!found) {
+		uint32 index = _resources.size();
+		Resource &child = _types[tag][index];
+		child.index = index;
+		child.offset = 0;
+		child.size = child.uncompSize = 0;
+		child.compressionType = 0;
+		child.castId = res->index;
+		child.libResourceId = kOwnXMED;
+		child.tag = tag;
+		child.flags = child.unk1 = 0;
+		child.nextFreeResourceID = 0;
+		child.accessed = true;
+		_resources.push_back(&child);
+		own = child;
+	}
+	res->children.push_back(own);
+	member->_children = res->children;
+}
+
 // The type of member whose writer produces each child resource. The
 // owner is not always that type, e.g. a D4 script cast member owns its
 // source text in an 'STXT'
@@ -1007,6 +1060,8 @@ static bool ownerWritesTag(const CastMember *member, uint32 tag) {
 		return member->_type == kCastPalette;
 	case MKTAG('S', 'C', 'V', 'W'):
 		return member->_type == kCastFilmLoop;
+	case MKTAG('X', 'M', 'E', 'D'):
+		return member->canWriteXMED();
 	default:
 		return false;
 	}

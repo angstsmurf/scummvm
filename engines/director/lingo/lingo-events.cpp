@@ -309,9 +309,12 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 					if (event.behaviorIndex >= 0) {
 						if (event.behaviorIndex >= (int)sprite->_behaviors.size()) {
 							// An instance Lingo added to the scriptInstanceList
-							// has no score behavior entry
-							if (event.behaviorIndex >= (int)_score->_channels[event.channelId]->scriptInstances().size())
-								warning("Movie::resolveScriptEvent: invalid behavior index %d, ignoring", event.behaviorIndex);
+							// has no score behavior entry. It may have been
+							// removed since the event was queued.
+							if (event.behaviorIndex >= (int)_score->_channels[event.channelId]->scriptInstances().size()) {
+								debugC(3, kDebugEvents, "Movie::resolveScriptEvent: script instance %d of channel %d is gone", event.behaviorIndex, event.channelId);
+								return;
+							}
 						} else {
 							scriptId = sprite->_behaviors[event.behaviorIndex].memberID;
 							initializerParams = sprite->_behaviors[event.behaviorIndex].initializerParams;
@@ -967,8 +970,18 @@ void Movie::runEventQueue(Common::Queue<LingoEvent> &queue) {
 void Movie::broadcastEvent(LEvent event) {
 	Common::Queue<LingoEvent> queue;
 
-	for (uint i = 1; i < _score->_channels.size(); i++) {
-		if (_score->_channels[i] && _score->_channels[i]->_sprite && _score->_channels[i]->_sprite->_behaviors.size()) {
+	// Instances that Lingo added to an empty channel get the event too, but
+	// only up to the last channel with a member (T_SPIL01)
+	uint last = _score->_channels.size();
+	while (last > 1) {
+		Channel *channel = _score->_channels[last - 1];
+		if (channel && channel->_sprite && (channel->_sprite->_castId.member || channel->_sprite->_behaviors.size()))
+			break;
+		last--;
+	}
+
+	for (uint i = 1; i < last; i++) {
+		if (_score->_channels[i] && _score->_channels[i]->_sprite && _score->_channels[i]->scriptInstances().size()) {
 			queueEvent(queue, event, i);
 		}
 	}
@@ -1290,6 +1303,11 @@ void Score::killScriptInstances(int frameNum) {
 		Channel *channel = _channels[i];
 
 		if (channel->scriptInstances().size() == 0)
+			continue;
+
+		// Without a span in the score, the instances Lingo added stay, on a
+		// puppet or not (T_SPIL01)
+		if (channel->_startFrame <= 0)
 			continue;
 
 		if (frameNum < channel->_startFrame || frameNum > channel->_endFrame) {

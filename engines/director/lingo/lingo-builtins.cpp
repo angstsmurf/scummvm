@@ -33,6 +33,7 @@
 #include "director/debugger.h"
 #include "director/frame.h"
 #include "director/movie.h"
+#include "director/picture.h"
 #include "director/score.h"
 #include "director/sound.h"
 #include "director/sprite.h"
@@ -50,7 +51,9 @@
 #include "director/castmember/text.h"
 #include "director/castmember/transition.h"
 #include "director/lingo/xtras-cast/mmbigimg.h"
+#include "director/lingo/xtras-cast/textxtra.h"
 #include "director/lingo/lingo-builtins.h"
+#include "director/lingo/lingo-image.h"
 #include "director/lingo/lingo-the.h"
 #include "director/lingo/lingo-code.h"
 #include "director/lingo/lingo-codegen.h"
@@ -64,6 +67,10 @@ static const BuiltinProto builtins[] = {
 	// Math
 	{ "abs",			LB::b_abs,			1, 1, 200, FBLTIN },	// D2 function
 	{ "atan",			LB::b_atan,			1, 1, 400, FBLTIN },	//			D4 f
+	{ "bitAnd",			LB::b_bitAnd,		2, 2, 800, FBLTIN },	//						D8 f
+	{ "bitNot",			LB::b_bitNot,		1, 1, 800, FBLTIN },	//						D8 f
+	{ "bitOr",			LB::b_bitOr,		2, 2, 800, FBLTIN },	//						D8 f
+	{ "bitXor",			LB::b_bitXor,		2, 2, 800, FBLTIN },	//						D8 f
 	{ "cos",			LB::b_cos,			1, 1, 400, FBLTIN },	//			D4 f
 	{ "exp",			LB::b_exp,			1, 1, 400, FBLTIN },	//			D4 f
 	{ "float",			LB::b_float,		1, 1, 400, FBLTIN },	//			D4 f
@@ -104,6 +111,21 @@ static const BuiltinProto builtins[] = {
 	{ "getPos",			LB::b_getPos,		2, 2, 400, FBLTIN_LIST },	//			D4 f
 	{ "getProp",		LB::b_getProp,		2, 4, 400, FBLTIN_LIST },	//			D4 f
 	{ "getPropAt",		LB::b_getPropAt,	2, 2, 400, FBLTIN_LIST },	//			D4 f
+	{ "copyPixels",		LB::b_copyPixels,	4, 5, 800, HBLTIN_LIST },	//						D8 fc
+	{ "createMask",		LB::b_createMask,	1, 1, 800, FBLTIN_LIST },	//						D8 f
+	{ "createMatte",	LB::b_createMatte,	1, 2, 800, FBLTIN_LIST },	//						D8 f
+	{ "extractAlpha",	LB::b_extractAlpha,	1, 1, 800, FBLTIN_LIST },	//						D8 f
+	{ "floodFill",		LB::b_floodFill,	3, 5, 800, HBLTIN_LIST },	//						D8 fc
+	{ "trimWhiteSpace",	LB::b_trimWhiteSpace,	1, 1, 800, FBLTIN_LIST },	//					D8 f
+	{ "image",			LB::b_image,		3, 5, 800, FBLTIN_LIST },	//						D8 f
+	{ "setAlpha",		LB::b_setAlpha,		2, 2, 800, HBLTIN_LIST },	//						D8 fc
+	{ "setPixel",		LB::b_setPixel,		3, 5, 800, HBLTIN_LIST },	//						D8 fc
+	{ "crop",			LB::b_cropImage,	2, 5, 800, FBLTIN_LIST },	//						D8 f
+	{ "draw",			LB::b_drawImage,	2, 7, 800, HBLTIN_LIST },	//						D8 fc
+	{ "fill",			LB::b_fillImage,	2, 7, 800, HBLTIN_LIST },	//						D8 fc
+	{ "getPixel",		LB::b_getPixel,		2, 4, 800, FBLTIN },		//						D8 f
+	{ "handler",			LB::b_handler,		2, 2, 700, FBLTIN },		//					D7 f
+	{ "handlers",		LB::b_handlers,		1, 1, 700, FBLTIN },		//					D7 f
 	{ "getPropRef",		LB::b_getPropRef,	3, 4, 700, FBLTIN_LIST },	//					D7 (dot syntax)
 	{ "list",			LB::b_list,			-1,0, 400, FBLTIN_LIST },	//			D4 f
 	{ "listP",			LB::b_listP,		1, 1, 400, FBLTIN_LIST },	//			D4 f
@@ -123,7 +145,7 @@ static const BuiltinProto builtins[] = {
 	{ "openDA",	 		LB::b_openDA, 		1, 1, 200, CBLTIN },	// D2 c
 	{ "openResFile",	LB::b_openResFile,	1, 1, 200, CBLTIN },	// D2 c
 	{ "openXlib",		LB::b_openXlib,		1, 1, 200, CBLTIN },	// D2 c
-	{ "save",			LB::b_save,			1, 1, 500, CBLTIN },	//				D5 c
+	{ "save",			LB::b_save,			1, 2, 500, CBLTIN },	//				D5 c
 	{ "saveMovie",		LB::b_saveMovie,	0, 1, 400, CBLTIN },	//			D4 c
 	{ "setCallBack",	LB::b_setCallBack,	2, 2, 200, CBLTIN },	// D2 c
 	{ "showResFile",	LB::b_showResFile,	0, 1, 200, CBLTIN },	// D2 c
@@ -263,6 +285,7 @@ static const BuiltinProto builtins[] = {
 	{ "enter",			LB::b_enter,		0, 0, 200, KBLTIN },	// D2 k
 	{ "false",			LB::b_false,		0, 0, 200, KBLTIN },	// D2 k
 	{ "quote",			LB::b_quote,		0, 0, 200, KBLTIN },	// D2 k
+	{ "space",			LB::b_space,		0, 0, 700, KBLTIN },	//						D7 k
 	{ "return",			LB::b_returnconst,	0, 0, 200, KBLTIN },	// D2 k
 	{ "tab",			LB::b_tab,			0, 0, 200, KBLTIN },	// D2 k
 	{ "true",			LB::b_true,			0, 0, 200, KBLTIN },	// D2 k
@@ -583,6 +606,30 @@ void Lingo::drop(uint num) {
 ///////////////////
 // Math
 ///////////////////
+// Not in the Director 7.0 player, but in 8.0
+void LB::b_bitAnd(int nargs) {
+	Datum b = g_lingo->pop();
+	Datum a = g_lingo->pop();
+	g_lingo->push(Datum(a.asInt() & b.asInt()));
+}
+
+void LB::b_bitNot(int nargs) {
+	Datum a = g_lingo->pop();
+	g_lingo->push(Datum(~a.asInt()));
+}
+
+void LB::b_bitOr(int nargs) {
+	Datum b = g_lingo->pop();
+	Datum a = g_lingo->pop();
+	g_lingo->push(Datum(a.asInt() | b.asInt()));
+}
+
+void LB::b_bitXor(int nargs) {
+	Datum b = g_lingo->pop();
+	Datum a = g_lingo->pop();
+	g_lingo->push(Datum(a.asInt() ^ b.asInt()));
+}
+
 void LB::b_abs(int nargs) {
 	Datum d = g_lingo->pop();
 	Datum res(0);
@@ -880,21 +927,59 @@ void LB::b_value(int nargs) {
 ///////////////////
 // Lists
 ///////////////////
-void LB::setInstanceSpriteNum(int spriteNum, const Datum &instance) {
-	// D10 gives an object without a "property spriteNum" of its own one when
-	// Lingo puts it in a sprite's scriptInstanceList. It keeps the first
-	// sprite's number, also after leaving the list. In D8.5 there is none.
-	if (!spriteNum || g_director->getVersion() < 1000 || instance.type != OBJECT || instance.u.obj->getObjType() != kScriptObj)
+// The spriteNum that Lingo reads from a script object: its own, or one of its
+// ancestors'. False when none of them has any.
+static bool getInstanceSpriteNum(ScriptContext *ctx, Datum &value) {
+	for (int depth = 0; ctx && !ctx->isDisposed() && depth < 100; depth++) {
+		for (auto &name : ctx->getPropertyNames()) {
+			if (name.equalsIgnoreCase("spriteNum")) {
+				value = ctx->getProp(name);
+				return true;
+			}
+		}
+		if (ctx->_spriteNum) {
+			value = Datum(ctx->_spriteNum);
+			return true;
+		}
+
+		Datum ancestor;
+		for (auto &name : ctx->getPropertyNames()) {
+			if (name.equalsIgnoreCase("ancestor"))
+				ancestor = ctx->getProp(name);
+		}
+		if (ancestor.type == SPRITEREF) {
+			// The behaviors of that sprite
+			value = Datum(ancestor.u.i);
+			return true;
+		}
+		ctx = (ancestor.type == OBJECT && ancestor.u.obj->getObjType() == kScriptObj) ? static_cast<ScriptContext *>(ancestor.u.obj) : nullptr;
+	}
+	return false;
+}
+
+void LB::updateInstanceSpriteNums(const Datum &list) {
+	// D8 and later give the objects in a sprite's scriptInstanceList a
+	// spriteNum whenever Lingo changes the list. This goes by the movie's
+	// format: in a D7 movie even the MX engine sets none. A number from
+	// another sprite stays, also after leaving the list. Checked against
+	// D8.5, routine 68012da5 in Dirapi.dll.
+	if (list.type != ARRAY || !list.u.farr->_spriteNum || g_director->getVersion() < 800)
 		return;
 
-	ScriptContext *ctx = static_cast<ScriptContext *>(instance.u.obj);
-	if (ctx->isDisposed() || ctx->_spriteNum)
-		return;
-	for (auto &name : ctx->getPropertyNames()) {
-		if (name.equalsIgnoreCase("spriteNum"))
-			return;
+	for (auto &it : list.u.farr->arr) {
+		if (it.type != OBJECT || it.u.obj->getObjType() != kScriptObj)
+			continue;
+
+		ScriptContext *ctx = static_cast<ScriptContext *>(it.u.obj);
+		if (ctx->isDisposed())
+			continue;
+
+		Datum value;
+		if (!getInstanceSpriteNum(ctx, value) || (value.type == INT && value.u.i == 0))
+			ctx->setProp("spriteNum", Datum(list.u.farr->_spriteNum), true);
+		else if (value.type == VOID)
+			ctx->setProp("spriteNum", value, true); // Director writes the VOID back
 	}
-	ctx->setProp("spriteNum", Datum(spriteNum), true);
 }
 
 void LB::b_add(int nargs) {
@@ -902,7 +987,6 @@ void LB::b_add(int nargs) {
 	Datum list = g_lingo->pop();
 
 	TYPECHECK(list, ARRAY);
-	setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 
 	// If the list is sorted, keep the sort
 	if (list.u.farr->_sorted) {
@@ -923,6 +1007,8 @@ void LB::b_add(int nargs) {
 		list.u.farr->arr.push_back(value);
 		list.u.farr->_sorted = false;		// Drop the sorted flag
 	}
+
+	updateInstanceSpriteNums(list);
 }
 
 void LB::b_addAt(int nargs) {
@@ -933,7 +1019,6 @@ void LB::b_addAt(int nargs) {
 	TYPECHECK2(indexD, INT, FLOAT);
 	int index = indexD.asInt();
 	TYPECHECK(list, ARRAY);
-	setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 
 	int size = list.u.farr->arr.size();
 	if (index > size) {
@@ -941,6 +1026,8 @@ void LB::b_addAt(int nargs) {
 			list.u.farr->arr.push_back(Datum(0));
 	}
 	list.u.farr->arr.insert_at(index - 1, value);
+
+	updateInstanceSpriteNums(list);
 }
 
 void LB::b_addProp(int nargs) {
@@ -975,10 +1062,11 @@ void LB::b_append(int nargs) {
 	Datum list = g_lingo->pop();
 
 	TYPECHECK(list, ARRAY);
-	setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 
 	list.u.farr->arr.push_back(value);
 	list.u.farr->_sorted = false;		// Drop the sorted flag
+
+	updateInstanceSpriteNums(list);
 }
 
 void LB::b_count(int nargs) {
@@ -1004,7 +1092,8 @@ void LB::b_count(int nargs) {
 		}
 		if (list.isVarRef())
 			list = list.eval();
-		if (list.type == OBJECT ? list.u.obj->hasProp(*prop.u.s) :
+		// "buttonSprite.pList.count" asks for a property of a behaviour
+		if (list.type == SPRITEREF || list.type == CASTREF ? true : list.type == OBJECT ? list.u.obj->hasProp(*prop.u.s) :
 				list.type == PARRAY && LC::compareArrays(LC::eqData, list, prop, true).u.i > 0) {
 			Common::String propName = *prop.u.s;
 			g_lingo->getObjectProp(list, propName);
@@ -1025,7 +1114,9 @@ void LB::b_count(int nargs) {
 		result.u.i = list.u.obj->getPropCount();
 		break;
 	default:
-		TYPECHECK3(list, ARRAY, PARRAY, OBJECT);
+		g_lingo->lingoError("count: List expected for handler, got %s", list.type2str());
+		result = Datum();
+		break;
 	}
 
 	g_lingo->push(result);
@@ -1058,6 +1149,8 @@ void LB::b_deleteAt(int nargs) {
 	default:
 		break;
 	}
+
+	updateInstanceSpriteNums(list);
 }
 
 void LB::b_deleteOne(int nargs) {
@@ -1087,6 +1180,8 @@ void LB::b_deleteOne(int nargs) {
 	default:
 		TYPECHECK2(list, ARRAY, PARRAY);
 	}
+
+	updateInstanceSpriteNums(list);
 }
 
 
@@ -1144,10 +1239,71 @@ void LB::b_duplicateList(int nargs) {
 	}
 
 	Datum list = g_lingo->pop();
+	if (list.type == PICTUREREF) {
+		LingoImage image(list);
+		g_lingo->push(list.u.picture->_isImage && image.isValid() ? image.duplicate() : list);
+		return;
+	}
 	TYPECHECK2(list, ARRAY, PARRAY);
 	g_lingo->push(list.clone());
 }
 
+// object.handler(#name): whether a script or script instance has the handler.
+// A sprite asks each of its behaviors and gives the answer of the last one
+// (measured in Director 8.5).
+void LB::b_handler(int nargs) {
+	Common::String name = g_lingo->pop().asString();
+	Datum target = g_lingo->pop();
+	if (target.type == OBJECT) {
+		g_lingo->push(Datum(target.u.obj->getMethod(name).type != VOIDSYM ? 1 : 0));
+		return;
+	}
+	if (target.type == SPRITEREF) {
+		Channel *channel = g_director->getCurrentMovie()->getScore()->getChannelById(target.u.i);
+		bool found = false;
+		int result = 0;
+		if (channel) {
+			for (auto &it : channel->scriptInstances()) {
+				if (it.type != OBJECT)
+					continue;
+				found = true;
+				result = it.u.obj->getMethod(name).type != VOIDSYM ? 1 : 0;
+			}
+		}
+		if (found) {
+			g_lingo->push(Datum(result));
+			return;
+		}
+	}
+	g_lingo->lingoError("Handler not found in object");
+	g_lingo->pushVoid();
+}
+
+// object.handlers(): the names of its handlers as symbols
+void LB::b_handlers(int nargs) {
+	Datum target = g_lingo->pop();
+	if (target.type != OBJECT || !(target.u.obj->getObjType() & kScriptObj)) {
+		g_lingo->lingoError("Handler not found in object");
+		g_lingo->pushVoid();
+		return;
+	}
+	Datum result;
+	result.type = ARRAY;
+	result.u.farr = new FArray;
+	ScriptContext *script = static_cast<ScriptContext *>(target.u.obj);
+	Common::Array<Common::String> names = script->_functionNames;
+	if (names.empty()) {
+		// a script compiled here
+		for (auto &it : script->_functionHandlers)
+			names.push_back(it._key);
+	}
+	for (auto &it : names) {
+		Datum name(it);
+		name.type = SYMBOL;
+		result.u.farr->arr.push_back(name);
+	}
+	g_lingo->push(result);
+}
 
 void LB::b_findPos(int nargs) {
 	Datum prop = g_lingo->pop();
@@ -1156,7 +1312,11 @@ void LB::b_findPos(int nargs) {
 	TYPECHECK2(list, ARRAY, PARRAY);
 
 	if (list.type == ARRAY) {
-		if (list.u.farr->_sorted) {
+		if (g_director->getVersion() >= 700) {
+			// Searches a list for the value, like getPos (measured in 7.0.2,
+			// 8.0 and 8.5; 6.0 still wants an integer)
+			d = MAX<int>(LC::compareArrays(LC::eqDataStrict, list, prop, true).u.i, 0);
+		} else if (list.u.farr->_sorted) {
 			int index = LC::compareArrays(LC::eqData, list, prop, true).u.i;
 			if (index > 0)
 				d = index;
@@ -1387,6 +1547,14 @@ void LB::b_getPropRef(int nargs) {
 		src = src.eval();
 	g_lingo->getObjectProp(src, propName);
 	Datum list = g_lingo->pop();
+
+	// A property list is also indexed by property: gVar.list[#name]
+	if (list.type == PARRAY && indexFrom.type != INT && indexFrom.type != FLOAT) {
+		g_lingo->push(list);
+		g_lingo->push(indexFrom);
+		LB::b_getaProp(2);
+		return;
+	}
 
 	int index = indexFrom.asInt();
 	Datum result;
@@ -1722,7 +1890,6 @@ void LB::b_setAt(int nargs) {
 
 	switch (list.type) {
 	case ARRAY:
-		setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 		if ((uint)index <= list.u.farr->arr.size()) {
 			list.u.farr->arr[index - 1] = value;
 		} else {
@@ -1744,6 +1911,8 @@ void LB::b_setAt(int nargs) {
 	default:
 		break;
 	}
+
+	updateInstanceSpriteNums(list);
 }
 
 void LB::b_setProp(int nargs) {
@@ -2028,9 +2197,20 @@ void LB::b_openXlib(int nargs) {
 }
 
 void LB::b_save(int nargs) {
-	g_lingo->printSTUBWithArglist("b_save", nargs);
+	// save castLib whichCast [, path]
+	Common::String filename;
+	if (nargs > 1)
+		filename = g_lingo->pop().asString();
+	Datum castLib = g_lingo->pop();
 
-	g_lingo->dropStack(nargs);
+	Movie *movie = g_director->getCurrentMovie();
+	Cast *cast = castLib.type == CASTLIBREF ? movie->getCast(CastMemberID(0, castLib.u.i)) : nullptr;
+	if (!cast || !cast->_isExternal || !cast->getArchive()) {
+		warning("LB::b_save(): %s is not an external cast library", castLib.asString(true).c_str());
+		return;
+	}
+	if (cast->getArchive()->writeToFile(filename, movie))
+		cast->_isModified = false;
 }
 
 void LB::b_saveMovie(int nargs) {
@@ -2855,6 +3035,9 @@ void LB::b_objectp(int nargs) {
 		res = !d.u.obj->isDisposed();
 	} else if (d.type == ARRAY || d.type == PARRAY) {
 		res = 1;
+	} else if (d.type == PICTUREREF) {
+		// An image is an object, a picture is not
+		res = d.u.picture->_isImage ? 1 : 0;
 	} else {
 		res = 0;
 	}
@@ -2882,20 +3065,18 @@ void LB::b_symbol(int nargs) {
 	case STRING:
 		{
 			Common::String payload = d.asString();
-			if ((payload.size() == 0) || ((payload.size() == 1) && (payload[0] == ' '))) {
-				payload = "";
-			} else if (payload.size() == 1) {
-				// if the string is one character, allow it
-				// unless it's space, in which case return a zero-length symbol
-			} else {
-				// if the string is more than one character, cut it at the first non [a-zA-Z0-9_] character
-				for (unsigned int i = 0; i < payload.size(); i++) {
-					if (!Common::isAlnum(payload[i]) && (payload[i] != '_')) {
-						payload = payload.substr(0, i);
-						break;
-					}
-				}
-			}
+			// Takes the first token of the string, as measured in D7: spaces, tabs
+			// and linefeeds before it are skipped, but not a return. The token is a
+			// run of [a-zA-Z0-9_], or else a single character.
+			uint start = 0;
+			while (start < payload.size() && (payload[start] == ' ' || payload[start] == '\t' || payload[start] == '\n'))
+				start++;
+			uint end = start;
+			while (end < payload.size() && (Common::isAlnum(payload[end]) || payload[end] == '_'))
+				end++;
+			if (end == start && end < payload.size() && payload[end] != '\r')
+				end++;
+			payload = payload.substr(start, end - start);
 
 			Datum result(payload);
 			result.type = SYMBOL;
@@ -3156,6 +3337,8 @@ void LB::b_new(int nargs) {
 	} else if (name.equalsIgnoreCase("flash")) {
 		member = Flash::createEmptyCastMember(cast, id.member);
 #endif
+	} else if (name.equalsIgnoreCase("text") && g_director->getVersion() >= 700) {
+		member = TextXtra::createEmptyCastMember(cast, id.member);
 	} else if (name.equalsIgnoreCase("MMBigImg")) {
 		// Egypt's magnifier: set gBI to new(#MMBigImg)
 		member = new MMBigImgCastMember(cast, id.member);
@@ -3166,6 +3349,9 @@ void LB::b_new(int nargs) {
 	}
 
 	cast->createCastMember(id.member, member);
+	// Without room for its strings the name isn't saved
+	if (cast->_version >= kFileVer500)
+		cast->getCastMemberInfo(id.member)->count = 15;
 	movie->getScore()->refreshPointersForCastMemberID(id);
 	debugC(3, kDebugLingoExec, "b_new(): created #%s as %s", name.c_str(), id.asString().c_str());
 	g_lingo->push(Datum(id));
@@ -4370,9 +4556,18 @@ void LB::b_updateFrame(int nargs) {
 ///////////////////
 // Point
 ///////////////////
+// D7 keeps the decimals of the coordinates. What uses the point or rect rounds
+// them, except for arithmetic.
+static Datum popCoordinate() {
+	Datum d = g_lingo->pop();
+	if (d.type == FLOAT && g_director->getVersion() >= 700)
+		return d;
+	return Datum(d.asInt());
+}
+
 void LB::b_point(int nargs) {
-	Datum y(g_lingo->pop().asInt());
-	Datum x(g_lingo->pop().asInt());
+	Datum y(popCoordinate());
+	Datum x(popCoordinate());
 	Datum d;
 
 	d.u.farr = new FArray;
@@ -4455,10 +4650,10 @@ void LB::b_rect(int nargs) {
 	Datum d(0);
 
 	if (nargs == 4) {
-		Datum bottom(g_lingo->pop().asInt());
-		Datum right(g_lingo->pop().asInt());
-		Datum top(g_lingo->pop().asInt());
-		Datum left(g_lingo->pop().asInt());
+		Datum bottom(popCoordinate());
+		Datum right(popCoordinate());
+		Datum top(popCoordinate());
+		Datum left(popCoordinate());
 
 		d.u.farr = new FArray;
 		d.u.farr->arr.push_back(left);
@@ -4472,10 +4667,11 @@ void LB::b_rect(int nargs) {
 
 		if (p2.type == POINT && p1.type == POINT) {
 			d.u.farr = new FArray;
-			d.u.farr->arr.push_back(p1.u.farr->arr[0]);
-			d.u.farr->arr.push_back(p1.u.farr->arr[1]);
-			d.u.farr->arr.push_back(p2.u.farr->arr[0]);
-			d.u.farr->arr.push_back(p2.u.farr->arr[1]);
+			// Two points do lose their decimals here
+			d.u.farr->arr.push_back(Datum(p1.u.farr->arr[0].asInt()));
+			d.u.farr->arr.push_back(Datum(p1.u.farr->arr[1].asInt()));
+			d.u.farr->arr.push_back(Datum(p2.u.farr->arr[0].asInt()));
+			d.u.farr->arr.push_back(Datum(p2.u.farr->arr[1].asInt()));
 			d.type = RECT;
 		} else
 			warning("LB::b_rect: Rect need 2 Point variable as argument");
@@ -4628,13 +4824,8 @@ void LB::b_offsetRect(int nargs) {
 	// Checked in Director 4 and 5: the decimals of the offsets are dropped
 	// (1.6 moves the rect by 1 and -1.6 by -1). Director 7 rounds them, a
 	// half away from zero (T_LING11).
-	auto toInt = [](const Datum &d) {
-		if (d.type != FLOAT)
-			return d.u.i;
-		return g_director->getVersion() >= 700 ? (int)round(d.u.f) : (int)d.u.f;
-	};
-	int dx = toInt(hori);
-	int dy = toInt(vert);
+	int dx = hori.asInt();
+	int dy = vert.asInt();
 
 	LingoRect r(rect);
 	r.left += dx;
@@ -4893,7 +5084,8 @@ void Lingo::updateTimeoutObjects() {
 
 		timeout->_nextTime = now + timeout->_period;
 		int nargs = 1;
-		if (timeout->_target.type == OBJECT) {
+		// A sprite passes the call on to its behaviors
+		if (timeout->_target.type == OBJECT || timeout->_target.type == SPRITEREF) {
 			push(timeout->_target);
 			nargs++;
 		}
@@ -5473,6 +5665,10 @@ void LB::b_quote(int nargs) {
 
 void LB::b_returnconst(int nargs) {
 	g_lingo->push(Datum(Common::String("\r")));
+}
+
+void LB::b_space(int nargs) {
+	g_lingo->push(Datum(Common::String(" ")));
 }
 
 void LB::b_tab(int nargs) {

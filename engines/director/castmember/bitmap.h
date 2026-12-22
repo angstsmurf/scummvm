@@ -23,6 +23,7 @@
 #define DIRECTOR_CASTMEMBER_BITMAP_H
 
 #include "director/castmember/castmember.h"
+#include "director/picture.h"
 
 namespace Image {
 class ImageDecoder;
@@ -48,16 +49,17 @@ public:
 	Graphics::Surface *getDitherImg();
 	// The alpha channel of a 32-bit image that follows it, scaled to bbox
 	const Graphics::Surface *getAlphaMask(const Common::Rect &bbox);
-	bool hasAlpha() const { return _alpha != nullptr; }
+	bool hasAlpha() const { return _picture && _picture->_alpha && (_updateFlags & kFlagFollowAlpha); }
+	bool getUseAlpha() const { return (_updateFlags & kFlagFollowAlpha) != 0; }
+	void setUseAlpha(bool useAlpha);
+	void imageChanged();	// _picture was changed in place
 
 	bool hasField(int field) override;
 	bool colorsLiveOnSprite() override { return true; }
 	Datum getField(int field) override;
 	void setField(int field, const Datum &value) override;
 
-private:
 	void redrawSprites(bool keepOldArea = false);
-public:
 
 	Common::String formatInfo() override;
 
@@ -92,9 +94,9 @@ public:
 	Picture *_picture = nullptr;
 	Graphics::Surface *_ditheredImg;
 	Graphics::Surface *_matte;
-	Graphics::Surface *_alpha = nullptr;		// one byte per pixel of _picture
-	Graphics::Surface *_alphaScaled = nullptr;	// _alpha at the last sprite size
+	Graphics::Surface *_alphaScaled = nullptr;	// the alpha channel at the last sprite size
 	void freeAlpha();
+	void freeAlphaScaled();
 
 	int _version;
 

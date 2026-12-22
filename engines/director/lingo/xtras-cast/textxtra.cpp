@@ -432,6 +432,113 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 	return true;
 }
 
+static void addBytes(Common::Array<byte> &data, const Common::String &str) {
+	for (uint i = 0; i < str.size(); i++)
+		data.push_back((byte)str[i]);
+}
+
+// Packs numbers and bytes for PackWalker
+class PackWriter {
+public:
+	void num(int32 value) {
+		_data.push_back(0x02);
+		addBytes(_data, value < 0 ? Common::String::format("-%X", 0 - (uint32)value) : Common::String::format("%X", (uint32)value));
+	}
+	void nums(int32 value, int count) {
+		while (count-- > 0)
+			num(value);
+	}
+	void bytes(const Common::String &str) {
+		_data.push_back(0x00);
+		addBytes(_data, Common::String::format("%X,", str.size()));
+		addBytes(_data, str);
+	}
+	// A Pascal string in a buffer of 64 bytes
+	void fontName(const Common::String &name) {
+		uint size = MIN<uint>(name.size(), 62);
+		_data.push_back(0x00);
+		addBytes(_data, "40,");
+		_data.push_back(size);
+		for (uint i = 0; i < 63; i++)
+			_data.push_back(i < size ? (byte)name[i] : 0);
+	}
+	// Append as a record: key, data size, element count, data
+	void writeRecord(Common::Array<byte> &out, int key, uint32 elements) const {
+		addBytes(out, Common::String::format("%04X%08X%08X", key & 0xffff, _data.size() + 1, elements));
+		out.push_back(_data);
+		out.push_back(0x03);
+	}
+
+private:
+	Common::Array<byte> _data;
+};
+
+// The records decodeXMED() reads. Fields it skips are left 0.
+Common::Array<byte> encodeXMED(const XMEDDocument &doc) {
+	Common::Array<byte> res;
+
+	PackWriter signature;
+	signature.num(0x77AA);
+	signature.writeRecord(res, -1, 4);
+
+	PackWriter head;
+	head.nums(0, 30);
+	head.num(doc.bkR);
+	head.num(doc.bkG);
+	head.num(doc.bkB);
+	head.num(0);
+	head.writeRecord(res, kPaigeDocKey, 1);
+
+	if (!doc.text.empty()) {
+		PackWriter text;
+		text.bytes(doc.text);
+		text.writeRecord(res, kPaigeTextKey, 0);
+	}
+
+	Common::Array<StyleRun> runs = doc.runs;
+	if (runs.empty())
+		runs.push_back(StyleRun());
+
+	PackWriter styleRuns, styles, fonts;
+	styles.num(0);	// insert_style
+	for (uint i = 0; i < runs.size(); i++) {
+		const StyleRun &run = runs[i];
+		styleRuns.num(run.offset);
+		styleRuns.num(i);
+
+		styles.num(i);	// font_index
+		styles.nums(0, 8);
+		styles.num(run.r);
+		styles.num(run.g);
+		styles.num(run.b);
+		styles.num(0);
+		styles.num(run.bkR);
+		styles.num(run.bkG);
+		styles.num(run.bkB);
+		styles.num(0);
+		styles.num(0);	// char_width
+		styles.num(run.fontSize << 16);
+		styles.nums(0, 20);
+		for (int s = 0; s < 32; s++)
+			styles.num(s < 7 && (run.slant & (1 << s)) ? -1 : 0);
+
+		fonts.fontName(run.fontName);
+		fonts.fontName(Common::String());
+	}
+	styleRuns.writeRecord(res, kPaigeStyleRunKey, runs.size());
+
+	PackWriter parRuns, pars;
+	parRuns.nums(0, 2);
+	parRuns.writeRecord(res, kPaigeParRunKey, 1);
+	styles.writeRecord(res, kPaigeStyleInfoKey, runs.size());
+	pars.num(doc.justification);
+	pars.writeRecord(res, kPaigeParInfoKey, 1);
+	fonts.writeRecord(res, kPaigeFontInfoKey, runs.size());
+
+	PackWriter().writeRecord(res, -2, 0);	// pg_eof_key
+	return res;
+}
+
 // 76-byte "text" payload observed in Physikus (D7): BE32 height at
 // offset 36, width at offset 40, mirroring the authored xtraRect.
 bool parseXtraData(const Common::Array<byte> &data, Common::Rect &rect) {
@@ -451,7 +558,23 @@ CastMember *createCastMember(Cast *cast, uint16 castId, XtraCastMember *xtra) {
 	return new TextXtraCastMember(cast, castId, *xtra);
 }
 
+CastMember *createEmptyCastMember(Cast *cast, uint16 castId) {
+	return new TextXtraCastMember(cast, castId);
+}
+
 } // End of namespace TextXtra
+
+// As new(#text) makes it in Director 8.5: 500 x 15, plain Arial 12
+TextXtraCastMember::TextXtraCastMember(Cast *cast, uint16 castId)
+		: CastMember(cast, castId) {
+	_type = kCastXtra;
+	_initialRect = Common::Rect(500, 15);
+	TextXtra::StyleRun run;
+	run.fontName = "Arial";
+	_runs.push_back(run);
+	_xtraData.resize(76);
+	_loaded = true;
+}
 
 TextXtraCastMember::TextXtraCastMember(Cast *cast, uint16 castId, XtraCastMember &source)
 		: CastMember(cast, castId) {
@@ -459,7 +582,8 @@ TextXtraCastMember::TextXtraCastMember(Cast *cast, uint16 castId, XtraCastMember
 	_type = kCastXtra;
 
 	Common::Rect rect;
-	if (TextXtra::parseXtraData(source.getXtraData(), rect))
+	_xtraData = source.getXtraData();
+	if (TextXtra::parseXtraData(_xtraData, rect))
 		_initialRect = rect;
 }
 
@@ -479,6 +603,7 @@ TextXtraCastMember::TextXtraCastMember(Cast *cast, uint16 castId, TextXtraCastMe
 	_editable = source._editable;
 	_fixedLineSpace = source._fixedLineSpace;
 	_html = source._html;
+	_xtraData = source._xtraData;
 	_loaded = source._loaded;
 	if (cast == source._cast)
 		_children = source._children;
@@ -872,7 +997,8 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 		return;
 	}
 	case kTheFileName: {
-		// Linking an .htm file imports it, styles and hyperlinks
+		// Linking an .htm file imports it, styles and hyperlinks. Other files
+		// are plain text, with their line ends turned into returns.
 		CastMember::setField(field, d);
 		Common::String name = d.asString();
 		Common::Path path = findPath(name);
@@ -886,7 +1012,22 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 		}
 		Common::String html = f.readString(0, f.size());
 		debugC(3, kDebugLoading, "TextXtraCastMember: member %d: imported %s, %d bytes", _castId, name.c_str(), (int)f.size());
-		setHtml(html);
+		Common::String start = html.substr(0, 256);
+		start.trim();
+		start.toLowercase();
+		if (path.baseName().hasSuffixIgnoreCase(".htm") || path.baseName().hasSuffixIgnoreCase(".html") ||
+				start.hasPrefix("<html") || start.hasPrefix("<!doctype html")) {
+			setHtml(html);
+		} else {
+			Common::String text;
+			for (uint i = 0; i < html.size(); i++) {
+				if (html[i] != '\n')
+					text += html[i];
+				else if (i == 0 || html[i - 1] != '\r')
+					text += '\r';
+			}
+			setField(kTheText, Datum(text.decode(g_director->getPlatformEncoding()).encode(Common::kUtf8)));
+		}
 		g_lingo->_theResult = 0;
 		return;
 	}
@@ -1487,6 +1628,60 @@ void TextXtraCastMember::setProp(const Common::String &propName, const Datum &va
 Common::String TextXtraCastMember::formatInfo() {
 	return Common::String::format("initialRect: %dx%d, text: \"%s\"",
 		_initialRect.width(), _initialRect.height(), Common::toPrintable(_text.encode()).c_str());
+}
+
+bool TextXtraCastMember::canWriteCastData() {
+	// The payload of an external member is never parsed
+	return _cast->_version >= kFileVer700 && _xtraData.size() >= 44;
+}
+
+uint32 TextXtraCastMember::getCastDataSize() {
+	// symbol length, symbol, payload length, payload (see XtraCastMember)
+	return 4 + 4 + 4 + _xtraData.size();
+}
+
+void TextXtraCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {
+	Common::Array<byte> data = _xtraData;
+	WRITE_BE_UINT32(&data[36], _initialRect.height());
+	WRITE_BE_UINT32(&data[40], _initialRect.width());
+
+	writeStream->writeUint32BE(4);
+	writeStream->writeString("text");
+	writeStream->writeUint32BE(data.size());
+	writeStream->write(data.data(), data.size());
+}
+
+Common::Array<byte> TextXtraCastMember::encode() {
+	firstRun();
+	TextXtra::XMEDDocument doc;
+	doc.text = _text.encode(_cast->getFileEncoding());
+	doc.runs = _runs;
+	doc.justification = _justification;
+	doc.bkR = _bkR;
+	doc.bkG = _bkG;
+	doc.bkB = _bkB;
+	if (_color.type == COLORREF) {
+		byte r, g, b;
+		_color.u.color->getRGB(r, g, b);
+		for (auto &run : doc.runs) {
+			run.r = r * 0x101;
+			run.g = g * 0x101;
+			run.b = b * 0x101;
+		}
+	}
+	return TextXtra::encodeXMED(doc);
+}
+
+uint32 TextXtraCastMember::getXMEDResourceSize() {
+	return encode().size();
+}
+
+void TextXtraCastMember::writeXMEDResource(Common::SeekableWriteStream *writeStream, uint32 offset) {
+	Common::Array<byte> data = encode();
+	writeStream->seek(offset);
+	writeStream->writeUint32LE(MKTAG('X', 'M', 'E', 'D'));
+	writeStream->writeUint32LE(data.size());
+	writeStream->write(data.data(), data.size());
 }
 
 } // End of namespace Director

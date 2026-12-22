@@ -60,91 +60,92 @@ extern int yydebug;
     tVARID = 261,                  /* tVARID  */
     tSTRING = 262,                 /* tSTRING  */
     tSYMBOL = 263,                 /* tSYMBOL  */
-    tENDCLAUSE = 264,              /* tENDCLAUSE  */
-    tCAST = 265,                   /* tCAST  */
-    tFIELD = 266,                  /* tFIELD  */
-    tSCRIPT = 267,                 /* tSCRIPT  */
-    tWINDOW = 268,                 /* tWINDOW  */
-    tMEMBER = 269,                 /* tMEMBER  */
-    tCASTLIB = 270,                /* tCASTLIB  */
-    tDELETE = 271,                 /* tDELETE  */
-    tDOWN = 272,                   /* tDOWN  */
-    tELSE = 273,                   /* tELSE  */
-    tEXIT = 274,                   /* tEXIT  */
-    tFRAME = 275,                  /* tFRAME  */
-    tGLOBAL = 276,                 /* tGLOBAL  */
-    tGO = 277,                     /* tGO  */
-    tHILITE = 278,                 /* tHILITE  */
-    tIF = 279,                     /* tIF  */
-    tIN = 280,                     /* tIN  */
-    tINTO = 281,                   /* tINTO  */
-    tMACRO = 282,                  /* tMACRO  */
-    tRETURN = 283,                 /* tRETURN  */
-    tMOVIE = 284,                  /* tMOVIE  */
-    tNEXT = 285,                   /* tNEXT  */
-    tOF = 286,                     /* tOF  */
-    tPREVIOUS = 287,               /* tPREVIOUS  */
-    tPUT = 288,                    /* tPUT  */
-    tREPEAT = 289,                 /* tREPEAT  */
-    tSET = 290,                    /* tSET  */
-    tTHEN = 291,                   /* tTHEN  */
-    tTO = 292,                     /* tTO  */
-    tWHEN = 293,                   /* tWHEN  */
-    tWITH = 294,                   /* tWITH  */
-    tWHILE = 295,                  /* tWHILE  */
-    tFACTORY = 296,                /* tFACTORY  */
-    tOPEN = 297,                   /* tOPEN  */
-    tPLAY = 298,                   /* tPLAY  */
-    tINSTANCE = 299,               /* tINSTANCE  */
-    tGE = 300,                     /* tGE  */
-    tLE = 301,                     /* tLE  */
-    tEQ = 302,                     /* tEQ  */
-    tNEQ = 303,                    /* tNEQ  */
-    tAND = 304,                    /* tAND  */
-    tOR = 305,                     /* tOR  */
-    tNOT = 306,                    /* tNOT  */
-    tMOD = 307,                    /* tMOD  */
-    tAFTER = 308,                  /* tAFTER  */
-    tBEFORE = 309,                 /* tBEFORE  */
-    tCONCAT = 310,                 /* tCONCAT  */
-    tCONTAINS = 311,               /* tCONTAINS  */
-    tSTARTS = 312,                 /* tSTARTS  */
-    tCHAR = 313,                   /* tCHAR  */
-    tCHARS = 314,                  /* tCHARS  */
-    tITEM = 315,                   /* tITEM  */
-    tITEMS = 316,                  /* tITEMS  */
-    tLINE = 317,                   /* tLINE  */
-    tLINES = 318,                  /* tLINES  */
-    tWORD = 319,                   /* tWORD  */
-    tWORDS = 320,                  /* tWORDS  */
-    tABBREVIATED = 321,            /* tABBREVIATED  */
-    tABBREV = 322,                 /* tABBREV  */
-    tABBR = 323,                   /* tABBR  */
-    tLONG = 324,                   /* tLONG  */
-    tSHORT = 325,                  /* tSHORT  */
-    tDATE = 326,                   /* tDATE  */
-    tLAST = 327,                   /* tLAST  */
-    tMENU = 328,                   /* tMENU  */
-    tMENUS = 329,                  /* tMENUS  */
-    tMENUITEM = 330,               /* tMENUITEM  */
-    tMENUITEMS = 331,              /* tMENUITEMS  */
-    tNUMBER = 332,                 /* tNUMBER  */
-    tTHE = 333,                    /* tTHE  */
-    tTIME = 334,                   /* tTIME  */
-    tXTRAS = 335,                  /* tXTRAS  */
-    tCASTLIBS = 336,               /* tCASTLIBS  */
-    tSOUND = 337,                  /* tSOUND  */
-    tSPRITE = 338,                 /* tSPRITE  */
-    tINTERSECTS = 339,             /* tINTERSECTS  */
-    tWITHIN = 340,                 /* tWITHIN  */
-    tTELL = 341,                   /* tTELL  */
-    tPROPERTY = 342,               /* tPROPERTY  */
-    tON = 343,                     /* tON  */
-    tMETHOD = 344,                 /* tMETHOD  */
-    tENDIF = 345,                  /* tENDIF  */
-    tENDREPEAT = 346,              /* tENDREPEAT  */
-    tENDTELL = 347,                /* tENDTELL  */
-    tASSERTERROR = 348             /* tASSERTERROR  */
+    tDOTID = 264,                  /* tDOTID  */
+    tENDCLAUSE = 265,              /* tENDCLAUSE  */
+    tCAST = 266,                   /* tCAST  */
+    tFIELD = 267,                  /* tFIELD  */
+    tSCRIPT = 268,                 /* tSCRIPT  */
+    tWINDOW = 269,                 /* tWINDOW  */
+    tMEMBER = 270,                 /* tMEMBER  */
+    tCASTLIB = 271,                /* tCASTLIB  */
+    tDELETE = 272,                 /* tDELETE  */
+    tDOWN = 273,                   /* tDOWN  */
+    tELSE = 274,                   /* tELSE  */
+    tEXIT = 275,                   /* tEXIT  */
+    tFRAME = 276,                  /* tFRAME  */
+    tGLOBAL = 277,                 /* tGLOBAL  */
+    tGO = 278,                     /* tGO  */
+    tHILITE = 279,                 /* tHILITE  */
+    tIF = 280,                     /* tIF  */
+    tIN = 281,                     /* tIN  */
+    tINTO = 282,                   /* tINTO  */
+    tMACRO = 283,                  /* tMACRO  */
+    tRETURN = 284,                 /* tRETURN  */
+    tMOVIE = 285,                  /* tMOVIE  */
+    tNEXT = 286,                   /* tNEXT  */
+    tOF = 287,                     /* tOF  */
+    tPREVIOUS = 288,               /* tPREVIOUS  */
+    tPUT = 289,                    /* tPUT  */
+    tREPEAT = 290,                 /* tREPEAT  */
+    tSET = 291,                    /* tSET  */
+    tTHEN = 292,                   /* tTHEN  */
+    tTO = 293,                     /* tTO  */
+    tWHEN = 294,                   /* tWHEN  */
+    tWITH = 295,                   /* tWITH  */
+    tWHILE = 296,                  /* tWHILE  */
+    tFACTORY = 297,                /* tFACTORY  */
+    tOPEN = 298,                   /* tOPEN  */
+    tPLAY = 299,                   /* tPLAY  */
+    tINSTANCE = 300,               /* tINSTANCE  */
+    tGE = 301,                     /* tGE  */
+    tLE = 302,                     /* tLE  */
+    tEQ = 303,                     /* tEQ  */
+    tNEQ = 304,                    /* tNEQ  */
+    tAND = 305,                    /* tAND  */
+    tOR = 306,                     /* tOR  */
+    tNOT = 307,                    /* tNOT  */
+    tMOD = 308,                    /* tMOD  */
+    tAFTER = 309,                  /* tAFTER  */
+    tBEFORE = 310,                 /* tBEFORE  */
+    tCONCAT = 311,                 /* tCONCAT  */
+    tCONTAINS = 312,               /* tCONTAINS  */
+    tSTARTS = 313,                 /* tSTARTS  */
+    tCHAR = 314,                   /* tCHAR  */
+    tCHARS = 315,                  /* tCHARS  */
+    tITEM = 316,                   /* tITEM  */
+    tITEMS = 317,                  /* tITEMS  */
+    tLINE = 318,                   /* tLINE  */
+    tLINES = 319,                  /* tLINES  */
+    tWORD = 320,                   /* tWORD  */
+    tWORDS = 321,                  /* tWORDS  */
+    tABBREVIATED = 322,            /* tABBREVIATED  */
+    tABBREV = 323,                 /* tABBREV  */
+    tABBR = 324,                   /* tABBR  */
+    tLONG = 325,                   /* tLONG  */
+    tSHORT = 326,                  /* tSHORT  */
+    tDATE = 327,                   /* tDATE  */
+    tLAST = 328,                   /* tLAST  */
+    tMENU = 329,                   /* tMENU  */
+    tMENUS = 330,                  /* tMENUS  */
+    tMENUITEM = 331,               /* tMENUITEM  */
+    tMENUITEMS = 332,              /* tMENUITEMS  */
+    tNUMBER = 333,                 /* tNUMBER  */
+    tTHE = 334,                    /* tTHE  */
+    tTIME = 335,                   /* tTIME  */
+    tXTRAS = 336,                  /* tXTRAS  */
+    tCASTLIBS = 337,               /* tCASTLIBS  */
+    tSOUND = 338,                  /* tSOUND  */
+    tSPRITE = 339,                 /* tSPRITE  */
+    tINTERSECTS = 340,             /* tINTERSECTS  */
+    tWITHIN = 341,                 /* tWITHIN  */
+    tTELL = 342,                   /* tTELL  */
+    tPROPERTY = 343,               /* tPROPERTY  */
+    tON = 344,                     /* tON  */
+    tMETHOD = 345,                 /* tMETHOD  */
+    tENDIF = 346,                  /* tENDIF  */
+    tENDREPEAT = 347,              /* tENDREPEAT  */
+    tENDTELL = 348,                /* tENDTELL  */
+    tASSERTERROR = 349             /* tASSERTERROR  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -153,7 +154,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 141 "engines/director/lingo/lingo-gr.y"
+#line 147 "engines/director/lingo/lingo-gr.y"
 
 	Common::String *s;
 	int i;
@@ -168,7 +169,7 @@ union YYSTYPE
 	Director::Node *node;
 	Director::NodeList *nodelist;
 
-#line 172 "engines/director/lingo/lingo-gr.h"
+#line 173 "engines/director/lingo/lingo-gr.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

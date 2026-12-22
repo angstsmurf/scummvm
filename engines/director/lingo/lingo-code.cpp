@@ -368,6 +368,20 @@ void Lingo::pushContext(const Symbol funcSym, bool allowRetVal, Datum defaultRet
 	g_debugger->pushContextHook();
 }
 
+// End the `tell the stage` of a linked movie: go back from its host movie,
+// if the linked movie is still running
+static void endLinkedMovieTell(CFrame *fp, Window *window) {
+	Movie *movie = window->getCurrentMovie();
+	for (auto &it : g_director->_runningLinkedMovies) {
+		if (it == fp->tellLinkedMovie && it->_parentMovie == movie) {
+			window->setCurrentMovie(it);
+			break;
+		}
+	}
+	fp->tellLinkedMovie = nullptr;
+	fp->tellDepth = 0;
+}
+
 void Lingo::popContext(bool aborting) {
 	Common::Array<CFrame *> &callstack = _state->callstack;
 
@@ -426,6 +440,9 @@ void Lingo::popContext(bool aborting) {
 	if (debugChannelSet(2, kDebugLingoExec)) {
 		printCallStack(_state->pc);
 	}
+
+	if (fp->tellLinkedMovie)
+		endLinkedMovieTell(fp, _vm->getCurrentWindow());
 
 	// Undo the pushContext window switch.
 	Window *retWindow = fp->retWindow;
@@ -1688,9 +1705,29 @@ void LC::c_tell() {
 	currentWindow->moveLingoState(w);
 	g_director->setCurrentWindow(w);
 
+	// A linked movie borrows the window of its host. The stage it tells is
+	// the host movie: Barbie as the Princess and the Pauper has its quit
+	// dialog in one, and ends the game with a handler of the host.
+	if (!g_lingo->_state->callstack.empty()) {
+		CFrame *fp = g_lingo->_state->callstack.back();
+		Movie *movie = w->getCurrentMovie();
+		if (fp->tellLinkedMovie) {
+			fp->tellDepth++;
+		} else if (movie && movie->_parentMovie) {
+			fp->tellLinkedMovie = movie;
+			fp->tellDepth = 1;
+			w->setCurrentMovie(movie->_parentMovie);
+		}
+	}
 }
 
 void LC::c_telldone() {
+	if (!g_lingo->_state->callstack.empty()) {
+		CFrame *fp = g_lingo->_state->callstack.back();
+		if (fp->tellLinkedMovie && --fp->tellDepth == 0)
+			endLinkedMovieTell(fp, g_director->getCurrentWindow());
+	}
+
 	Datum returnWindow = g_lingo->pop();
 	Window *currentWindow = g_director->getCurrentWindow();
 	if (returnWindow.type != OBJECT || returnWindow.u.obj->getObjType() != kWindowObj) {
@@ -1834,7 +1871,9 @@ void LC::call(const Common::String &name, int nargs, bool allowRetVal) {
 	if (!useListBuiltin && g_lingo->_state->me.type == OBJECT) {
 		AbstractObject *target = g_lingo->_state->me.u.obj;
 		funcSym = target->getMethod(name);
-		if (funcSym.type != VOIDSYM) {
+		// The default constructor is only for new(script): new(#bitmap) in a
+		// behavior makes a cast member
+		if (funcSym.type != VOIDSYM && !(funcSym.type != HANDLER && funcSym.u.bltin == LM::m_new)) {
 			call(funcSym, nargs, allowRetVal);
 			return;
 		}
@@ -1851,6 +1890,9 @@ void LC::call(const Common::String &name, int nargs, bool allowRetVal) {
 		if (allowRetVal) {
 			if (g_lingo->_builtinFuncs.contains(name)) {
 				funcSym = g_lingo->_builtinFuncs[name];
+			} else if (nargs == 0 && g_lingo->_builtinConsts.contains(name)) {
+				// SPACE is compiled to a call
+				funcSym = g_lingo->_builtinConsts[name];
 			}
 		} else {
 			if (g_lingo->_builtinCmds.contains(name)) {
@@ -2008,7 +2050,7 @@ void LC::call(const Symbol &funcSym, int nargs, bool allowRetVal) {
 						// picture size after blitFactory(mInit, ...)
 						debugC(5, kDebugLingoExec, "Method '%s' dropping return value, storing as the result", funcSym.name->c_str());
 						g_lingo->_theResult = extra;
-					} else if (extra.type != VOID) {
+					} else if (extra.type != VOID && funcSym.type != HBLTIN_LIST) {
 						warning("Builtin '%s' dropping return value: %s", funcSym.name->c_str(), extra.asString(true).c_str());
 					}
 				}

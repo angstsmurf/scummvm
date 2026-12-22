@@ -32,6 +32,7 @@
 #include "director/debugger.h"
 #include "director/frame.h"
 #include "director/movie.h"
+#include "director/picture.h"
 #include "director/sound.h"
 #include "director/sprite.h"
 #include "director/score.h"
@@ -42,6 +43,7 @@
 #include "director/castmember/xtra.h"
 #include "director/lingo/lingo-builtins.h"
 #include "director/lingo/lingo-code.h"
+#include "director/lingo/lingo-image.h"
 #include "director/lingo/lingo-the.h"
 #ifdef USE_RUFFLE
 #include "director/lingo/xtras-cast/flash.h"
@@ -112,6 +114,7 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 	{ kTheKeyPressed,		"keyPressed",		false, 500, false },//				D5 p
 	{ kTheKeyUpScript,		"keyUpScript",		false, 400, false },//			D4 p
 	{ kTheLabelList,		"labelList",		false, 300, true },	//		D3 f
+	{ kTheLastChannel,		"lastChannel",		false, 700, false },//						D7 p
 	{ kTheLastClick,		"lastClick",		false, 200, true },	// D2 f
 	{ kTheLastEvent,		"lastEvent",		false, 200, true },	// D2 f
 	{ kTheLastFrame,		"lastFrame",		false, 400, false },//			D4 p
@@ -249,9 +252,11 @@ const TheEntityField fields[] = {
 	{ kTheSprite,	"quad",			kTheQuad,		700 },//							D7 p
 	{ kTheSprite,	"rect",			kTheRect,		400 },//				D4 p ???
 	{ kTheSprite,	"right",		kTheRight,		200 },// D2 p
+	{ kTheSprite,	"rotation",		kTheRotation,	700 },//						D7 p
 	{ kTheSprite,	"scoreColor",	kTheScoreColor,	400 },//				D4 p
 	{ kTheSprite,	"scriptInstanceList",kTheScriptInstanceList,600 },//			D6 p
 	{ kTheSprite,	"scriptNum",	kTheScriptNum,	400 },//				D4 p
+	{ kTheSprite,	"skew",			kTheSkew,		700 },//							D7 p
 	{ kTheSprite,	"stretch",		kTheStretch,	200 },// D2 p
 	{ kTheSprite,	"top",			kTheTop,		200 },// D2 p
 	{ kTheSprite,	"trails",		kTheTrails,		300 },//		D3.1 p
@@ -333,6 +338,8 @@ const TheEntityField fields[] = {
 	{ kTheCast,		"paletteRef",	kThePaletteRef,	500 },//				D4 p
 	{ kTheCast,		"picture",		kThePicture,	300 },//		D3 p
 	{ kTheCast,		"image",		kTheImage,		800 },//								D8 p
+	{ kTheCast,		"useAlpha",		kTheUseAlpha,	700 },//							D7 p
+	{ kTheCast,		"alphaThreshold",	kTheAlphaThreshold,	700 },//				D7 p
 
 	// TextCastMember fields
 	{ kTheCast,		"alignment",	kTheTextAlign,	500 },//					D5 p
@@ -778,6 +785,9 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		break;
 	case kTheLastEvent:
 		d = (int)(_vm->getMacTicks() - movie->_lastEventTime);
+		break;
+	case kTheLastChannel:
+		d = score->_numChannelsDisplayed;
 		break;
 	case kTheLastFrame:
 		// getFramesNum() is one past the last frame
@@ -1967,6 +1977,12 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 	case kThePuppet:
 		d = sprite->_puppet;
 		break;
+	case kTheRotation: // D7
+		d = sprite->_angleRot / 100.0;
+		break;
+	case kTheSkew: // D7
+		d = sprite->_angleSkew / 100.0;
+		break;
 	case kTheQuad:
 		{
 			d.type = ARRAY;
@@ -1976,13 +1992,15 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 				{ bbox.left, bbox.top }, { bbox.right, bbox.top },
 				{ bbox.right, bbox.bottom }, { bbox.left, bbox.bottom }
 			};
+			double quad[4][2];
+			const bool warped = sprite->getQuad(quad);
 			for (int i = 0; i < 4; i++) {
 				Datum p;
 				p.type = POINT;
 				p.u.farr = new FArray;
-				if (sprite->_hasQuad) {
-					p.u.farr->arr.push_back(Datum((double)sprite->_quad[i][0]));
-					p.u.farr->arr.push_back(Datum((double)sprite->_quad[i][1]));
+				if (warped) {
+					p.u.farr->arr.push_back(Datum(quad[i][0]));
+					p.u.farr->arr.push_back(Datum(quad[i][1]));
 				} else {
 					p.u.farr->arr.push_back(Datum(corners[i][0]));
 					p.u.farr->arr.push_back(Datum(corners[i][1]));
@@ -2241,20 +2259,12 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 			score->unfocusSprite(id);
 		break;
 	case kTheFlipH: // D7
-		sprite->_thickness = (sprite->_thickness & ~kTFlipH) | ((d.asInt() ? kTFlipH : 0));
-		channel->setDirty();
-
+		channel->setTransform(sprite->_angleRot, sprite->_angleSkew, (sprite->_thickness & kTFlipV) | (d.asInt() ? kTFlipH : 0));
 		sprite->setAutoPuppet(kAPThickness, true);
-
-		warning("STUB: Sprite flipH was set to %d", d.asInt());
 		break;
 	case kTheFlipV: // D7
-		sprite->_thickness = (sprite->_thickness & ~kTFlipV) | ((d.asInt() ? kTFlipV : 0));
-		channel->setDirty();
-
+		channel->setTransform(sprite->_angleRot, sprite->_angleSkew, (sprite->_thickness & kTFlipH) | (d.asInt() ? kTFlipV : 0));
 		sprite->setAutoPuppet(kAPThickness, true);
-
-		warning("STUB: Sprite flipV was set to %d", d.asInt());
 		break;
 	case kTheColor: // D7: the foreColor as an rgb or paletteIndex
 	case kTheBgColor:
@@ -2426,26 +2436,24 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 				g_lingo->lingoError("Lingo::setTheSprite(): quad needs a list of four points, got %s", d.asString(true).c_str());
 				break;
 			}
-			float minX = q[0][0], maxX = q[0][0], minY = q[0][1], maxY = q[0][1];
-			for (int i = 1; i < 4; i++) {
-				minX = MIN(minX, q[i][0]);
-				maxX = MAX(maxX, q[i][0]);
-				minY = MIN(minY, q[i][1]);
-				maxY = MAX(maxY, q[i][1]);
-			}
-			// Set first: a quad sprite keeps its bitmap at the member's own size
-			memcpy(sprite->_quad, q, sizeof(q));
-			sprite->_hasQuad = true;
-			channel->setBbox((int)floorf(minX), (int)floorf(minY), (int)ceilf(maxX), (int)ceilf(maxY));
+			channel->setQuad(q);
 			channel->setDirty();
 		}
+		break;
+	case kTheRotation: // D7
+		channel->setTransform((int32)(d.asFloat() * 100.0), sprite->_angleSkew, sprite->_thickness & kTFlip);
+		sprite->setAutoPuppet(kAPRotation, true);
+		break;
+	case kTheSkew: // D7
+		channel->setTransform(sprite->_angleRot, (int32)(d.asFloat() * 100.0), sprite->_thickness & kTFlip);
+		sprite->setAutoPuppet(kAPSkew, true);
 		break;
 	case kTheRect:
 		sprite->_hasQuad = false;
 		if (d.type == RECT || (d.type == ARRAY && d.u.farr->arr.size() >= 4)) {
 			channel->setBbox(
-				d.u.farr->arr[0].u.i, d.u.farr->arr[1].u.i,
-				d.u.farr->arr[2].u.i, d.u.farr->arr[3].u.i
+				d.u.farr->arr[0].asInt(), d.u.farr->arr[1].asInt(),
+				d.u.farr->arr[2].asInt(), d.u.farr->arr[3].asInt()
 			);
 			channel->setDirty();
 		}
@@ -2484,8 +2492,8 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 			// Copy first: d may be this sprite's own list
 			Common::Array<Datum> instances = d.u.farr->arr;
 			channel->scriptInstances() = instances;
-			for (auto &it : instances)
-				LB::setInstanceSpriteNum(id, it);
+			channel->_scriptInstanceList.u.farr->_spriteNum = id;
+			LB::updateInstanceSpriteNums(channel->_scriptInstanceList);
 		} else {
 			g_lingo->lingoError("Lingo::setTheSprite(): scriptInstanceList must be a list, not %s", d.type2str());
 		}
@@ -2959,6 +2967,24 @@ static CastMember *spriteXtraMember(const Datum &sprite) {
 	return nullptr;
 }
 
+// The behaviour a property of a sprite belongs to: the first one attached
+// that has it, itself or through its ancestor. The sprite's own properties go
+// before these, and the other behaviours don't see a change (measured in
+// Director 8.5).
+static AbstractObject *spriteBehaviorWithProp(const Datum &sprite, const Common::String &propName) {
+	if (g_director->getVersion() < 700)
+		return nullptr;
+	Movie *movie = g_director->getCurrentMovie();
+	Channel *channel = movie ? movie->getScore()->getChannelById(sprite.u.i) : nullptr;
+	if (!channel)
+		return nullptr;
+	for (auto &it : channel->scriptInstances()) {
+		if (it.type == OBJECT && !it.u.obj->isDisposed() && it.u.obj->hasProp(propName))
+			return it.u.obj;
+	}
+	return nullptr;
+}
+
 static int getChunkFieldByName(const Common::String &propName) {
 	static const struct {
 		const char *name;
@@ -3039,6 +3065,14 @@ void Lingo::getObjectProp(Datum &obj, Common::String &propName) {
 		} else {
 			g_lingo->lingoError("Lingo::getObjectProp: Rect <%s> has no property '%s'", obj.asString(true).c_str(), propName.c_str());
 		}
+		g_lingo->push(d);
+		g_debugger->propReadHook(propName);
+		return;
+	} else if (obj.type == PICTUREREF && _vm->getVersion() >= 800) {
+		// Image objects
+		LingoImage image(obj);
+		if (!image.isValid() || !image.getProp(propName, d))
+			g_lingo->lingoError("Lingo::getObjectProp: Image <%s> has no property '%s'", obj.asString(true).c_str(), propName.c_str());
 		g_lingo->push(d);
 		g_debugger->propReadHook(propName);
 		return;
@@ -3176,6 +3210,9 @@ void Lingo::getObjectProp(Datum &obj, Common::String &propName) {
 		} else if (spriteMember && spriteMember->hasProp(propName)) {
 			// A sprite property of an asset Xtra (Egypt's mmDithFileName)
 			d = spriteMember->getProp(propName);
+		} else if (AbstractObject *behavior = spriteBehaviorWithProp(obj, propName)) {
+			d = behavior->getProp(propName);
+			g_debugger->propReadHook(propName);
 		} else if (propName.equalsIgnoreCase("frame")) {
 			// Flash sprite frame. Flash is not played, so report the
 			// member's last frame as reached.
@@ -3248,6 +3285,12 @@ void Lingo::setObjectProp(Datum &obj, Common::String &propName, Datum &val) {
 		} else {
 			g_lingo->lingoError("Lingo::setObjectProp: Color <%s> has no property '%s'", obj.asString(true).c_str(), propName.c_str());
 		}
+		g_debugger->propWriteHook(propName);
+		return;
+	} else if (obj.type == PICTUREREF && _vm->getVersion() >= 800) {
+		LingoImage image(obj);
+		if (!image.isValid() || !image.setProp(propName, val))
+			g_lingo->lingoError("Lingo::setObjectProp: Image <%s> has no property '%s'", obj.asString(true).c_str(), propName.c_str());
 		g_debugger->propWriteHook(propName);
 		return;
 	} else if (obj.type == POINT) {
@@ -3365,6 +3408,9 @@ void Lingo::setObjectProp(Datum &obj, Common::String &propName, Datum &val) {
 			// A property of the sprite's Xtra instance
 		} else if (spriteMember && spriteMember->hasProp(propName)) {
 			spriteMember->setProp(propName, val);
+		} else if (AbstractObject *behavior = spriteBehaviorWithProp(obj, propName)) {
+			behavior->setProp(propName, val);
+			g_debugger->propWriteHook(propName);
 		} else {
 			g_lingo->lingoError("Lingo::setObjectProp(): sprite has no property '%s'", propName.c_str());
 		}
