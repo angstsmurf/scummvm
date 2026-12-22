@@ -2078,6 +2078,35 @@ void DirectorPlotData::inkBlitField(const Common::Rect &srcRect) {
 	const bool blackAndWhite = d->getPlatform() == Common::kPlatformWindows && !alpha;
 	Graphics::Primitives *primitives = d->getInkPrimitives();
 
+	// Director 7 paints the whole field in its background color before it
+	// draws the text with one of these inks, so the arithmetic inks work on
+	// that color and not on the stage. Mask and a full blend then look like
+	// Copy. Measured in Director 7.0.2 for Windows (T_TINK03, T_TINK04).
+	bool fillsField = false;
+	bool plainText = false;
+	if (d->getVersion() >= 700 && !alpha && (!blendMode || ink == kInkTypeBlend)) {
+		switch (ink) {
+		case kInkTypeMask:
+		case kInkTypeBlend:
+			plainText = true;
+			// fall through
+		case kInkTypeNotCopy:
+		case kInkTypeAddPin:
+		case kInkTypeAdd:
+		case kInkTypeSubPin:
+		case kInkTypeLight:
+		case kInkTypeSub:
+		case kInkTypeDark:
+			fillsField = true;
+			break;
+		default:
+			break;
+		}
+	}
+	// The shadow lies outside the box of the field
+	const int boxRight = srcRect.left + srf->w - fieldShadow;
+	const int boxBottom = srcRect.top + srf->h - fieldShadow;
+
 	applyColor = false;
 
 	for (int y = area.top; y < area.bottom; y++) {
@@ -2096,6 +2125,14 @@ void DirectorPlotData::inkBlitField(const Common::Rect &srcRect) {
 			// where the field is see-through
 			if (fieldShadow && sx >= fieldShadow && sy >= fieldShadow)
 				dst->setPixel(x, y, colorBlack);
+
+			if (fillsField && x < boxRight && y < boxBottom) {
+				if (plainText) {
+					dst->setPixel(x, y, src);
+					continue;
+				}
+				dst->setPixel(x, y, backColor);
+			}
 
 			const bool glyph = glyphMask != 0;
 			const bool box = glyph || *(const byte *)fieldBoxMask->getBasePtr(sx, sy) != 0;
