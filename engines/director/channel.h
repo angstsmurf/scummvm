@@ -60,7 +60,7 @@ public:
 	// The stored size, which is not always the size drawn; see getBbox().
 	// A text or button widget may resize the sprite: Lingo reads the size
 	// from before.
-	// D8.5 reports the size drawn while the sprite is not stretched.
+	// D8 reports the size drawn while the sprite is not stretched.
 	int getWidth();
 	int getHeight();
 	inline Common::Point getPosition() { return _sprite->getPosition(); };

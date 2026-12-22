@@ -497,9 +497,9 @@ void Movie::loadFileInfo(Common::SeekableReadStreamEndian &stream) {
 	// entry 5 names its castLib, entry 6 its first old slot. Real D5
 	// resolves a bare member number from that slot on into the castLib
 	// and reports "the number of member" in the old numbering (T_LEGN01).
-	// D8.5 ignores the entries: a bare number never leaves castLib 1.
+	// D8 ignores the entries: a bare number never leaves castLib 1.
 	_legacySharedCastLib = _legacySharedBase = 0;
-	if (_version >= kFileVer500 && g_director->getVersion() < 850 && fileInfo.strings.size() >= 7 &&
+	if (_version >= kFileVer500 && g_director->getVersion() < 800 && fileInfo.strings.size() >= 7 &&
 			fileInfo.strings[5].len == 2 && fileInfo.strings[6].len == 2) {
 		_legacySharedCastLib = READ_BE_UINT16(fileInfo.strings[5].data);
 		_legacySharedBase = READ_BE_UINT16(fileInfo.strings[6].data);

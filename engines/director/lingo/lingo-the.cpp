@@ -2574,9 +2574,9 @@ Datum Lingo::getTheCast(Datum &id1, int field) {
 		if (field == kTheLoaded) {
 			d = 0;
 		} else if (field == kTheNumber) {
-			// D8.5 gives an empty slot its number; a name that is not found
+			// D8 gives an empty slot its number; a name that is not found
 			// is still -1 (T_LEGN01)
-			d = (_vm->getVersion() >= 850 && id.member > 0) ? id.toMultiplex() : -1;
+			d = (_vm->getVersion() >= 800 && id.member > 0) ? id.toMultiplex() : -1;
 		} else if (id.member <= getMembersNum(id.castLib)) {
 			// If a cast member with the ID doesn't exist,
 			// but the ID isn't greater than the biggest cast member ID,

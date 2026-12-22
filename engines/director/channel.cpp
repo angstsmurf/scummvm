@@ -385,10 +385,10 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	}
 
 	// A Mask ink sprite warps the part of its picture that the mask member
-	// covers (seen in D7). In D8.5 the mask keeps its size and place, as in a
+	// covers (seen in D7). In D8 the mask keeps its size and place, as in a
 	// sprite without a quad (T_SPRT35 to T_SPRT37).
 	Common::Rect crop(srf->w, srf->h);
-	if (g_director->getVersion() < 850 && _sprite->_ink == kInkTypeMask && srcMask && _sprite->_cast) {
+	if (g_director->getVersion() < 800 && _sprite->_ink == kInkTypeMask && srcMask && _sprite->_cast) {
 		CastMemberID maskID(_sprite->_castId.member + 1, _sprite->_castId.castLib);
 		CastMember *member = g_director->getCurrentMovie()->getCastMember(maskID);
 		if (member && member->_type == kCastBitmap) {
@@ -630,12 +630,12 @@ bool hasTextCastMember(Sprite *sprite) {
 	return false;
 }
 
-// The member whose size D8.5 gives as the width and height of the sprite,
+// The member whose size D8 gives as the width and height of the sprite,
 // whatever size the score or Lingo stored (T_SPRT21, T_SPRT24, T_DVID08).
 // Stretched sprites, shape members and buttons report the stored size, for
 // which this returns nullptr.
 CastMember *Channel::getReportedSizeMember() {
-	if (g_director->getVersion() < 850 || _sprite->_stretch)
+	if (g_director->getVersion() < 800 || _sprite->_stretch)
 		return nullptr;
 	// A sprite whose type Lingo set to a shape still has its member (T_SPRT29)
 	if (!_sprite->_cast && _sprite->isQDShape())
@@ -646,7 +646,7 @@ CastMember *Channel::getReportedSizeMember() {
 }
 
 int Channel::getWidth() {
-	if (g_director->getVersion() >= 850 && _hasMemberlessBbox)
+	if (g_director->getVersion() >= 800 && _hasMemberlessBbox)
 		return _memberlessBbox.width();
 	// A field has the width of its member, without border and margin (T_TEXT01)
 	if (CastMember *member = getReportedSizeMember())
@@ -655,7 +655,7 @@ int Channel::getWidth() {
 }
 
 int Channel::getHeight() {
-	if (g_director->getVersion() >= 850 && _hasMemberlessBbox)
+	if (g_director->getVersion() >= 800 && _hasMemberlessBbox)
 		return _memberlessBbox.height();
 	if (CastMember *member = getReportedSizeMember()) {
 		// The height of the text (T_TEXT04)

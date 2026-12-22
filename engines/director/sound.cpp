@@ -332,10 +332,10 @@ uint8 DirectorSound::getChannelVolume(int soundChannel) {
 		return 0;
 
 	// After a fade out the sound stays silent, but D4 to D6 already report the
-	// volume of the next sound, and so does D8.5. D3 and D7 report 0
+	// volume of the next sound, and so does D8. D3 and D7 report 0
 	// (T_FADE01); Seven Colors waits for that 0.
 	int version = g_director->getVersion();
-	if (_channels[soundChannel]->fadedOut && ((version >= 400 && version < 700) || version >= 850))
+	if (_channels[soundChannel]->fadedOut && ((version >= 400 && version < 700) || version >= 800))
 		return _volumes.getValOrDefault(soundChannel, Audio::Mixer::kMaxChannelVolume);
 
 	return _channels[soundChannel]->volume;
@@ -784,7 +784,7 @@ void DirectorSound::registerFadeTo(int soundChannel, int targetVol, int ticks) {
 		return;
 
 	registerFade(soundChannel, getChannelVolume(soundChannel), targetVol, ticks, false);
-	if (_channels[soundChannel]->fade && g_director->getVersion() >= 850)
+	if (_channels[soundChannel]->fade && g_director->getVersion() >= 800)
 		_channels[soundChannel]->fade->keepOnSound = true;
 	// Like a volume set by Lingo, it stays for the next sound
 	_volumes[soundChannel] = targetVol;
@@ -861,6 +861,7 @@ bool DirectorSound::fadeChannels() {
 // doesn't matter whether Lingo stops it, a new sound replaces it or it ends by
 // itself. Fade ins, fadeTo and channels without a sound are not affected
 // (Iml32.dll 0x69029ec0; the flag is set by ordinal 1920 for fadeOut only).
+// In D8.0 the fade out runs on, as in D7.
 void DirectorSound::restartFadeOut(int soundChannel) {
 	FadeParams *fade = _channels[soundChannel]->fade;
 	if (!fade || !fade->restoreOnStop)
