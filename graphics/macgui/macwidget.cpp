@@ -124,9 +124,9 @@ MacWidget *MacWidget::findEventHandler(Common::Event &event, int dx, int dy) {
 	case Common::EVENT_RBUTTONUP:
 	case Common::EVENT_MOUSEMOVE:
 		{
-			Common::Point pos;
-
-			pos = g_system->getEventManager()->getMousePos();
+			// Not the current position of the mouse, which can be another
+			// one by the time the event is handled
+			const Common::Point &pos = event.mouse;
 
 			if (_dims.contains(pos.x - dx, pos.y - dy)) {
 				uint priority = 0;
