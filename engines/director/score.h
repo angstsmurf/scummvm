@@ -52,6 +52,7 @@ struct Resource;
 class Cursor;
 class Channel;
 class Sprite;
+class TextCastMember;
 class CastMember;
 class AudioDecoder;
 struct BehaviorElement;
@@ -134,6 +135,22 @@ public:
 	uint16 getRolloverSpriteIDFromPos(Common::Point pos);
 	bool checkSpriteRollOver(uint16 spriteId, Common::Point pos);
 	uint16 getRollOverSpriteIDFromPos(Common::Point pos);
+
+	// The keyboard focus of D7, see syncFieldFocus()
+	enum FocusState { kFocusNone, kFocusOff, kFocusField, kFocusXtra };
+	int getKeyboardFocusSprite();
+	void setKeyboardFocusSprite(int spriteId);
+	void focusField(uint16 spriteId, bool selectAll);
+	void unfocusSprite(uint16 spriteId);
+	bool focusNextField();
+	bool syncFieldFocus();
+	void storeFieldSelection();
+	void holdFieldSelection();
+	void showFieldSelection(Channel *channel);
+	bool getFieldSelection(int &start, int &end, Common::U32String *text = nullptr);
+	void setFieldSelection(int start, int end);
+	void hiliteField(CastMemberID member, int start, int end);
+
 	Common::Array<Channel *> getSpriteIntersections(const Common::Rect &r);
 	Common::Array<uint> getLayerOrder();
 	uint16 getSpriteIdByMemberId(CastMemberID id);
@@ -312,6 +329,22 @@ public:
 	bool _haveInteractivity;
 
 private:
+	bool hasFieldFocus() const;
+	bool focusAllowed() const;
+	bool canFocusField(uint16 spriteId);
+	bool focusSelectsAll(uint16 spriteId);
+	void autoFocusField();
+	void clearFieldFocus(FocusState state, CastMember *cast);
+	void dropLostFieldFocus();
+	void showMemberSelection(TextCastMember *member);
+	TextCastMember *getFocusedMember();
+
+	FocusState _focusState = kFocusNone;
+	uint16 _focusSprite = 0;	// the last one focused, also after it lost the focus
+	CastMemberID _focusMember;
+	bool _selectionSetByLingo = false;	// newer than the one in the widget
+	bool _fieldsRedrawn = false;
+
 	DirectorEngine *_vm;
 	Lingo *_lingo;
 	Movie *_movie;

@@ -106,6 +106,7 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 	{ kTheImageDirect,		"imageDirect",		false, 200, false },// D2 p
 	{ kTheItemDelimiter,	"itemDelimiter",	false, 400, false },//			D4 p
 	{ kTheKey,				"key",				false, 200, true },	// D2 f
+	{ kTheKeyboardFocusSprite, "keyboardFocusSprite", false, 700, false },//		D7 p
 	{ kTheKeyCode,			"keyCode",			false, 200, true },	// D2 f
 	{ kTheKeyDownScript,	"keyDownScript",	false, 200, false },// D2 p
 	{ kTheKeyPressed,		"keyPressed",		false, 500, false },//				D5 p
@@ -739,6 +740,9 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			d = Common::String();
 		}
 		break;
+	case kTheKeyboardFocusSprite:
+		d = score->getKeyboardFocusSprite();
+		break;
 	case kTheKeyCode:
 		d = _vm->_keyCode;
 		break;
@@ -1127,6 +1131,13 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		d = g_lingo->_searchPath;
 		break;
 	case kTheSelection:
+		if (_vm->getVersion() >= 700) {
+			int start, end;
+			Common::U32String sel;
+			score->getFieldSelection(start, end, &sel);
+			d = Datum(Common::convertFromU32String(sel));
+			break;
+		}
 		if (movie->_currentEditableTextChannel) {
 			Channel *channel = score->_channels[movie->_currentEditableTextChannel];
 
@@ -1136,7 +1147,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 				// same span of the text (The Apartment's "Selecting
 				// Text" test selects a sentence that crosses one).
 				Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
-				bool tracking = (text->isTrackingClick() || movie->_holdOldSelection);
+				bool tracking = text->isTrackingClick();
 				Common::U32String sel = tracking ? text->getSelectionBeforeClick() : text->getSelection(false, true);
 				for (uint i = 0; i < sel.size(); i++) {
 					if (sel[i] == '\n')
@@ -1149,13 +1160,19 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 		break;
 	case kTheSelEnd:
 	case kTheSelStart:
+		if (_vm->getVersion() >= 700) {
+			int start, end;
+			score->getFieldSelection(start, end);
+			d = entity == kTheSelStart ? start : end;
+			break;
+		}
 		if (movie->_currentEditableTextChannel) {
 			Channel *channel = score->_channels[movie->_currentEditableTextChannel];
 
 			if (channel->_widget) {
 				Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
 				bool start = entity == kTheSelStart;
-				if ((text->isTrackingClick() || movie->_holdOldSelection))
+				if (text->isTrackingClick())
 					d = (int)text->getSelectionIndexBeforeClick(start);
 				else
 					d = (int)text->getSelectionIndex(start);
@@ -1422,6 +1439,9 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 	case kTheImageDirect:
 		// No op in ScummVM. We always allow it
 		break;
+	case kTheKeyboardFocusSprite:
+		score->setKeyboardFocusSprite(d.asInt());
+		break;
 	case kTheItemDelimiter:
 		if (d.asString().size() == 0)
 			g_lingo->_itemDelimiter = 0;
@@ -1536,6 +1556,12 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 		break;
 	case kTheSelEnd:
 		movie->_selEnd = d.asInt();
+		if (_vm->getVersion() >= 700) {
+			int start, end;
+			if (score->getFieldSelection(start, end))
+				score->setFieldSelection(MIN(start, d.asInt()), d.asInt());
+			break;
+		}
 		if (movie->_currentEditableTextChannel != 0) {
 			Channel *channel = score->getChannelById(movie->_currentEditableTextChannel);
 
@@ -1545,6 +1571,13 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 		break;
 	case kTheSelStart:
 		movie->_selStart = d.asInt();
+		if (_vm->getVersion() >= 700) {
+			int start, end;
+			// A start behind the end moves the end
+			if (score->getFieldSelection(start, end))
+				score->setFieldSelection(d.asInt(), MAX(end, d.asInt()));
+			break;
+		}
 		if (movie->_currentEditableTextChannel != 0) {
 			Channel *channel = score->getChannelById(movie->_currentEditableTextChannel);
 
@@ -2184,6 +2217,12 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 		break;
 	case kTheEditableText:
 		channel->_sprite->_editable = d.asInt();
+		if (_vm->getVersion() >= 700)
+			channel->_sprite->setAutoPuppet(kAPEditable, true);
+		if (d.asInt())
+			score->focusField(id, true);
+		else
+			score->unfocusSprite(id);
 		break;
 	case kTheFlipH: // D7
 		sprite->_thickness = (sprite->_thickness & ~kTFlipH) | ((d.asInt() ? kTFlipH : 0));
@@ -2492,6 +2531,8 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 	case kTheVisibility:
 	case kTheVisible:
 		if ((bool)d.asInt() != channel->_visible) {
+			if (!d.asInt())
+				score->unfocusSprite(id);
 			channel->_visible = (bool)d.asInt();
 			channel->setNeedsDraw();
 		}

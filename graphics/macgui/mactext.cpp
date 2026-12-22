@@ -1816,7 +1816,7 @@ bool MacText::processEvent(Common::Event &event) {
 		_selEndBeforeClick = getSelectionIndex(false);
 		_wm->setActiveWidget(this);
 		_trackingClick = true;
-		if (active == true) {
+		if (active || _markOnActivate) {
 			// inactive -> active switching, we don't start marking the selection, because we have initial selection
 			uint32 now = g_system->getMillis();
 			bool doubleClick = _lastClickTime && now - _lastClickTime < kDoubleClickTime && event.mouse.sqrDist(_lastClickPos) <= 9;

@@ -59,6 +59,7 @@ public:
 	// through its sprite always gets them (Director 4 for Mac at
 	// 0x42c84, Director 6 for Mac FUN_100bbdc4; T_TYPE01 and T_SEL01).
 	bool keepsOwnSelection() const { return _editable && !(_textFlags & kTextFlagAutoTab); }
+	bool hasAutoTab() const { return _textFlags & kTextFlagAutoTab; }
 	void updateFromWidget(Graphics::MacWidget *widget, bool spriteEditable) override;
 	Graphics::TextAlign getAlignment();
 
@@ -118,6 +119,12 @@ public:
 	uint32 getSTXTResourceSize();
 	uint32 writeSTXTResource(Common::SeekableWriteStream *writeStream, uint32 offset);
 	uint8 getFormattingCount();
+
+	// D7: every sprite of the member shows its selection and shares its
+	// insertion point, see Score::syncFieldFocus()
+	int _selStart = 0;
+	int _selEnd = 0;
+	int _caretPos = 0;
 
 	uint8 _borderSize;
 	uint8 _gutterSize;

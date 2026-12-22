@@ -443,7 +443,10 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 	widget->setWindowsLayout(g_director->getPlatform() == Common::kPlatformWindows);
 	// Window::inkBlitFrom() draws the insertion point
 	widget->setCursorOnDestination(true);
-	if (keepsOwnSelection())
+	// From D7 on, the score applies the selection of the member
+	bool isD7 = g_director->getVersion() >= 700;
+	widget->setMarkOnActivate(isD7);
+	if (isD7 || keepsOwnSelection())
 		widget->setSelRange(0, 0);
 	else
 		widget->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
@@ -534,7 +537,8 @@ Graphics::MacWidget *TextCastMember::createWidget(Common::Rect &bbox, Channel *c
 		}
 
 		// since we disable the ability of setActive in setEdtiable, then we need to set active widget manually
-		if (channel->_sprite->_editable || _editable) {
+		// (from D7 on, Score::autoFocusField() does that)
+		if (g_director->getVersion() < 700 && (channel->_sprite->_editable || _editable)) {
 			Graphics::MacWidget *activeWidget = g_director->_wm->getActiveWidget();
 			if (activeWidget == nullptr || !activeWidget->isEditable())
 				g_director->_wm->setActiveWidget(widget);
@@ -728,6 +732,16 @@ void TextCastMember::setRawText(const Common::String &text, bool keepStyles, boo
 
 	Common::U32String oldText = _ptext;
 	_ptext = Common::U32String(text);
+	if (g_director->getVersion() >= 700) {
+		// The selection stays, as far as the new text goes (T_FOCP01)
+		Movie *movie = g_director->getCurrentMovie();
+		if (movie && movie->getScore())
+			movie->getScore()->holdFieldSelection();
+		int size = _ptext.size();
+		_selStart = MIN(_selStart, size);
+		_selEnd = MIN(_selEnd, size);
+		_caretPos = MIN(_caretPos, size);
+	}
 	// Keep the raw text in the field's native encoding, as loaded from STXT
 	_rtext = _ptext.encode(detectFontEncoding(_cast->_platform, _fontId));
 
@@ -1140,8 +1154,7 @@ Datum TextCastMember::getField(int field) {
 		d = getTextStyle();
 		break;
 	case kTheAutoTab:
-		warning("STUB: TextCastMember::getField(): autoTab not implemented");
-		d = 1;
+		d = hasAutoTab() ? 1 : 0;
 		break;
 	case kTheBorder:
 		d = _borderSize;
@@ -1253,7 +1266,11 @@ void TextCastMember::setField(int field, const Datum &d) {
 		setTextStyle(d.asString());
 		return;
 	case kTheAutoTab:
-		warning("STUB: TextCastMember::setField(): autoTab not implemented");
+		if (d.asInt())
+			_textFlags |= kTextFlagAutoTab;
+		else
+			_textFlags &= ~kTextFlagAutoTab;
+		_isChanged = true;
 		return;
 	case kTheBorder:
 		_borderSize = d.asInt();

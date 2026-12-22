@@ -1234,7 +1234,7 @@ void Channel::setEditable(bool editable) {
 		if (_widget) {
 			((Graphics::MacText *)_widget)->setEditable(editable);
 			// we only set the first editable text member in score active
-			if (editable) {
+			if (editable && g_director->getVersion() < 700) {
 				Graphics::MacWidget *activewidget = g_director->_wm->getActiveWidget();
 				if (activewidget == nullptr || !activewidget->isEditable())
 					g_director->_wm->setActiveWidget(_widget);
@@ -1250,7 +1250,7 @@ void Channel::updateGlobalAttr() {
 		return;
 
 	// update text info, including selEnd and selStart
-	if (_sprite->_cast->_type == kCastText && _sprite->_editable && _widget && !((TextCastMember *)_sprite->_cast)->keepsOwnSelection())
+	if (g_director->getVersion() < 700 && _sprite->_cast->_type == kCastText && _sprite->_editable && _widget && !((TextCastMember *)_sprite->_cast)->keepsOwnSelection())
 		((Graphics::MacText *)_widget)->setSelRange(g_director->getCurrentMovie()->_selStart, g_director->getCurrentMovie()->_selEnd);
 
 	// update button info, including checkBoxType
@@ -1437,7 +1437,10 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 	bool keepActive = false;
 	Graphics::MacText::EditPosition position;
 	Common::U32String oldText;
-	if (_widget && _widget->isEditable() && g_director->_wm->getActiveWidget() == _widget &&
+	bool isD7 = g_director->getVersion() >= 700;
+	if (isD7 && _score)
+		_score->storeFieldSelection();
+	if (!isD7 && _widget && _widget->isEditable() && g_director->_wm->getActiveWidget() == _widget &&
 			_sprite && _sprite->_cast && _sprite->_cast->_type == kCastText && _widgetCastId == _sprite->_castId) {
 		Graphics::MacText *text = (Graphics::MacText *)_widget;
 		keepActive = true;
@@ -1484,6 +1487,8 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 				g_director->_wm->setActiveWidget(text);
 				text->setEditPosition(position);
 			}
+			if (isD7 && _score)
+				_score->showFieldSelection(this);
 			_widget->draw();
 
 			// Only auto-expanding text (and buttons) size the sprite from the widget:

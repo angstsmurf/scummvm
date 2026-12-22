@@ -83,6 +83,7 @@ enum TheEntityType {
 	kTheItemDelimiter,
 	kTheItems,
 	kTheKey,
+	kTheKeyboardFocusSprite,
 	kTheKeyCode,
 	kTheKeyDownScript,
 	kTheKeyPressed,

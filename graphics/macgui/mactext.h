@@ -255,6 +255,8 @@ public:
 		uint selEnd = 0;
 	};
 	EditPosition getEditPosition();
+	// The click that activates the field also places the insertion point
+	void setMarkOnActivate(bool enable) { _markOnActivate = enable; }
 	void setEditPosition(const EditPosition &position);
 
 	Common::U32String getEditedString();
@@ -295,6 +297,7 @@ public:
 
 	bool _cursorDirty;
 	bool _cursorOnDestination = false;
+	bool _markOnActivate = false;
 	Common::Rect *_cursorRect;
 	bool _cursorOff;
 	bool _selectable;

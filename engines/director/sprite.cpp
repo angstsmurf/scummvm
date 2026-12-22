@@ -902,7 +902,8 @@ void Sprite::replaceFrom(Sprite *nextSprite) {
 	if (!keepRect)
 		_hasQuad = false;
 
-	bool editable = nextSprite->_editable;
+	// D7 keeps the editable that Lingo set (T_FOCP01)
+	bool editable = getAutoPuppet(kAPEditable) ? _editable : nextSprite->_editable;
 
 	bool immediate = _immediate;
 

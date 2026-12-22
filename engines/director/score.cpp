@@ -50,6 +50,7 @@
 #include "director/castmember/digitalvideo.h"
 #include "director/castmember/filmloop.h"
 #include "director/castmember/movie.h"
+#include "director/castmember/text.h"
 #include "director/castmember/transition.h"
 #include "director/debugger/debugtools.h"
 #include "director/lingo/lingo-object.h"
@@ -431,6 +432,9 @@ void Score::processQueuedInput() {
 // movie waits for its next frame (T_TYPE01 in the D4 Windows projector, at one
 // frame per second).
 void Score::redrawActiveField() {
+	if (syncFieldFocus())
+		_window->render();
+
 	uint16 channelId = getSpriteIDOfActiveWidget();
 	if (!channelId)
 		return;
@@ -455,6 +459,8 @@ void Score::step() {
 	if (_playState == kPlayStopped)
 		return;
 	bool hasJump = (_nextFrame != 0) || _window->hasPendingMovieSwitch();
+
+	_fieldsRedrawn |= syncFieldFocus();
 
 	if (!hasJump && !_window->frozenLingoStateCount() && _movie->_inputEventQueue.empty() &&
 			g_director->isTrackingFieldClick()) {
@@ -523,6 +529,10 @@ void Score::step() {
 	}
 
 	update();
+
+	// After enterFrame, and not inside a handler that went to a frame
+	if (!_window->frozenLingoStateCount() && !_nextFrame && !_window->hasPendingMovieSwitch() && _playState != kPlayStopped)
+		autoFocusField();
 
 	if (debugChannelSet(-1, kDebugFewFramesOnly) || debugChannelSet(-1, kDebugScreenshot)) {
 		warning("Score::startLoop(): ran frame %0d", _vm->_framesRan);
@@ -1119,6 +1129,7 @@ void Score::update() {
 			_sendingBeginOrPrepare = true;
 
 			_mouseWithinSent = false;
+			dropLostFieldFocus();
 			_movie->broadcastEvent(kEventPrepareFrame);
 
 			_disableGoPlayUpdateStage = prevDis;
@@ -1368,6 +1379,8 @@ void Score::updateSprites(RenderMode mode, bool withClean) {
 	// has been redithered), so decide for every channel before any of them
 	// redraws, or only the first sprite showing the member gets updated.
 	Common::Array<bool> memberModified = modifiedMembers();
+
+	syncFieldFocus();
 
 	for (uint16 i = 0; i < _channels.size(); i++) {
 		Channel *channel = _channels[i];
@@ -2104,6 +2117,386 @@ uint16 Score::getSpriteIDOfActiveWidget() {
 			return i;
 	}
 	return 0;
+}
+
+// The keyboard focus from D7 on (DIRAPI 7.0.2: FUN_6800e387, FUN_680129f8,
+// FUN_68012b80; T_FOCP01 and T_FOCP02 in D7-unit).
+//
+// A movie has at most one focused sprite. While there is none, and Lingo
+// didn't turn the focus off, each frame step gives it to the last sprite that
+// had it, or else to the first editable one, on the stage or not. The selection
+// and the insertion point belong to the cast member. Every sprite that
+// shows the member draws the selection.
+//
+// The widget of the focused sprite holds the current selection, as it takes the
+// keys and the mouse. It is copied to the member and from there to the
+// widgets of the other sprites.
+bool Score::hasFieldFocus() const {
+	return g_director->getVersion() >= 700 && _haveInteractivity && !_movie->_isEmbedded;
+}
+
+// Only the movie in the active window has a focused sprite
+bool Score::focusAllowed() const {
+	int active = _vm->_wm->getActiveWindow();
+	return active == -1 || active == _window->getId();
+}
+
+bool Score::canFocusField(uint16 spriteId) {
+	if (!spriteId || spriteId >= _channels.size())
+		return false;
+	Channel *channel = _channels[spriteId];
+	Sprite *sprite = channel->_sprite;
+	return channel->_visible && sprite->_cast && sprite->_cast->_type == kCastText &&
+		channel->isTextSprite() && sprite->getEditable();
+}
+
+// Whether the sprite takes part in tabbing. Its text is selected when it gets
+// the focus from anything but a click.
+bool Score::focusSelectsAll(uint16 spriteId) {
+	Sprite *sprite = _channels[spriteId]->_sprite;
+	return sprite->_editable || ((TextCastMember *)sprite->_cast)->hasAutoTab();
+}
+
+TextCastMember *Score::getFocusedMember() {
+	if (_focusState != kFocusField || _focusSprite >= _channels.size())
+		return nullptr;
+	CastMember *cast = _channels[_focusSprite]->_sprite->_cast;
+	return (cast && cast->_type == kCastText) ? (TextCastMember *)cast : nullptr;
+}
+
+// Copies the selection of the focused widget to the member
+void Score::storeFieldSelection() {
+	TextCastMember *member = hasFieldFocus() ? getFocusedMember() : nullptr;
+	if (!member || _selectionSetByLingo)
+		return;
+
+	Channel *channel = _channels[_focusSprite];
+	if (!channel->_widget || channel->_widget != _vm->_wm->getActiveWidget() || channel->_widgetCastId != channel->_sprite->_castId)
+		return;
+
+	Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
+	Graphics::MacText::EditPosition position = text->getEditPosition();
+	bool hasSelection = position.hasSelection && position.selStart != position.selEnd;
+	member->_selStart = hasSelection ? MIN(position.selStart, position.selEnd) : 0;
+	member->_selEnd = hasSelection ? MAX(position.selStart, position.selEnd) : 0;
+	member->_caretPos = hasSelection ? member->_selEnd : position.cursor;
+}
+
+// The focused widget is about to lose its selection to a new text
+void Score::holdFieldSelection() {
+	storeFieldSelection();
+	if (hasFieldFocus() && _focusState == kFocusField)
+		_selectionSetByLingo = true;
+}
+
+// Makes the widget of the channel show the selection of its member
+void Score::showFieldSelection(Channel *channel) {
+	if (!hasFieldFocus() || !channel->_widget || !channel->_sprite->_cast ||
+			channel->_sprite->_cast->_type != kCastText || !channel->isTextSprite())
+		return;
+
+	TextCastMember *member = (TextCastMember *)channel->_sprite->_cast;
+	Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
+	bool focused = _focusState == kFocusField && channel == _channels[_focusSprite];
+	bool changed = false;
+
+	if (focused) {
+		if (_vm->_wm->getActiveWidget() != text) {
+			text->setEditable(true);
+			_vm->_wm->setActiveWidget(text);
+			changed = true;
+		}
+		_selectionSetByLingo = false;
+	}
+
+	Graphics::MacText::EditPosition old = text->getEditPosition();
+	Graphics::MacText::EditPosition position;
+	position.hasSelection = member->_selStart != member->_selEnd;
+	position.cursor = member->_caretPos;
+	position.selStart = member->_selStart;
+	position.selEnd = member->_selEnd;
+	if (old.hasSelection != position.hasSelection || (focused && old.cursor != position.cursor))
+		changed = true;
+	else if (position.hasSelection && (old.selStart != position.selStart || old.selEnd != position.selEnd))
+		changed = true;
+	if (!changed)
+		return;
+
+	text->setEditPosition(position);
+	text->draw(true);
+	channel->setNeedsDraw();
+	_fieldsRedrawn = true;
+}
+
+void Score::showMemberSelection(TextCastMember *member) {
+	// Widgets with an old text are rebuilt before they are drawn, which
+	// shows the selection too
+	if (member->isModified()) {
+		_selectionSetByLingo = _focusState == kFocusField;
+		return;
+	}
+	for (auto &channel : _channels) {
+		if (channel->_sprite->_cast == member && channel->_widgetCastId == channel->_sprite->_castId)
+			showFieldSelection(channel);
+	}
+}
+
+// Takes the focus from the focused sprite, whose cast member is now cast. The
+// member loses its selection, but not its insertion point. A sprite that left
+// the score has no member any more, so then the selection stays.
+void Score::clearFieldFocus(FocusState state, CastMember *cast) {
+	if (_focusState == kFocusField) {
+		storeFieldSelection();
+		Graphics::MacWidget *active = _vm->_wm->getActiveWidget();
+		bool wasActive = active && active == _channels[_focusSprite]->_widget;
+		_focusState = state;
+		_selectionSetByLingo = false;
+		if (wasActive)
+			_vm->_wm->setActiveWidget(nullptr);
+		if (cast && cast->_type == kCastText) {
+			TextCastMember *member = (TextCastMember *)cast;
+			member->_selStart = member->_selEnd = 0;
+			showMemberSelection(member);
+		} else if (wasActive) {
+			// Losing the focus cleared the selection of the widget
+			showFieldSelection(_channels[_focusSprite]);
+		}
+	}
+	_focusState = state;
+}
+
+void Score::focusField(uint16 spriteId, bool selectAll) {
+	if (!hasFieldFocus())
+		return;
+	if (_focusState == kFocusField && _focusSprite == spriteId && spriteId < _channels.size()) {
+		if (_focusMember == _channels[spriteId]->_sprite->_castId)
+			return;
+		selectAll = true;
+	}
+	if (!canFocusField(spriteId))
+		return;
+
+	if (_focusState == kFocusField)
+		clearFieldFocus(kFocusNone, _channels[_focusSprite]->_sprite->_cast);
+
+	Channel *channel = _channels[spriteId];
+	TextCastMember *member = (TextCastMember *)channel->_sprite->_cast;
+	_focusState = kFocusField;
+	_focusSprite = spriteId;
+	_focusMember = channel->_sprite->_castId;
+	if (selectAll) {
+		member->load();
+		member->_selStart = 0;
+		member->_selEnd = member->_caretPos = member->getText().size();
+	}
+	showMemberSelection(member);
+}
+
+// The editable or the visible of the sprite was turned off
+void Score::unfocusSprite(uint16 spriteId) {
+	if (hasFieldFocus() && _focusState == kFocusField && _focusSprite == spriteId)
+		clearFieldFocus(kFocusNone, _channels[spriteId]->_sprite->_cast);
+}
+
+void Score::autoFocusField() {
+	if (!hasFieldFocus() || _focusState != kFocusNone || !focusAllowed())
+		return;
+
+	uint16 spriteId = canFocusField(_focusSprite) ? _focusSprite : 0;
+	for (uint16 i = 1; !spriteId && i < _channels.size(); i++) {
+		if (canFocusField(i))
+			spriteId = i;
+	}
+	if (spriteId)
+		focusField(spriteId, focusSelectsAll(spriteId));
+}
+
+// The Tab key moves the focus, if the focused sprite takes part in tabbing
+bool Score::focusNextField() {
+	syncFieldFocus();
+	if (_focusState != kFocusField || !canFocusField(_focusSprite) || !focusSelectsAll(_focusSprite))
+		return false;
+
+	uint count = _channels.size();
+	for (uint n = 1; n < count; n++) {
+		uint16 i = (_focusSprite + n) % count;
+		if (canFocusField(i)) {
+			focusField(i, focusSelectsAll(i));
+			return true;
+		}
+	}
+	return false;
+}
+
+// A new frame was loaded: the focus goes if the sprite isn't editable there
+void Score::dropLostFieldFocus() {
+	if (!hasFieldFocus() || _focusState != kFocusField)
+		return;
+
+	Channel *channel = _channels[_focusSprite];
+	Sprite *sprite = channel->_sprite;
+	if (!sprite->_puppet && !sprite->getAutoPuppet(kAPCast) && _focusSprite < _currentFrame->_sprites.size())
+		sprite = _currentFrame->_sprites[_focusSprite];
+	bool editable = sprite->getEditable() || (sprite->_castId == channel->_sprite->_castId && channel->_sprite->getEditable());
+	if (!sprite->_cast || sprite->_cast->_type != kCastText || !editable)
+		clearFieldFocus(kFocusNone, sprite->_cast);
+}
+
+// Follows what keys and clicks did to the active widget, and brings the
+// widgets of the other sprites of the member up to date. Returns true if
+// one of them has to be drawn.
+bool Score::syncFieldFocus() {
+	if (!hasFieldFocus())
+		return false;
+
+	Graphics::MacWidget *active = _vm->_wm->getActiveWidget();
+	uint16 activeId = getSpriteIDOfActiveWidget();
+
+	if (!focusAllowed()) {
+		if (_focusState != kFocusNone)
+			clearFieldFocus(kFocusNone, getFocusedMember());
+	} else if (activeId && !(_focusState == kFocusField && _focusSprite == activeId)) {
+		if (canFocusField(activeId)) {
+			// A click. The widget already has its new insertion point.
+			if (_focusState == kFocusField) {
+				clearFieldFocus(kFocusNone, getFocusedMember());
+				_vm->_wm->setActiveWidget(active);
+			}
+			_focusState = kFocusField;
+			_focusSprite = activeId;
+			_focusMember = _channels[activeId]->_sprite->_castId;
+			_selectionSetByLingo = false;
+		} else if (_channels[activeId]->_sprite->_cast && _channels[activeId]->_sprite->_cast->_type != kCastText && active->isEditable()) {
+			if (_focusState == kFocusField)
+				clearFieldFocus(kFocusNone, getFocusedMember());
+			_focusState = kFocusXtra;
+			_focusSprite = activeId;
+		}
+	}
+	if (_focusState == kFocusXtra && !(activeId && activeId == _focusSprite && active->isEditable()))
+		_focusState = kFocusNone;
+
+	TextCastMember *member = getFocusedMember();
+	Channel *channel = member ? _channels[_focusSprite] : nullptr;
+	if (channel && channel->_widget && !member->isModified() && channel->_widgetCastId == channel->_sprite->_castId) {
+		active = _vm->_wm->getActiveWidget();
+		if (active != channel->_widget && !_vm->_wm->_mouseDown) {
+			// Clicking elsewhere doesn't take the focus away
+			showFieldSelection(channel);
+		} else if (active == channel->_widget && !((Graphics::MacText *)active)->isTrackingClick()) {
+			storeFieldSelection();
+
+			Common::U32String typed = ((Graphics::MacText *)active)->getEditedString();
+			for (uint i = 0; i < typed.size(); i++) {
+				if (typed[i] == '\n')
+					typed.setChar('\r', i);
+			}
+			bool textChanged = typed != member->getText();
+			if (textChanged)
+				member->updateFromWidget(active, true);
+			for (auto &other : _channels) {
+				if (other == channel || other->_sprite->_cast != member || other->_widgetCastId != other->_sprite->_castId || !other->_widget)
+					continue;
+				if (textChanged) {
+					other->replaceWidget(other->_sprite->_castId, true);
+					other->setNeedsDraw();
+					_fieldsRedrawn = true;
+				}
+				showFieldSelection(other);
+			}
+		}
+	}
+
+	bool redrawn = _fieldsRedrawn;
+	_fieldsRedrawn = false;
+	return redrawn;
+}
+
+int Score::getKeyboardFocusSprite() {
+	_fieldsRedrawn |= syncFieldFocus();
+	switch (_focusState) {
+	case kFocusNone:
+		return -1;
+	case kFocusOff:
+		return 0;
+	default:
+		return _focusSprite;
+	}
+}
+
+// 0 turns the focus off until Lingo or a click gives it to a sprite, -1 lets
+// the next frame step choose one
+void Score::setKeyboardFocusSprite(int spriteId) {
+	if (!hasFieldFocus())
+		return;
+	_fieldsRedrawn |= syncFieldFocus();
+	if (spriteId <= 0) {
+		if (spriteId == 0 || spriteId == -1)
+			clearFieldFocus(spriteId ? kFocusNone : kFocusOff, getFocusedMember());
+	} else if (canFocusField(spriteId)) {
+		focusField(spriteId, focusSelectsAll(spriteId));
+	}
+}
+
+// The selection of the focused field, in characters. Without one it is
+// the insertion point twice.
+bool Score::getFieldSelection(int &start, int &end, Common::U32String *text) {
+	start = end = 0;
+	_fieldsRedrawn |= syncFieldFocus();
+	TextCastMember *member = getFocusedMember();
+	if (!member)
+		return false;
+
+	// Lingo sees the old selection until the click is done (T_SEL01)
+	Graphics::MacWidget *active = _vm->_wm->getActiveWidget();
+	if (active && active == _channels[_focusSprite]->_widget &&
+			(((Graphics::MacText *)active)->isTrackingClick() || _movie->_holdOldSelection)) {
+		Graphics::MacText *widget = (Graphics::MacText *)active;
+		start = widget->getSelectionIndexBeforeClick(true);
+		end = widget->getSelectionIndexBeforeClick(false);
+		if (text) {
+			*text = widget->getSelectionBeforeClick();
+			for (uint i = 0; i < text->size(); i++) {
+				if ((*text)[i] == '\n')
+					text->setChar('\r', i);
+			}
+		}
+		return true;
+	}
+
+	int size = member->getText().size();
+	if (member->_selStart == member->_selEnd) {
+		start = end = MIN(member->_caretPos, size);
+	} else {
+		start = MIN(member->_selStart, size);
+		end = MIN(member->_selEnd, size);
+	}
+	if (text)
+		*text = member->getText().substr(start, end - start);
+	return true;
+}
+
+void Score::setFieldSelection(int start, int end) {
+	TextCastMember *member = getFocusedMember();
+	if (!member)
+		return;
+
+	int size = member->getText().size();
+	start = CLIP(start, 0, size);
+	end = CLIP(end, 0, size);
+	member->_selStart = start == end ? 0 : start;
+	member->_selEnd = start == end ? 0 : end;
+	member->_caretPos = end;
+	_selectionSetByLingo = true;
+	showMemberSelection(member);
+}
+
+// Only the field that has the focus can be hilited (T_HILT01 in D7-unit)
+void Score::hiliteField(CastMemberID memberId, int start, int end) {
+	_fieldsRedrawn |= syncFieldFocus();
+	TextCastMember *member = getFocusedMember();
+	if (member && _channels[_focusSprite]->_sprite->_castId == memberId)
+		setFieldSelection(start, end < 0 ? (int)member->getText().size() : end);
 }
 
 uint16 Score::getSpriteIDFromPos(Common::Point pos, bool includeInvisible) {

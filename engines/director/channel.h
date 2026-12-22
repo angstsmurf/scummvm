@@ -114,6 +114,8 @@ public:
 
 	bool dropsTypedKey(const Common::KeyState &kbd);
 
+	CastMemberID _widgetCastId;	// member the widget was built from
+
 	int getMouseChar(int x, int y);
 	int getMouseWord(int x, int y);
 	int getMouseItem(int x, int y);
@@ -195,7 +197,6 @@ private:
 	Graphics::ManagedSurface *_quadMaskColor = nullptr;
 	// What _quadSurface/_quadMask were last built from
 	bool _quadValid = false;
-	CastMemberID _widgetCastId;	// member the widget was built from
 	CastMemberID _textPalette;	// palette the text widget's colours were matched to
 	float _quadKeyQuad[4][2];
 	Common::Rect _quadKeyBbox;

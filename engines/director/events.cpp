@@ -589,7 +589,10 @@ bool Movie::processSysEvent(Common::Event &event) {
 
 			// The key goes on to the field only if the keyDown scripts
 			// passed it. A full "limit to field size" field drops it.
-			if (result && widgetSpriteId) {
+			if (result && g_director->getVersion() >= 700 && event.kbd.keycode == Common::KEYCODE_TAB) {
+				sc->focusNextField();
+				result = false;
+			} else if (result && widgetSpriteId) {
 				Channel *channel = sc->getChannelById(widgetSpriteId);
 				if (channel && channel->dropsTypedKey(event.kbd))
 					result = false;

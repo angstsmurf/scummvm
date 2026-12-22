@@ -2177,6 +2177,10 @@ void LC::c_hilite() {
 		return;
 
 	Score *score = g_director->getCurrentMovie()->getScore();
+	if (g_director->getVersion() >= 700) {
+		score->hiliteField(fieldId, start, end);
+		return;
+	}
 	uint16 spriteId = score->getSpriteIdByMemberId(fieldId);
 	if (spriteId == 0)
 		return;
