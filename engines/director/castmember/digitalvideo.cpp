@@ -693,9 +693,18 @@ bool DigitalVideoCastMember::isModified() {
 	// status up to date.
 	if (endOfVideo()) {
 		if (_looping) {
-			rewindVideo();
+			// D7 goes back to the startTime only from a stopTime that counts
+			if (playsWithQuickTimeAsset() && !hasActiveStopTime())
+				seekToMillis(0);
+			else
+				rewindVideo();
 		} else {
+			bool reachedStopTime = playsWithQuickTimeAsset() && hasActiveStopTime() &&
+				!_pastStopTime && _channel->_movieRate != 0.0;
 			stopVideo();
+			// D7 stops exactly at the stopTime
+			if (reachedStopTime && _channel->_stopTime < (int)getMovieTotalTime())
+				seekToMillis(getStopTimeMillis());
 		}
 	}
 
@@ -792,12 +801,39 @@ bool DigitalVideoCastMember::endOfVideo() {
 	// No decoder or channel means nothing is playing; avoid a null deref.
 	if (!_video || !_channel)
 		return false;
+	// The decoder is at its end once it has shown the last frame, D7 when the
+	// time is up
+	if (playsWithQuickTimeAsset() && getMovieTotalTimeMillis() > 0)
+		return _video->getTime() >= (hasActiveStopTime() ? getStopTimeMillis() : getMovieTotalTimeMillis());
+
 	// A stopTime of 0 means it was never initialised (e.g. the video was
 	// started via Lingo's movieRate rather than via startVideo()), so only
 	// honour the decoder's own end-of-stream in that case.
 	return (_video->endOfVideo() ||
 			(_channel->_stopTime > 0 &&
 			 getMovieCurrentTimeMillis() >= (uint)(_channel->_stopTime*1000/getTimeScale())));
+}
+
+// The QuickTime Asset Xtra plays the QuickTime movies in D7 and later. Its rules
+// for the startTime and stopTime were checked in D7 for Windows (T_DVID13).
+bool DigitalVideoCastMember::playsWithQuickTimeAsset() {
+	return g_director->getVersion() >= 700 && _videoType == kDVQuickTime && !_directMedia;
+}
+
+// The Xtra stops at the stopTime with a QuickTime time callback, which it only
+// sets when the stopTime is after the startTime and not past the end
+bool DigitalVideoCastMember::hasActiveStopTime() {
+	return _channel && _channel->_startTime >= 0 && _channel->_startTime < _channel->_stopTime &&
+		_channel->_stopTime <= (int)getMovieTotalTime();
+}
+
+uint DigitalVideoCastMember::getStopTimeMillis() {
+	return MIN<uint>(_channel->_stopTime * 1000 / getTimeScale(), getMovieTotalTimeMillis());
+}
+
+// A movie that is past its stopTime already stops where it is, not at the stopTime
+void DigitalVideoCastMember::updatePastStopTime() {
+	_pastStopTime = _video && hasActiveStopTime() && _video->getTime() > getStopTimeMillis();
 }
 
 // Stretch the frame to the sprite, or with the crop on, show it in its own size:
@@ -996,6 +1032,7 @@ void DigitalVideoCastMember::afterSeek() {
 		_frameStale = true;
 	}
 
+	updatePastStopTime();
 	_dirty = true;
 }
 
@@ -1016,6 +1053,11 @@ void DigitalVideoCastMember::afterSeek() {
 // so they stay at the end. D3 always uses SetMovieRate, so it
 // never rewinds here.
 bool DigitalVideoCastMember::shouldRewindOnPlay() {
+	// D7 goes to the start of a movie that has ended, direct-to-stage or not,
+	// but one that is at its stopTime stays there.
+	if (playsWithQuickTimeAsset())
+		return getMovieTotalTimeMillis() > 0 && _video->getTime() >= getMovieTotalTimeMillis();
+
 	return g_director->getVersion() >= 400 && _directToStage && endOfVideo();
 }
 
@@ -1076,8 +1118,10 @@ void DigitalVideoCastMember::setStartTime(int stamp) {
 		return;
 
 	// In D7, it never moves the movie, paused or playing. Checked in D7 for Windows (T_DVID13).
-	if (g_director->getVersion() >= 700)
+	if (g_director->getVersion() >= 700) {
+		updatePastStopTime();
 		return;
+	}
 
 	seekMovie(stamp);
 
@@ -1106,6 +1150,14 @@ void DigitalVideoCastMember::setStopTime(int stamp) {
 	}
 
 	_channel->_stopTime = stamp;
+
+	if (playsWithQuickTimeAsset()) {
+		// 0 stands for the end of the movie, and reads back as its duration
+		if (stamp == 0)
+			_channel->_stopTime = getMovieTotalTime();
+		updatePastStopTime();
+		return;
+	}
 
 	_video->setEndTime(timestampFor(_channel->_stopTime));
 }
@@ -1160,7 +1212,13 @@ void DigitalVideoCastMember::setMovieRate(double rate) {
 		if (!_video->isPlaying())
 			_video->start();
 
-		if (shouldRewindOnPlay() || (isD4toD6() && isOutsideSegment())) {
+		if (playsWithQuickTimeAsset()) {
+			// The start of the movie, not the startTime
+			if (shouldRewindOnPlay())
+				seekToMillis(0);
+			else
+				updatePastStopTime();
+		} else if (shouldRewindOnPlay() || (isD4toD6() && isOutsideSegment())) {
 			rewindVideo();
 			// The movieTime shows it at once
 			if (isD4toD6())

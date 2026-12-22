@@ -74,6 +74,10 @@ public:
 	void stopVideo();
 	void rewindVideo();
 	bool endOfVideo();
+	bool playsWithQuickTimeAsset();
+	bool hasActiveStopTime();
+	uint getStopTimeMillis();
+	void updatePastStopTime();
 	bool reloadVideo();
 
 	uint getTimeScale();
@@ -147,6 +151,7 @@ public:
 	bool _getFirstFrame;
 	bool _frameStale;	// the last rendered frame doesn't match the current movie position
 	bool _startPending;
+	bool _pastStopTime = false;	// D7+: the movie was past its stopTime when that was set
 	bool _keepSurroundings;	// the stage stays as it is around a cropped video
 
 	Video::VideoDecoder *_video;
