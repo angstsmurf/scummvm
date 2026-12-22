@@ -617,7 +617,11 @@ bool Score::isWaitingForNextFrame() {
 		}
 	} else if (_waitForVideoChannel) {
 		Channel *movieChannel = _channels[_waitForVideoChannel];
-		if (movieChannel->isActiveVideo() && movieChannel->_movieRate != 0.0 && !goingTo) {
+		// A D7 movie can stay at its end with its movieRate still 1
+		CastMember *movieCast = movieChannel->_sprite ? movieChannel->_sprite->_cast : nullptr;
+		bool heldAtEnd = movieCast && movieCast->_type == kCastDigitalVideo &&
+			((DigitalVideoCastMember *)movieCast)->isHeldAtEnd();
+		if (movieChannel->isActiveVideo() && movieChannel->_movieRate != 0.0 && !heldAtEnd && !goingTo) {
 			keepWaiting = true;
 		} else {
 			_waitForVideoChannel = 0;
@@ -1368,6 +1372,8 @@ void Score::updateSprites(RenderMode mode, bool withClean) {
 
 	debugC(5, kDebugImages, "Score::updateSprites(): starting render cycle, mode %d", mode);
 
+	notifyVideosOfUpdate();
+
 	_movie->_videoPlayback = false;
 
 	_movie->_currentKeyDownCastID = CastMemberID();
@@ -1929,6 +1935,16 @@ void Score::renderCursor(Common::Point pos, bool forceUpdate) {
 
 	_vm->_wm->replaceCursor(cursor->_cursorType, cursor);
 	_currentCursor = cursor->getRef();
+}
+
+// The stage is updated: the videos take up what Lingo did to them since the
+// last time
+void Score::notifyVideosOfUpdate() {
+	for (auto &channel : _channels) {
+		CastMember *cast = channel->_sprite ? channel->_sprite->_cast : nullptr;
+		if (cast && cast->_type == kCastDigitalVideo)
+			((DigitalVideoCastMember *)cast)->stageUpdated();
+	}
 }
 
 Common::Array<bool> Score::modifiedMembers() {

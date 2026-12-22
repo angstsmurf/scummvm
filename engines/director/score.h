@@ -170,6 +170,7 @@ public:
 	void renderCursor(Common::Point pos, bool forceUpdate = false);
 	void updateWidgets(bool hasVideoPlayback);
 	Common::Array<bool> modifiedMembers();
+	void notifyVideosOfUpdate();
 
 	void invalidateRectsForMember(CastMember *member);
 

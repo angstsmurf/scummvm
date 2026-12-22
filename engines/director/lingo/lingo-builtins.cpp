@@ -4231,6 +4231,7 @@ void LB::b_updateStage(int nargs) {
 			if (it->_visible && it->_sprite && it->_sprite->_cast)
 				it->_sprite->_cast->setUnloaded(false);
 	}
+	score->notifyVideosOfUpdate();
 	score->updateWidgets(movie->_videoPlayback);
 	// The sprites are drawn now: Lingo reads their new rects from here on
 	for (auto &it : score->_channels)

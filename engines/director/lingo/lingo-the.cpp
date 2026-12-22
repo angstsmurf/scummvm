@@ -1933,6 +1933,11 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 		if (g_director->getVersion() < 700 && ABS(channel->_movieRate - round(channel->_movieRate)) < 0.000001) {
 			d = Datum((int)round(channel->_movieRate));
 		} else if (channel->_movieRate == 0.0 && sprite->_cast && sprite->_cast->_type == kCastDigitalVideo &&
+				((DigitalVideoCastMember *)sprite->_cast)->isStopTimeUnseen()) {
+			// A D7 movie that was past the stopTime it got reads 1 until
+			// the stage is next updated (T_DVID51 in Director 7.0.2)
+			d = Datum(1.0);
+		} else if (channel->_movieRate == 0.0 && sprite->_cast && sprite->_cast->_type == kCastDigitalVideo &&
 				((DigitalVideoCastMember *)sprite->_cast)->isStartPending()) {
 			// D7 reads 1 for a video that a new fileName starts with the
 			// next update of the stage; D4 reads 0 until then (T_DVID08)

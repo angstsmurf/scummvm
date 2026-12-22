@@ -701,7 +701,13 @@ bool DigitalVideoCastMember::isModified() {
 		} else {
 			bool reachedStopTime = playsWithQuickTimeAsset() && hasActiveStopTime() &&
 				!_pastStopTime && _channel->_movieRate != 0.0;
+			double rate = _channel->_movieRate;
 			stopVideo();
+			// A D7 movie that is not direct to stage and whose stopTime
+			// doesn't count stays at its end with the movieRate it had
+			// (T_DVID51 in Director 7.0.2)
+			if (keepsRateAtEnd())
+				_channel->_movieRate = rate;
 			// D7 stops exactly at the stopTime
 			if (reachedStopTime && _channel->_stopTime < (int)getMovieTotalTime())
 				seekToMillis(getStopTimeMillis());
@@ -825,6 +831,15 @@ bool DigitalVideoCastMember::playsWithQuickTimeAsset() {
 bool DigitalVideoCastMember::hasActiveStopTime() {
 	return _channel && _channel->_startTime >= 0 && _channel->_startTime < _channel->_stopTime &&
 		_channel->_stopTime <= (int)getMovieTotalTime();
+}
+
+bool DigitalVideoCastMember::keepsRateAtEnd() {
+	return playsWithQuickTimeAsset() && !_directToStage && !_looping && !hasActiveStopTime();
+}
+
+// Whether a movie that keeps its movieRate has played to its end
+bool DigitalVideoCastMember::isHeldAtEnd() {
+	return keepsRateAtEnd() && endOfVideo();
 }
 
 uint DigitalVideoCastMember::getStopTimeMillis() {
@@ -1156,6 +1171,9 @@ void DigitalVideoCastMember::setStopTime(int stamp) {
 		if (stamp == 0)
 			_channel->_stopTime = getMovieTotalTime();
 		updatePastStopTime();
+		// The movie stops with the next update of the stage, and the
+		// movieRate reads 1 until then (T_DVID51 in Director 7.0.2)
+		_stopTimeUnseen = _pastStopTime && _channel->_movieRate != 0.0;
 		return;
 	}
 
@@ -1188,6 +1206,7 @@ void DigitalVideoCastMember::setMovieRate(double rate) {
 
 	_channel->_movieRate = rate;
 	_startPending = false;
+	_stopTimeUnseen = false;
 
 	if (_channel->_stopTime == 0)
 		_channel->_stopTime = getMovieTotalTime();
