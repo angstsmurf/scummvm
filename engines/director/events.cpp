@@ -188,8 +188,9 @@ void DirectorEngine::processEventQUIT() {
 // Until D6, the mouse button going down in an editable field starts a loop
 // that follows the mouse until the release (T_SEL01 in D4-unit, D5-unit and
 // D6-unit). The movies stand still meanwhile, once the mouseDown handlers are
-// done, and Lingo sees the old selection until the loop ends. D7 was not
-// checked.
+// done, and Lingo sees the old selection until the loop ends. In D7 the
+// field gets the release like any other sprite (T_SEL01 in D7-unit); if the
+// movies wait there too was not checked.
 bool DirectorEngine::isTrackingFieldClick() const {
 	if (getVersion() >= 700)
 		return false;
@@ -432,6 +433,11 @@ bool Movie::processSysEvent(Common::Event &event) {
 				_lastTimeOut = _lastEventTime;
 
 			_mouseDownInField = _vm->isTrackingFieldClick();
+			_holdOldSelection = false;
+			if (g_director->getVersion() >= 700) {
+				Graphics::MacWidget *widget = _vm->_wm->getActiveWidget();
+				_clickedField = widget && widget->isEditable() && widget->isTrackingClick();
+			}
 
 			LEvent ev = kEventMouseDown;
 			// In D5 and up, right mouse clicks don't trigger the mouseDown handler.
@@ -498,7 +504,14 @@ bool Movie::processSysEvent(Common::Event &event) {
 				}
 			}
 
+			// In D7, Lingo sees the old selection until the mouseUp handlers
+			// are done (T_SEL01 in D7-unit)
+			_holdOldSelection = _clickedField;
+			_clickedField = false;
+
 			result = processInputEvent(ev, 0, pos);
+			if (_inputEventQueue.empty())
+				_holdOldSelection = false;
 
 			// The drag ends once the dragged sprite got its mouseUp
 			applyPendingDrag();

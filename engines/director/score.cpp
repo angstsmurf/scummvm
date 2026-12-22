@@ -423,6 +423,8 @@ void Score::processQueuedInput() {
 	if (_movie->_inputEventQueue.empty() || !canProcessInput())
 		return;
 	_lingo->processEvents(_movie->_inputEventQueue, true);
+	if (_movie->_inputEventQueue.empty())
+		_movie->_holdOldSelection = false;
 }
 
 // Typed text and the blinking insertion point show at once, also while the

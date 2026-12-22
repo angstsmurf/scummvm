@@ -829,6 +829,11 @@ CollisionTest Channel::isMouseIn(const Common::Point &pos, bool includeInvisible
 	if (!_visible && !includeInvisible)
 		return kCollisionNo;
 
+	// D7 doesn't find the member without an image there, although its rect stays
+	// and the rollOver of the sprite is still 1 (T_MCST01 in D7-unit)
+	if (_hasMemberlessBbox && g_director->getVersion() >= 700)
+		return kCollisionNo;
+
 	const Common::Rect bbox = getBbox();
 
 	if (_sprite->_cast) {
@@ -981,6 +986,15 @@ void Channel::setAutoType() {
 	if (g_director->getVersion() < 400 || _sprite->isQDShape() || _sprite->_castId == CastMemberID(0, 0))
 		return;
 
+	// In D7, a sprite in an empty channel is made black on white by its first
+	// member, unless its type or one of its colors was set before that. Until
+	// then, both colors read 0. Checked in D7 for Windows (T_REGP01, T_SCOL01).
+	if (g_director->getVersion() >= 700 && _sprite->_spriteType == kInactiveSprite && _sprite->_cast &&
+			!_sprite->_colorcode && !_sprite->_foreColorIndex && !_sprite->_backColorIndex) {
+		_sprite->_foreColorIndex = 255;
+		_sprite->_foreColor = g_director->_wm->_colorBlack;
+	}
+
 	_sprite->_spriteType = kCastMemberSprite;
 	// From D5, the type stays 16; see Sprite::getMemberType()
 	if (!_sprite->_cast || g_director->getVersion() >= 500)
@@ -1041,10 +1055,10 @@ void Channel::setCast(CastMemberID memberID) {
 			old->setChannel(nullptr);
 	}
 
-	// Real D4 to D6 (T_MCST01): a sprite given a member that has no image,
+	// Real D4 to D7 (T_MCST01): a sprite given a member that has no image,
 	// such as a script, keeps the rect it was last drawn with, even when its loc
-	// changes, until it gets a member with an image again. The mouseCast
-	// and rollOver still find it there. Casino!'s ACM Lobby button relies
+	// changes, until it gets a member with an image again. The rollOver
+	// and, up to D6, the mouseCast still find it there. Casino!'s ACM Lobby button relies
 	// on this: it sets its sprite to a script member, then checks the
 	// mouseCast.
 	Common::Rect oldBbox = getLingoBbox();
@@ -1055,7 +1069,7 @@ void Channel::setCast(CastMemberID memberID) {
 	_sprite->setCast(memberID);
 
 	_hasMemberlessBbox = false;
-	if (g_director->getVersion() < 700 && _sprite->_cast && !hasImage(_sprite->_cast->_type)) {
+	if (_sprite->_cast && !hasImage(_sprite->_cast->_type)) {
 		_memberlessBbox = oldBbox;
 		_hasMemberlessBbox = true;
 	}

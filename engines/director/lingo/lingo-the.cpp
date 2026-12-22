@@ -1136,7 +1136,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 				// same span of the text (The Apartment's "Selecting
 				// Text" test selects a sentence that crosses one).
 				Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
-				bool tracking = _vm->getVersion() < 700 && text->isTrackingClick();
+				bool tracking = (text->isTrackingClick() || movie->_holdOldSelection);
 				Common::U32String sel = tracking ? text->getSelectionBeforeClick() : text->getSelection(false, true);
 				for (uint i = 0; i < sel.size(); i++) {
 					if (sel[i] == '\n')
@@ -1155,7 +1155,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			if (channel->_widget) {
 				Graphics::MacText *text = (Graphics::MacText *)channel->_widget;
 				bool start = entity == kTheSelStart;
-				if (_vm->getVersion() < 700 && text->isTrackingClick())
+				if ((text->isTrackingClick() || movie->_holdOldSelection))
 					d = (int)text->getSelectionIndexBeforeClick(start);
 				else
 					d = (int)text->getSelectionIndex(start);
@@ -1754,10 +1754,10 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 	if ((id1.type == SPRITEREF) || (id1.type == INT)) {
 		id = id1.u.i;
 	} else if (id1.type == FLOAT) {
-		// D4 truncates a float sprite number. Eastern Mind computes it
-		// from a string ("3" - 1 is 2.0) to hide the part not chosen
-		// in R_SYSTEM.
-		id = (int)id1.u.f;
+		// D4 to D6 truncate a float sprite number, D7 rounds it (T_LING07).
+		// Eastern Mind computes it from a string ("3" - 1 is 2.0) to hide
+		// the part not chosen in R_SYSTEM.
+		id = _vm->getVersion() >= 700 ? (int)round(id1.u.f) : (int)id1.u.f;
 	} else {
 		warning("Lingo::getTheSprite(): Unknown the sprite id type: %s", id1.type2str());
 		return d;
@@ -2035,10 +2035,10 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 	if ((id1.type == SPRITEREF) || (id1.type == INT)) {
 		id = id1.u.i;
 	} else if (id1.type == FLOAT) {
-		// D4 truncates a float sprite number. Eastern Mind computes it
-		// from a string ("3" - 1 is 2.0) to hide the part not chosen
-		// in R_SYSTEM.
-		id = (int)id1.u.f;
+		// D4 to D6 truncate a float sprite number, D7 rounds it (T_LING07).
+		// Eastern Mind computes it from a string ("3" - 1 is 2.0) to hide
+		// the part not chosen in R_SYSTEM.
+		id = _vm->getVersion() >= 700 ? (int)round(id1.u.f) : (int)id1.u.f;
 	} else {
 		warning("Lingo::setTheSprite(): Unknown the sprite id type: %s", id1.type2str());
 		return;
@@ -2111,7 +2111,9 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 				// If the number is multiplexed with a castLib 2 or higher, the castLib will be used.
 				// Otherwise the existing castLib will be preserved.
 				// An empty channel has none, so it gets the first one (Robinson Crusoe's bookmark).
-				if (castId.castLib == 1 && sprite->_castId.castLib != 0) {
+				// In D7, neither has a channel with only a castLib. Checked in D7 for Windows (T_SPRT41).
+				if (castId.castLib == 1 && sprite->_castId.castLib != 0 &&
+						(sprite->_castId.member != 0 || g_director->getVersion() < 700)) {
 					castId = CastMemberID(castId.member, sprite->_castId.castLib);
 				}
 			} else if (field == kTheCastLibNum) {

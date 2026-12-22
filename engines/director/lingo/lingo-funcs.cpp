@@ -183,7 +183,8 @@ void Lingo::func_play(Datum &frame, Datum &movie) {
 		_playDone = true;
 		if (stage->_movieStack.empty()) {
 			// The Director 6 projector quits instead (T_PLAY02, three runs
-			// under Wine, no crash). D7 is not measured.
+			// under Wine, no crash). D7 goes to frame 1 again (T_PLAY02 in
+			// D7-unit).
 			if (_vm->getVersion() >= 600 && _vm->getVersion() < 700) {
 				stage->getCurrentMovie()->getScore()->_playState = kPlayStopped;
 				return;

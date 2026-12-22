@@ -149,11 +149,11 @@ void Frame::readChannel(Common::MemoryReadStreamEndian &stream, uint16 offset, u
 void Frame::clearGarbageSizes(uint16 version) {
 	for (uint16 i : _spritesRead) {
 		Sprite &sprite = *_sprites[i];
-		// D4 to D6 (real D6: T_SPRT40): a side of 0 is not garbage: a
+		// D4 to D7 (real D6 and D7: T_SPRT40): a side of 0 is not garbage: a
 		// vertical line shape is 0 wide, and its rect still constrains a
 		// moveable sprite (the volume sliders of Exploding Views, sprite
 		// 10, and VinceWorld, sprite 46)
-		bool garbage = (version >= kFileVer400 && version < kFileVer700)
+		bool garbage = (version >= kFileVer400)
 			? (sprite._width < 0 || sprite._height < 0)
 			: (sprite._width <= 0 || sprite._height <= 0);
 		if (garbage)

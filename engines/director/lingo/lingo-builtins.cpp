@@ -4542,9 +4542,15 @@ void LB::b_offsetRect(int nargs) {
 	}
 
 	// Checked in Director 4 and 5: the decimals of the offsets are dropped
-	// (1.6 moves the rect by 1 and -1.6 by -1).
-	int dx = hori.type == FLOAT ? (int)hori.u.f : hori.u.i;
-	int dy = vert.type == FLOAT ? (int)vert.u.f : vert.u.i;
+	// (1.6 moves the rect by 1 and -1.6 by -1). Director 7 rounds them, a
+	// half away from zero (T_LING11).
+	auto toInt = [](const Datum &d) {
+		if (d.type != FLOAT)
+			return d.u.i;
+		return g_director->getVersion() >= 700 ? (int)round(d.u.f) : (int)d.u.f;
+	};
+	int dx = toInt(hori);
+	int dy = toInt(vert);
 
 	LingoRect r(rect);
 	r.left += dx;

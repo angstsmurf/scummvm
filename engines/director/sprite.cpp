@@ -84,12 +84,6 @@ void Sprite::reset() {
 	_foreColor = g_director->_wm->_colorWhite;
 	_backColorIndex = 0;
 	_foreColorIndex = 0;
-	// A sprite that was never in the score is black on white in Director 7:
-	// its foreColor reads 255 and its color paletteIndex(255)
-	if (g_director->getVersion() >= 700) {
-		_foreColorIndex = 255;
-		_foreColor = g_director->_wm->_colorBlack;
-	}
 
 	_volume = 0;
 	_stretch = false;
@@ -736,6 +730,11 @@ Common::Rect Sprite::getBbox(bool unstretched) {
 	// Now we move the rect to the correct spot.
 	Common::Point startPos = _startPoint;
 	result.translate(startPos.x, startPos.y);
+
+	// A shape without a width or height has the rect(0, 0, 0, 0) in D7; a bitmap
+	// keeps its place (T_SPRT40 in D7-unit)
+	if (g_director->getVersion() >= 700 && _cast && _cast->_type == kCastShape && (!width || !height))
+		return Common::Rect();
 	return result;
 
 }

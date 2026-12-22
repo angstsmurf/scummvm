@@ -726,15 +726,17 @@ void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect,
 	if (rect.width() < 2 || rect.height() < 2)
 		return;
 	Common::Array<Common::Point> polys[2];
+	// D7 fills the whole box
+	const int less = g_director->getVersion() >= 700 ? 0 : 1;
 	if (filled) {
-		windowsOvalPoints(rect, 1, 0, polys[0]);
+		windowsOvalPoints(rect, less, 0, polys[0]);
 		fillWindowsPolygons(primitives, polys, 1, color, data);
 		return;
 	}
 	if (lineSize <= 0)
 		return;
 	if (lineSize == 1) {
-		windowsOvalPoints(rect, 2, 0, polys[0]);
+		windowsOvalPoints(rect, less + 1, 0, polys[0]);
 		for (uint i = 0; i + 1 < polys[0].size(); i++)
 			drawWindowsLine(primitives, polys[0][i], polys[0][i + 1], color, data);
 		return;
@@ -746,8 +748,8 @@ void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect,
 		fillWindowsPolygons(primitives, polys, 1, color, data);
 		return;
 	}
-	windowsOvalPoints(rect, 1, 0, polys[0]);
-	windowsOvalPoints(rect, 1, lineSize, polys[1]);
+	windowsOvalPoints(rect, less, 0, polys[0]);
+	windowsOvalPoints(rect, less, lineSize, polys[1]);
 	fillWindowsPolygons(primitives, polys, 2, color, data);
 }
 
@@ -1892,7 +1894,7 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 		default:
 			warning("DirectorPlotData::inkBlitShape: Expected shape type but got type %d", ms->spriteType);
 		}
-	} else if (d->getPlatform() == Common::kPlatformWindows && d->getVersion() < 700) {
+	} else if (d->getPlatform() == Common::kPlatformWindows) {
 		// Windows Director emulates QuickDraw on GDI (sc_eng.exe FUN_0041eb10):
 		// the same steps as on the Mac, frame then fill, but its own shapes
 		int pen = MAX<int>(ms->lineSize, 0);
@@ -1932,7 +1934,7 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 			}
 			if (ms->spriteType == kRoundedRectangleSprite && innerOk) {
 				setFill();
-				drawWindowsRoundRect(*primitives, inner, 16, 16, 0, ms->foreColor, this);
+				drawWindowsRoundRect(*primitives, inner, d->getVersion() >= 700 ? 24 : 16, d->getVersion() >= 700 ? 24 : 16, 0, ms->foreColor, this);
 			}
 			break;
 		case kOvalSprite:

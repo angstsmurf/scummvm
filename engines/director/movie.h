@@ -187,6 +187,8 @@ public:
 	bool _mouseDownPending;    // the handlers of the mouseDown are not done yet
 	bool _mouseUpDuringDown;   // the button was released while they ran
 	bool _mouseDownInField;
+	bool _clickedField;        // D7: the button went down in an editable field
+	bool _holdOldSelection;    // D7: its release is still being handled
 	CastMemberID _currentKeyDownCastID;
 	CastMemberID _currentKeyDownSpriteScriptID;
 	bool _currentKeyDownSpriteImmediate;

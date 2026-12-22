@@ -76,6 +76,8 @@ Movie::Movie(Window *window) {
 	_mouseDownPending = false;
 	_mouseUpDuringDown = false;
 	_mouseDownInField = false;
+	_clickedField = false;
+	_holdOldSelection = false;
 	_lastEnteredChannelId = 0;
 	_currentHoveredSpriteId = 0;
 

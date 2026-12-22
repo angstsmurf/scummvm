@@ -1075,6 +1075,10 @@ void DigitalVideoCastMember::setStartTime(int stamp) {
 	if (isD4toD6() && (_channel->_movieRate == 0.0 || !isOutsideSegment()))
 		return;
 
+	// In D7, it never moves the movie, paused or playing. Checked in D7 for Windows (T_DVID13).
+	if (g_director->getVersion() >= 700)
+		return;
+
 	seekMovie(stamp);
 
 	// The movieTime shows it at once
@@ -1464,7 +1468,7 @@ void DigitalVideoCastMember::setField(int field, const Datum &d) {
 					_channel->_movieRate = 0.0;
 					_channel->_movieTime = 0;
 				}
-			} else if (isD4toD6() && g_director->getPlatform() == Common::kPlatformWindows && info && info->directory.empty()) {
+			} else if (g_director->getVersion() >= 400 && g_director->getPlatform() == Common::kPlatformWindows && info && info->directory.empty()) {
 				// A name without a path gets that of the movie
 				info->directory = g_director->getCurrentAbsolutePath();
 				if (!info->directory.empty() && info->directory.lastChar() == g_director->_dirSeparator)
