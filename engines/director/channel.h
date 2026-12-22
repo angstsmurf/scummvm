@@ -38,6 +38,7 @@ namespace Graphics {
 
 namespace Director {
 
+class CastMember;
 class Sprite;
 class Cursor;
 class Score;
@@ -59,13 +60,15 @@ public:
 	// The stored size, which is not always the size drawn; see getBbox().
 	// A text or button widget may resize the sprite: Lingo reads the size
 	// from before.
-	inline int getWidth() { return _sprite->_reportedWidth >= 0 ? _sprite->_reportedWidth : _sprite->_width; };
-	inline int getHeight() { return _sprite->_reportedHeight >= 0 ? _sprite->_reportedHeight : _sprite->_height; };
+	// D8.5 reports the size drawn while the sprite is not stretched.
+	int getWidth();
+	int getHeight();
 	inline Common::Point getPosition() { return _sprite->getPosition(); };
 	// Return the area of screen to be used for drawing content.
 	inline Common::Rect getBbox(bool unstretched = false) { return _hasMemberlessBbox ? _memberlessBbox : _sprite->getBbox(unstretched); };
 	Common::Rect getRollOverBbox();
 
+	CastMember *getReportedSizeMember();
 	bool isStretched();
 	bool isDirty(Sprite *nextSprite = nullptr);
 	bool isEmpty();

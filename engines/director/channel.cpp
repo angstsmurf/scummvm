@@ -629,6 +629,42 @@ bool hasTextCastMember(Sprite *sprite) {
 	return false;
 }
 
+// The member whose size D8.5 gives as the width and height of the sprite,
+// whatever size the score or Lingo stored (T_SPRT21, T_SPRT24, T_DVID08).
+// Stretched sprites, shape members and buttons report the stored size, for
+// which this returns nullptr.
+CastMember *Channel::getReportedSizeMember() {
+	if (g_director->getVersion() < 850 || _sprite->_stretch)
+		return nullptr;
+	// A sprite whose type Lingo set to a shape still has its member (T_SPRT29)
+	if (!_sprite->_cast && _sprite->isQDShape())
+		return g_director->getCurrentMovie()->getCastMember(_sprite->getLingoCastId());
+	if (_sprite->_cast && _sprite->_cast->_type == kCastText && !isButtonSprite(_sprite->_spriteType))
+		return _sprite->_cast;
+	return _sprite->usesMemberSize() ? _sprite->_cast : nullptr;
+}
+
+int Channel::getWidth() {
+	if (g_director->getVersion() >= 850 && _hasMemberlessBbox)
+		return _memberlessBbox.width();
+	// A field has the width of its member, without border and margin (T_TEXT01)
+	if (CastMember *member = getReportedSizeMember())
+		return member->getInitialRect().width();
+	return _sprite->_reportedWidth >= 0 ? _sprite->_reportedWidth : _sprite->_width;
+}
+
+int Channel::getHeight() {
+	if (g_director->getVersion() >= 850 && _hasMemberlessBbox)
+		return _memberlessBbox.height();
+	if (CastMember *member = getReportedSizeMember()) {
+		// The height of the text (T_TEXT04)
+		if (member->_type == kCastText)
+			return ((TextCastMember *)member)->getLaidOutHeight();
+		return member->getInitialRect().height();
+	}
+	return _sprite->_reportedHeight >= 0 ? _sprite->_reportedHeight : _sprite->_height;
+}
+
 // Lingo stores a size. From D3 on this turns the stretch flag on,
 // even if the value is same that the sprite already has, and the
 // sprite will be drawn at the stored size. D2 goes on drawing
