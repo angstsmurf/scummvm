@@ -822,7 +822,8 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 }
 
 bool Movie::clickedSpriteIsGone() {
-	if (_vm->getVersion() < 700 || !_currentMouseDownChannelId)
+	// D8.5 no longer sends the second mouseUp (T_EVNT35)
+	if (_vm->getVersion() < 700 || _vm->getVersion() >= 850 || !_currentMouseDownChannelId)
 		return false;
 
 	Sprite *sprite = _score->getSpriteById(_currentMouseDownChannelId);
