@@ -217,8 +217,8 @@ void DirectorSound::setChannelDefaultVolume(int soundChannel) {
 
 	// A new sound doesn't end a fade, it fades along (T_FADE01, D4 to D8.5)
 	if (channel->fade) {
-		if (channel->fade->scripted) {
-			restartScriptedFade(soundChannel);
+		if (channel->fade->keepOnSound) {
+			restartFadeOut(soundChannel);
 			return;
 		}
 		cancelFade(soundChannel);
@@ -614,8 +614,12 @@ void DirectorSound::registerFade(int soundChannel, bool fadeIn, int ticks, bool 
 	registerFade(soundChannel, startVol, targetVol, ticks, autoStop);
 
 	if (_channels[soundChannel]->fade) {
-		_channels[soundChannel]->fade->scripted = true;
-		_channels[soundChannel]->fade->fadeIn = fadeIn;
+		FadeParams *fade = _channels[soundChannel]->fade;
+		fade->scripted = true;
+		fade->keepOnSound = true;
+		fade->fadeIn = fadeIn;
+		fade->restoreOnStop = !fadeIn && g_director->getVersion() >= 850;
+		fade->hadSound = isChannelActive(soundChannel);
 	}
 }
 
@@ -624,6 +628,8 @@ void DirectorSound::registerFadeTo(int soundChannel, int targetVol, int ticks) {
 		return;
 
 	registerFade(soundChannel, getChannelVolume(soundChannel), targetVol, ticks, false);
+	if (_channels[soundChannel]->fade && g_director->getVersion() >= 850)
+		_channels[soundChannel]->fade->keepOnSound = true;
 	// Like a volume set by Lingo, it stays for the next sound
 	_volumes[soundChannel] = targetVol;
 }
@@ -654,6 +660,11 @@ bool DirectorSound::fadeChannels() {
 		FadeParams *fade = it._value->fade;
 		if (!fade)
 			continue;
+
+		bool hasSound = isChannelActive(it._key);
+		if (fade->hadSound && !hasSound)
+			restartFadeOut(it._key);
+		fade->hadSound = hasSound;
 
 		fade->lapsedTicks = _window->getVM()->getMacTicks() - fade->startTicks;
 		if (fade->lapsedTicks >= fade->totalTicks) {
@@ -689,16 +700,19 @@ bool DirectorSound::fadeChannels() {
 	return ongoing;
 }
 
-// In D8.5 a new sound or "sound stop" makes a fade by Lingo start over, at its
-// full length (T_FADE01)
-void DirectorSound::restartScriptedFade(int soundChannel) {
-	if (g_director->getVersion() < 850 || !assertChannel(soundChannel))
-		return;
-
+// In D8.5 the first time a sound stops during a fade out, the volume from before
+// the fade comes back and the fade out starts over at its full length. It
+// doesn't matter whether Lingo stops it, a new sound replaces it or it ends by
+// itself. Fade ins, fadeTo and channels without a sound are not affected
+// (Iml32.dll 0x69029ec0; the flag is set by ordinal 1920 for fadeOut only).
+void DirectorSound::restartFadeOut(int soundChannel) {
 	FadeParams *fade = _channels[soundChannel]->fade;
-	if (!fade || !fade->scripted)
+	if (!fade || !fade->restoreOnStop)
+		return;
+	if (!fade->hadSound && !isChannelActive(soundChannel))
 		return;
 
+	fade->restoreOnStop = false;
 	fade->startTicks = _window->getVM()->getMacTicks();
 	fade->lapsedTicks = 0;
 	_channels[soundChannel]->volume = fade->startVol;
@@ -983,7 +997,8 @@ void DirectorSound::stopSound(int soundChannel) {
 	if (_channels[soundChannel]->loopPtr)
 		_channels[soundChannel]->loopPtr = nullptr;
 	// Lingo's fades go on without a sound
-	if (_channels[soundChannel]->fade && !_channels[soundChannel]->fade->scripted)
+	restartFadeOut(soundChannel);
+	if (_channels[soundChannel]->fade && !_channels[soundChannel]->fade->keepOnSound)
 		cancelFade(soundChannel);
 	endStream(soundChannel);
 	setLastPlayedSound(soundChannel, SoundID());

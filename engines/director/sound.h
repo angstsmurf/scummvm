@@ -54,6 +54,9 @@ struct FadeParams {
 	bool fadeIn;
 	bool autoStop;
 	bool scripted = false; // By Lingo's sound fadeIn/fadeOut, not by an XObject
+	bool keepOnSound = false; // Goes on when the sound stops or a new one starts
+	bool restoreOnStop = false; // D8.5: starts over once when the sound stops
+	bool hadSound = false; // The channel played a sound at the last step
 
 	FadeParams(int sv, int tv, int tt, int st, bool f, bool as) :
 		startVol(sv), targetVol(tv), totalTicks(tt), startTicks(st), lapsedTicks(0), fadeIn(f), autoStop(as) {}
@@ -281,7 +284,7 @@ public:
 	Common::String getCurrentSound() { return _currentSoundName; }
 
 	void registerFade(int soundChannel, int startVol, int targetVol, int ticks, bool autoStop = false);
-	void restartScriptedFade(int soundChannel);
+	void restartFadeOut(int soundChannel);
 	void registerFadeTo(int soundChannel, int targetVol, int ticks);
 	void registerFade(int soundChannel, bool fadeIn, int ticks, bool autoStop = false);
 	bool fadeChannels();
