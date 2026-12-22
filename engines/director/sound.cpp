@@ -1748,6 +1748,17 @@ bool SNDDecoder::processBufferCommand(Common::SeekableReadStreamEndian &stream) 
 	return processSoundHeader(stream);
 }
 
+// The rate a Windows player before D8 plays a sound of this rate at
+static int windowsPlayRate(int rate) {
+	if (g_director->getPlatform() != Common::kPlatformWindows || g_director->getVersion() >= 800 || rate <= 0)
+		return rate;
+	if (rate < 15592)
+		return 11025;
+	if (rate <= 31183)
+		return 22050;
+	return 44100;
+}
+
 bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 	/*uint32 dataPtr =*/stream.readUint32();
 	uint32 param = stream.readUint32();
@@ -1757,14 +1768,11 @@ bool SNDDecoder::processSoundHeader(Common::SeekableReadStreamEndian &stream) {
 	// rate snapped to 11025, 22050 or 44100 Hz (D5 VWORLD.EXE 0x43eb70; the
 	// same routine is in the D3 and D4 players), so a Mac sound at another
 	// rate plays off pitch. VinceWorld's Illusion.dir has 7418 and 14852 Hz.
-	if (g_director->getPlatform() == Common::kPlatformWindows && g_director->getVersion() < 600 && _rate) {
-		if (_rate < 15592)
-			_rate = 11025;
-		else if (_rate <= 31183)
-			_rate = 22050;
-		else
-			_rate = 44100;
-	}
+	// D6 (MVM.EXE 0x43d1f5) and D7 (Iml32.dll 0x69008399) do the same: the
+	// rate of the channel's format is overwritten and nothing converts the
+	// samples. D8 hands them to a rate converter first (Iml32.dll
+	// 0x6902ad20), so there the sound plays at its own rate (T_SNDR01).
+	_rate = windowsPlayRate(_rate);
 	_loopStart = stream.readUint32();
 	_loopEnd = stream.readUint32();
 	byte encoding = stream.readByte();
@@ -2283,8 +2291,11 @@ Audio::AudioStream *MoaSoundFormatDecoder::getAudioStream(bool looping, bool for
 	byte *buffer = (byte *)malloc(_size);
 	memcpy(buffer, _data, _size);
 
+	// The header keeps the sound's own rate; the channel plays the samples
+	// at the snapped one (D7 Iml32.dll 0x69008399 changes its own copy)
+	const int rate = windowsPlayRate(_format.frameRate);
 	Audio::SeekableAudioStream *stream = Audio::makeRawStream(buffer,
-			_size, _format.frameRate,
+			_size, rate,
 			((_format.bitsPerSample == 16) ? Audio::RawFlags::FLAG_16BITS : 0) |
 			((_format.numChannels == 2) ? Audio::RawFlags::FLAG_STEREO : 0) |
 			((_format.bitsPerSample == 8) ? Audio::RawFlags::FLAG_UNSIGNED : 0),
@@ -2294,7 +2305,7 @@ Audio::AudioStream *MoaSoundFormatDecoder::getAudioStream(bool looping, bool for
 		if (_format.loopEndFrame <= _format.loopStartFrame) {
 			return new Audio::LoopingAudioStream(stream, 0);
 		} else {
-			return new Audio::SubLoopingAudioStream(stream, 0, Audio::Timestamp(0, _format.loopStartFrame, _format.frameRate), Audio::Timestamp(0, _format.loopEndFrame, _format.frameRate));
+			return new Audio::SubLoopingAudioStream(stream, 0, Audio::Timestamp(0, _format.loopStartFrame, rate), Audio::Timestamp(0, _format.loopEndFrame, rate));
 		}
 	}
 	return stream;
