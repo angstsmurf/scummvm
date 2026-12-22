@@ -202,10 +202,10 @@ uint8 DirectorSound::getChannelVolume(int soundChannel) {
 		return 0;
 
 	// After a fade out the sound stays silent, but D4 to D6 already report the
-	// volume of the next sound. D3 and D7 report 0 (T_FADE01); Seven Colors
-	// waits for that 0.
+	// volume of the next sound, and so does D8.5. D3 and D7 report 0
+	// (T_FADE01); Seven Colors waits for that 0.
 	int version = g_director->getVersion();
-	if (_channels[soundChannel]->fadedOut && version >= 400 && version < 700)
+	if (_channels[soundChannel]->fadedOut && ((version >= 400 && version < 700) || version >= 850))
 		return _volumes.getValOrDefault(soundChannel, Audio::Mixer::kMaxChannelVolume);
 
 	return _channels[soundChannel]->volume;
@@ -215,10 +215,12 @@ uint8 DirectorSound::getChannelVolume(int soundChannel) {
 void DirectorSound::setChannelDefaultVolume(int soundChannel) {
 	SoundChannel *channel = _channels[soundChannel];
 
-	// A new sound doesn't end a fade, it fades along (T_FADE01, D4 to D7)
+	// A new sound doesn't end a fade, it fades along (T_FADE01, D4 to D8.5)
 	if (channel->fade) {
-		if (channel->fade->scripted)
+		if (channel->fade->scripted) {
+			restartScriptedFade(soundChannel);
 			return;
+		}
 		cancelFade(soundChannel);
 	}
 
@@ -685,6 +687,22 @@ bool DirectorSound::fadeChannels() {
 		ongoing = true;
 	}
 	return ongoing;
+}
+
+// In D8.5 a new sound or "sound stop" makes a fade by Lingo start over, at its
+// full length (T_FADE01)
+void DirectorSound::restartScriptedFade(int soundChannel) {
+	if (g_director->getVersion() < 850 || !assertChannel(soundChannel))
+		return;
+
+	FadeParams *fade = _channels[soundChannel]->fade;
+	if (!fade || !fade->scripted)
+		return;
+
+	fade->startTicks = _window->getVM()->getMacTicks();
+	fade->lapsedTicks = 0;
+	_channels[soundChannel]->volume = fade->startVol;
+	_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(fade->startVol));
 }
 
 void DirectorSound::cancelFade(int soundChannel) {

@@ -5187,6 +5187,7 @@ void LB::b_sound(int nargs) {
 			soundManager->playChannelSound(CastMemberID(), firstArg.u.i);
 		} else {
 			soundManager->stopSound(firstArg.u.i);
+			soundManager->restartScriptedFade(firstArg.u.i);
 		}
 	} else if (verb.u.s->equalsIgnoreCase("fadeIn")) {
 		if (nargs > 2) {
