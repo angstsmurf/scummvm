@@ -311,6 +311,8 @@ void MacFontManager::loadJapaneseFonts() {
 
 	if (!dat) {
 		warning("Could not find japanesemacfonts.dat");
+		// Don't look for it again each time a Japanese font is drawn
+		_japaneseFontsLoaded = true;
 		return;
 	}
 
