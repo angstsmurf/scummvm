@@ -227,6 +227,9 @@ public:
 	Common::SharedPtr<Node> _assemblyAST;	// Optionally contains AST when we compile Lingo
 	// Channel of the sprite a behavior instance is attached to (D6+), 0 if none
 	int _spriteNum = 0;
+	// Bytecode from an LctX context (D8.5+), which numbers its arguments and
+	// locals plainly
+	bool _plainVarIds = false;
 
 private:
 	AbstractObject *findAncestor(const Common::String &name, bool isMethod);

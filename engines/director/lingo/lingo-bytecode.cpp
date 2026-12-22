@@ -390,7 +390,7 @@ Datum Lingo::findVarV4(int varType, const Datum &id, bool noCastLib, bool plainI
 				return res;
 			}
 			int stride = 6;
-			if (plainId) {
+			if (plainId || (_state->context && _state->context->_plainVarIds)) {
 				stride = 1;
 			} else if (g_director->getVersion() >= 500) {
 				stride = 8;
@@ -549,7 +549,8 @@ static void v4Assign(bool noCastLib) {
 
 	// D7's put into/after/before numbers locals and arguments plainly, where
 	// its put into a chunk and delete still count in eights (T_PUTL01; F13's
-	// Evil Genius builds its story with "put ... after theStory")
+	// Evil Genius builds its story with "put ... after theStory"). D8.5
+	// numbers them plainly everywhere, see ScriptContext::_plainVarIds.
 	Datum var = g_lingo->findVarV4(varType, varId, noCastLib, g_director->getVersion() >= 700);
 	g_lingo->push(var);
 
@@ -1280,6 +1281,7 @@ ScriptContext *LingoCompiler::compileLingoV4(Common::SeekableReadStreamEndian &s
 
 		sc = _assemblyContext = new ScriptContext(!castName.empty() ? castName : Common::String::format("%d", _assemblyId), scriptType, _assemblyId, archive->cast->_castLibID, parentNumber, scriptId);
 	}
+	sc->_plainVarIds = capitalX;
 
 	// initialise each property
 	if ((uint32)stream.size() < propertiesOffset + propertiesCount * 2) {

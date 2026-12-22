@@ -697,6 +697,7 @@ ScriptContext::ScriptContext(const ScriptContext &sc) : Object<ScriptContext>(sc
 	_propertyNames = sc._propertyNames;
 	_parentNumber = sc._parentNumber;
 	_scriptId = sc._scriptId;
+	_plainVarIds = sc._plainVarIds;
 
 	_id = sc._id;
 	_castLibHint = sc._castLibHint;
