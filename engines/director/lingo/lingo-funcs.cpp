@@ -86,6 +86,17 @@ void Lingo::func_goto(Datum &frame, Datum &movie, bool calledfromgo) {
 			_vm->getCurrentMovie()->saveChanges();
 		}
 
+		// Director 7 sends endSprite to every sprite before stopMovie, and
+		// gives the first frame of the new movie a second enterFrame when
+		// the go came from startMovie (T_PREP02 in Director 7.0.2)
+		if (_vm->getVersion() >= 700) {
+			bool freeze = _freezeState;
+			_freezeState = false;
+			score->killScriptInstances(Score::kNoFrame);
+			_freezeState = freeze;
+			stage->_goMovieFromStartMovie = score->_inStartMovie;
+		}
+
 		score->_playState = kPlayStopped;
 
 		stage->_nextMovie.frameS.clear();

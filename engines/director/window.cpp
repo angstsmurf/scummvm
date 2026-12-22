@@ -962,7 +962,10 @@ bool Window::loadNextMovie() {
 	Common::Path archivePath = Common::Path(_currentPath, g_director->_dirSeparator);
 	archivePath.appendInPlace(Common::lastPathComponent(_nextMovie.movie, g_director->_dirSeparator));
 
-	if (_currentMovie && archivePath == _currentMovie->getArchive()->getPathName()) {
+	// Director 7 loads the movie again when a go names the one that is
+	// playing: prepareMovie, beginSprite and startMovie are all sent again
+	// (T_PREP02 in Director 7.0.2 for Windows). Not measured before D7.
+	if (_currentMovie && g_director->getVersion() < 700 && archivePath == _currentMovie->getArchive()->getPathName()) {
 		debug(0, "Window::loadNextMovie: next movie '%s' is the same as current movie, skipping load", archivePath.toString(Common::Path::kNativeSeparator).c_str());
 
 		// Jump to the correct frame

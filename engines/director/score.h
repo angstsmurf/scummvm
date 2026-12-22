@@ -181,6 +181,8 @@ public:
 	Common::MemoryReadStreamEndian *getSpriteDetailsStream(int spriteIdx);
 
 	// They live in lingo/lingo-events.cpp
+	// For killScriptInstances(): a frame outside every span, so all end
+	static const int kNoFrame = -2;
 	void killScriptInstances(int frameNum);
 	void createScriptInstances(int frameNum);
 	Datum createScriptInstance(BehaviorElement *behavior);
@@ -325,6 +327,8 @@ public:
 
 	// D6: the current frame has been loaded, but not drawn yet
 	bool _frameLoadedNotDrawn;
+	int _preparedFrame = 0; // frame that got stepFrame and prepareFrame before startMovie (D7)
+	bool _inStartMovie = false;
 	bool _perFrameHookSent;
 
 	bool _haveInteractivity;

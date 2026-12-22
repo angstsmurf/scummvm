@@ -302,6 +302,7 @@ public:
 	Common::List<MovieReference> _movieStack;
 	bool _newMovieStarted;
 	bool _newMovieFirstDraw;
+	bool _goMovieFromStartMovie = false;
 	// "the updateLock" (D5+): while set, the stage is not drawn. It stays set
 	// across movie switches, like in the original.
 	bool _updateLock = false;

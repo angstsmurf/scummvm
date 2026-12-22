@@ -404,11 +404,32 @@ void Score::startPlay() {
 
 	updateSprites(kRenderForceUpdate, true);
 
+	// Director 7 steps the actorList and sends prepareFrame for the first
+	// frame before startMovie: prepareMovie, beginSprite, stepFrame,
+	// prepareFrame, startMovie, enterFrame (T_PREP02 in Director 7.0.2 for
+	// Windows). Not measured in Director 6.
+	_preparedFrame = 0;
+	if (_haveInteractivity && _version >= kFileVer700 && _playState != kPlayStopped) {
+		bool prevDis = _disableGoPlayUpdateStage;
+		bool prevSending = _sendingBeginOrPrepare;
+		_disableGoPlayUpdateStage = true;
+		_sendingBeginOrPrepare = true;
+
+		_lingo->executePerFrameHook(_curFrameNumber, 0);
+		_movie->broadcastEvent(kEventPrepareFrame);
+		_preparedFrame = _curFrameNumber;
+
+		_disableGoPlayUpdateStage = prevDis;
+		_sendingBeginOrPrepare = prevSending;
+	}
+
 	// Stage has been set up, run the StartMovie script
 	_startMovieState = nullptr;
 	if (_haveInteractivity && _version >= kFileVer300) {
 		uint32 frozenCount = _window->frozenLingoStateCount();
+		_inStartMovie = true;
 		_movie->processEvent(kEventStartMovie);
+		_inStartMovie = false;
 		if (_window->frozenLingoStateCount() > frozenCount)
 			_startMovieState = _window->getLastFrozenLingoState();
 	}
@@ -558,7 +579,8 @@ void Score::stopPlay() {
 		if (_version >= kFileVer300)
 			_movie->processEvent(kEventStopMovie);
 
-		_lingo->executePerFrameHook(-1, 0);
+		// Director 7 doesn't step the actorList when a movie ends (T_PREP02)
+		_lingo->executePerFrameHook(-1, 0, _version < kFileVer700);
 	}
 }
 
@@ -1134,7 +1156,10 @@ void Score::update() {
 
 			_mouseWithinSent = false;
 			dropLostFieldFocus();
-			_movie->broadcastEvent(kEventPrepareFrame);
+			// The first frame of a D7 movie got it before startMovie
+			if (_preparedFrame != _curFrameNumber)
+				_movie->broadcastEvent(kEventPrepareFrame);
+			_preparedFrame = 0;
 
 			_disableGoPlayUpdateStage = prevDis;
 			_sendingBeginOrPrepare = prevSending;
@@ -1190,6 +1215,14 @@ void Score::update() {
 		_exitFrameCalled = false;
 		if (_version >= kFileVer400) {
 			_movie->processEvent(kEventEnterFrame);
+			// A go to movie in a startMovie handler: the first frame of the
+			// new movie gets enterFrame twice in Director 7, as the frame
+			// that a go to frame in startMovie leads to (T_PREP02)
+			if (_window->_goMovieFromStartMovie) {
+				_window->_goMovieFromStartMovie = false;
+				if (startMovieGoRepeatsEnterFrame() && _window->frozenLingoStateCount() <= count)
+					_movie->processEvent(kEventEnterFrame);
+			}
 		}
 	}
 	if (_window->frozenLingoStateCount() > count)
