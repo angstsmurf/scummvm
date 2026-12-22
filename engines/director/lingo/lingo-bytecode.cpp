@@ -115,10 +115,12 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0x6a, LC::cb_deletenolib,	"b" },
 	{ 0x6b, LC::cb_v4theentitypushnolib, "b" },
 	{ 0x6c, LC::cb_v4theentityassignnolib, "b" },
+	{ 0x6d, LC::cb_v4varrefpush, "b" },	// D8 pushVarRef
 	{ 0x6e, LC::c_intpush,		"B" },	// D8 pushInt16
 	{ 0x70, LC::cb_objectfieldpush, "bN" },	// D8 getChainedProp
 	{ 0x6f, LC::c_intpush,		"B" },	// D8 pushInt32
 	{ 0x72, LC::cb_toplevelproppush, "bN" },	// D10 getTopLevelProp (_movie, _player...)
+	{ 0x73, LC::cb_newobj,		"bN" },	// D10 new timeout(...), new script(...)
 
 	{ 0x81, LC::c_intpush,		"W" },
 	{ 0x82, LC::c_argcnoretpush,"w" },
@@ -163,6 +165,7 @@ static const LingoV4Bytecode lingoV4[] = {
 	{ 0xae, LC::c_intpush,		"W" },	// D8 pushInt16
 	{ 0xaf, LC::c_intpush,		"W" },	// D8 pushInt32
 	{ 0xb2, LC::cb_toplevelproppush, "wN" },
+	{ 0xb3, LC::cb_newobj,		"wN" },
 	{ 0xb0, LC::cb_objectfieldpush, "wN" },
 	{ 0, nullptr, nullptr }
 };
@@ -430,6 +433,14 @@ Datum Lingo::findVarV4(int varType, const Datum &id, bool noCastLib, bool plainI
 	return res;
 }
 
+// Dot syntax that changes a chunk of a variable, e.g. delete vText.char[1],
+// pushes the variable itself and not its value
+void LC::cb_v4varrefpush() {
+	int varType = g_lingo->readInt();
+	Datum varID = g_lingo->pop();
+	g_lingo->push(g_lingo->findVarV4(varType, varID));
+}
+
 void LC::cb_unk() {
 	uint opcode = g_lingo->readInt();
 	warning("STUB: opcode 0x%02x", opcode);
@@ -667,6 +678,31 @@ void LC::cb_objectfieldpush() {
 	Common::String fieldName = g_lingo->readString();
 	Datum object = g_lingo->pop();
 	g_lingo->getObjectProp(object, fieldName);
+}
+
+// new timeout(name, period, #handler, target), new script(name, args...) and
+// new xtra(name, args...): the type is part of the instruction
+void LC::cb_newobj() {
+	Common::String name = g_lingo->readString();
+	Datum nargs = g_lingo->pop();
+	if (nargs.type != ARGC && nargs.type != ARGCNORET) {
+		warning("cb_newobj: first arg should be of type ARGC or ARGCNORET, not %s", nargs.type2str());
+		return;
+	}
+
+	Common::Array<Datum> args(nargs.u.i);
+	for (int i = nargs.u.i - 1; i >= 0; i--)
+		args[i] = g_lingo->pop();
+
+	// The first argument names the script or Xtra
+	uint first = 0;
+	if (!name.equalsIgnoreCase("timeout") && !args.empty())
+		g_lingo->push(args[first++]);
+	LC::call(name, first, true);
+
+	for (uint i = first; i < args.size(); i++)
+		g_lingo->push(args[i]);
+	LC::call("new", args.size() - first + 1, nargs.type == ARGC);
 }
 
 void LC::cb_toplevelproppush() {

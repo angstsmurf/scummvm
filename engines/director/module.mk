@@ -232,15 +232,20 @@ MODULE_OBJS = \
 	lingo/xtras-cast/mmdith.o \
 	lingo/xtras-cast/textxtra.o \
 	lingo/xtras-cast/vectorshape.o \
+	lingo/xtras/a/actimectrl.o \
+	lingo/xtras/a/actkey.o \
+	lingo/xtras/a/amplitude.o \
 	lingo/xtras/a/audio.o \
 	lingo/xtras/b/border.o \
 	lingo/xtras/b/budapi.o \
 	lingo/xtras/c/cpuxtra.o \
 	lingo/xtras/d/datetime.o \
+	lingo/xtras/d/directos.o \
 	lingo/xtras/d/directsound.o \
 	lingo/xtras/d/displayres.o \
 	lingo/xtras/d/dmfade.o \
 	lingo/xtras/d/dmmwindow.o \
+	lingo/xtras/d/dmpack1.o \
 	lingo/xtras/f/fileflex.o \
 	lingo/xtras/f/fileutil.o \
 	lingo/xtras/f/filextra.o \

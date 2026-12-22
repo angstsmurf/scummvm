@@ -273,7 +273,12 @@ DirectorPlotData Channel::getPlotData() {
 	if (pd.srf && !_sprite->_hasQuad && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
 			((BitmapCastMember *)_sprite->_cast)->hasAlpha() &&
 			(_sprite->_ink == kInkTypeCopy || _sprite->_ink == kInkTypeNotCopy || _sprite->_ink == kInkTypeMatte ||
-			 _sprite->_ink == kInkTypeBackgndTrans || _sprite->_ink == kInkTypeBlend)) {
+			 _sprite->_ink == kInkTypeBackgndTrans || _sprite->_ink == kInkTypeBlend || _sprite->_ink == kInkTypeMask)) {
+		// With an alpha channel, Mask ink ignores the mask member: the
+		// sprite looks the same as with Copy (measured in Director 8.5 and
+		// MX 2004)
+		if (_sprite->_ink == kInkTypeMask)
+			pd.ink = kInkTypeCopy;
 		pd.alphaMask = ((BitmapCastMember *)_sprite->_cast)->getAlphaMask(getBbox());
 	}
 
@@ -457,6 +462,11 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 	if (!_sprite->_cast || _sprite->getMemberType() == kTextSprite)
 		return nullptr;
 
+	// The alpha channel of the bitmap takes the place of the mask member
+	if (_sprite->_ink == kInkTypeMask && !_sprite->_hasQuad && _sprite->_cast->_type == kCastBitmap &&
+			((BitmapCastMember *)_sprite->_cast)->hasAlpha())
+		return nullptr;
+
 	bool needsMatte = _sprite->_ink == kInkTypeMatte ||
 		_sprite->_ink == kInkTypeNotCopy ||
 		_sprite->_ink == kInkTypeNotTrans ||
@@ -566,7 +576,7 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 				// Bad Milk's portal (scrunch.dxr invertPortalmask).
 				const Graphics::Surface *maskSrc = &bitmap->_picture->_surface;
 				const Graphics::Surface *colorSrc = nullptr;
-				Graphics::Surface converted;
+				Graphics::Surface converted, convertedColor;
 				if (bitmap->_bitsPerPixel != 1 && maskSrc->format.bytesPerPixel > 1) {
 					colorSrc = maskSrc;
 					converted.create(maskSrc->w, maskSrc->h, Graphics::PixelFormat::createFormatCLUT8());
@@ -578,6 +588,25 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 						}
 					}
 					maskSrc = &converted;
+				} else if (g_director->getVersion() >= 800 && bitmap->_bitsPerPixel != 1) {
+					// The palette index is the share of the sprite: the last
+					// index shows it, 0 the background. The colours in the
+					// palette do not matter (measured in Director 8.5 and
+					// MX 2004 with 4 and 8 bits).
+					const int maxIndex = (1 << MIN<int>(bitmap->_bitsPerPixel, 8)) - 1;
+					converted.create(maskSrc->w, maskSrc->h, Graphics::PixelFormat::createFormatCLUT8());
+					convertedColor.create(maskSrc->w, maskSrc->h, Graphics::PixelFormat(4, 8, 8, 8, 8, 24, 16, 8, 0));
+					for (int y = 0; y < maskSrc->h; y++) {
+						const byte *src = (const byte *)maskSrc->getBasePtr(0, y);
+						for (int x = 0; x < maskSrc->w; x++) {
+							const byte share = MIN<int>(src[x], maxIndex) * 255 / maxIndex;
+							const byte back = 255 - share;
+							*(byte *)converted.getBasePtr(x, y) = share ? 0xff : 0;
+							convertedColor.setPixel(x, y, convertedColor.format.RGBToColor(back, back, back));
+						}
+					}
+					maskSrc = &converted;
+					colorSrc = &convertedColor;
 				} else if (bitmap->_bitsPerPixel != 1) {
 					warning("Channel::getMask(): Requested cast mask %s, but bitmap isn't 1bpp", maskID.asString().c_str());
 					return nullptr;
@@ -607,6 +636,7 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 					_maskColor->copyRectToSurface(*colorSrc, destRect.left, destRect.top, srcRect);
 				}
 				converted.free();
+				convertedColor.free();
 				return &_mask->rawSurface();
 			} else {
 				warning("Channel::getMask(): Requested cast mask %s, but no picture found", maskID.asString().c_str());

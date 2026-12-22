@@ -185,6 +185,7 @@ struct SoundChannel {
 	bool stopOnZero; // Should the sound be stopped when the channel contains cast member 0?
 	bool fromLastMovie; // Was this sound carried over from a movie switch?
 	byte volume;
+	int pan = 0; // -100 (left) to 100 (right), kept from sound to sound
 	int pitchShiftPercent;
 	int originalRate;
 	FadeParams *fade;
@@ -333,6 +334,8 @@ public:
 	uint8 getChannelVolume(int soundChannel, bool live = false);
 	void setChannelVolume(int channel, uint8 volume);
 	int8 getChannelBalance(int soundChannel);
+	int getChannelPan(int soundChannel);
+	void setChannelPan(int soundChannel, int pan);
 	void setChannelBalance(int soundChannel, int8 balance);
 	uint8 getChannelFaderL(int soundChannel);
 	void setChannelFaderL(int soundChannel, uint8 faderL);

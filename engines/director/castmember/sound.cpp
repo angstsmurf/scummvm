@@ -126,7 +126,8 @@ void SoundCastMember::load() {
 				Common::String format =  _cast->getCastMemberInfo(_castId)->mediaFormatName.c_str();
 
 				if (!_audio) {
-					if (format.equalsIgnoreCase("kMoaCfFormat_AIFF")) {
+					if (format.equalsIgnoreCase("kMoaCfFormat_AIFF") || format.equalsIgnoreCase("MoaCfFormat_AIFF") ||
+							format.equalsIgnoreCase("MoaCfFormat_MPEG3")) {
 						_audio = new MoaStreamDecoder(format, sndData);
 						_loaded = true;
 						return;

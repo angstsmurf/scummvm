@@ -48,6 +48,16 @@ TransitionCastMember::TransitionCastMember(Cast *cast, uint16 castId, Common::Se
 		_area = !(_flags & 1);
 		_durationMillis = stream.readUint16BE();
 		debugC(3, kDebugLoading, "  TransitionCastMember: transTime: %d, transType: %d, durationMillis: %d, flags: %d, chunkSize: %d, area: %d", _transTime, _transType, _durationMillis, _flags, _chunkSize, _area);
+
+		// The members of transition Xtras have a type above those of the
+		// built-in ones, and the name and data of the Xtra follow
+		if (_transType > kTransDissolveBits && stream.size() - stream.pos() > 4) {
+			uint32 len = stream.readUint32BE();
+			if (len <= (uint32)(stream.size() - stream.pos()))
+				_xtraName = stream.readString(0, len);
+			stream.skip(stream.size() - stream.pos());
+			debugC(3, kDebugLoading, "  TransitionCastMember: transition Xtra '%s'", _xtraName.c_str());
+		}
 	} else {
 		warning("STUB: TransitionCastMember::TransitionCastMember(): Transitions not yet supported for version v%d (%d)", humanVersion(_cast->_version), _cast->_version);
 	}
@@ -63,6 +73,39 @@ TransitionCastMember::TransitionCastMember(Cast *cast, uint16 castId, Transition
 	_flags = source._flags;
 	_chunkSize = source._chunkSize;
 	_area = source._area;
+	_xtraName = source._xtraName;
+}
+
+// ScummVM has no transition Xtras. Those of DM Tools Pack 1 that have a
+// built-in counterpart play that one. Its fade blends the two pictures, for
+// which a pixel dissolve stands in.
+TransitionType TransitionCastMember::getPlayedType() const {
+	static const struct {
+		const char *name;
+		TransitionType type;
+	} xtraTransitions[] = {
+		{ "dmwiperight",	kTransWipeRight },
+		{ "dmwipeleft",		kTransWipeLeft },
+		{ "dmwipedown",		kTransWipeDown },
+		{ "dmwipeup",		kTransWipeUp },
+		{ "dmfade",			kTransDissolvePixels },
+	};
+
+	if (_xtraName.empty())
+		return _transType;
+
+	for (const auto &it : xtraTransitions) {
+		if (_xtraName.equalsIgnoreCase(it.name))
+			return it.type;
+	}
+	warning("TransitionCastMember::getPlayedType(): Unsupported transition Xtra '%s'", _xtraName.c_str());
+	return _transType;
+}
+
+// The chunk size of an Xtra's member seems to be left over from whatever was
+// there before, so take one that looks smooth
+uint8 TransitionCastMember::getPlayedChunkSize() const {
+	return _xtraName.empty() ? _chunkSize : 8;
 }
 
 bool TransitionCastMember::hasField(int field) {

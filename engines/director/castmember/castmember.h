@@ -108,6 +108,10 @@ public:
 	Datum getProp(const Common::String &propName) override;
 	void setProp(const Common::String &propName, const Datum &value, bool force = false) override;
 	bool hasField(int field) override;
+	// Fields of a run of the member's text, for the members that have text
+	virtual bool hasChunkField(int field) { return false; }
+	virtual Datum getChunkField(int field, int start, int end) { return Datum(); }
+	virtual bool setChunkField(int field, int start, int end, const Datum &value) { return false; }
 	Datum getField(int field) override;
 	void setField(int field, const Datum &value) override;
 

@@ -74,6 +74,14 @@ bool DirectorEngine::pollEvent(Common::Event &event) {
 		event.type = Common::EVENT_QUIT;
 	if (result && event.type == Common::EVENT_QUIT)
 		_quitSeen = true;
+	if (result) {
+		if (event.type == Common::EVENT_KEYDOWN)
+			_heldKeys[event.kbd.keycode] = true;
+		else if (event.type == Common::EVENT_KEYUP)
+			_heldKeys.erase(event.kbd.keycode);
+		else if (event.type == Common::EVENT_FOCUS_LOST)
+			_heldKeys.clear(); // The release may go to another window
+	}
 	return result;
 }
 

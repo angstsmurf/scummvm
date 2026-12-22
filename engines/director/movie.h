@@ -151,6 +151,8 @@ public:
 	void setPrimaryEventHandler(LEvent event, const Common::String &code);
 	void resolveScriptEvent(LingoEvent &event);
 	void processEvent(LEvent event, int targetId = 0);
+	void processFrameScriptEvent(LEvent event);
+	void runEventQueue(Common::Queue<LingoEvent> &queue);
 	void queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targetId = 0, Common::Point pos = Common::Point(-1, -1));
 	bool clickedSpriteIsGone();
 	void applyPendingDrag();

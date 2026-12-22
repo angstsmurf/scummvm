@@ -840,6 +840,19 @@ void Movie::queueInputEvent(LEvent event, int targetId, Common::Point pos) {
 		return;
 	}
 
+	if (event == kEventKeyDown) {
+		// The event can wait while a handler runs, and more keys can come
+		// in meanwhile. "the key" has to be that of the event being sent.
+		Common::Queue<LingoEvent> queue;
+		for (queueEvent(queue, event, targetId, pos); !queue.empty(); queue.pop()) {
+			LingoEvent &el = queue.front();
+			el.key = _vm->_key;
+			el.keyCode = _vm->_keyCode;
+			_inputEventQueue.push(el);
+		}
+		return;
+	}
+
 	queueEvent(_inputEventQueue, event, targetId, pos);
 }
 
@@ -924,7 +937,19 @@ void Movie::processEvent(LEvent event, int targetId) {
 
 	Common::Queue<LingoEvent> queue;
 	queueEvent(queue, event, targetId);
+	runEventQueue(queue);
+}
 
+// An event for the frame script alone
+void Movie::processFrameScriptEvent(LEvent event) {
+	if (_nextEventId < 0)
+		_nextEventId = 0;
+	Common::Queue<LingoEvent> queue;
+	queue.push(LingoEvent(event, ++_nextEventId, kFrameHandler, false, Common::Point(-1, -1)));
+	runEventQueue(queue);
+}
+
+void Movie::runEventQueue(Common::Queue<LingoEvent> &queue) {
 	// Hold a reference across the dispatch: setCurrentWindow() below drops the
 	// one the engine held, and the handlers we are about to run can close the
 	// window we mean to go back to.
@@ -1062,6 +1087,10 @@ void Lingo::processEvents(Common::Queue<LingoEvent> &queue, bool isInputEvent) {
 		debugC(5, kDebugEvents, "Lingo::processEvents: starting event script (%s, %s, %s, %d)",
 			_eventHandlerTypes[el.event], scriptType2str(el.scriptType), el.scriptId.asString().c_str(), el.channelId
 		);
+		if (el.key >= 0) {
+			_vm->_key = el.key;
+			_vm->_keyCode = el.keyCode;
+		}
 		bool completed = processEvent(el.event, el.scriptType, el.scriptId, el.channelId, el.scriptInstance);
 		movie->_lastEventId[el.event] = el.eventId;
 		if (inputEvent == kEventMouseDown && el.eventHandlerSourceType == kPrimaryHandler)
@@ -1200,6 +1229,26 @@ bool Lingo::processEvent(LEvent event, ScriptType st, CastMemberID scriptId, int
  * Script Instances
  ***********************/
 
+// The frame script gets beginSprite and endSprite too, before the sprites
+// do and with the currentSpriteNum at 0. The movie scripts never get them
+// (T_BEGN01 in D7-unit; not measured in Director 6).
+void Score::sendScriptChannelEvent(LEvent event) {
+	// a go in the endSprite handler ends the same span again
+	if (_scriptChannelScriptInstance.type != OBJECT || _inScriptChannelEvent)
+		return;
+
+	bool prevDis = _disableGoPlayUpdateStage;
+	bool prevSending = _sendingBeginOrPrepare;
+	_disableGoPlayUpdateStage = true;
+	if (event == kEventBeginSprite)
+		_sendingBeginOrPrepare = true;
+	_inScriptChannelEvent = true;
+	_movie->processFrameScriptEvent(event);
+	_inScriptChannelEvent = false;
+	_disableGoPlayUpdateStage = prevDis;
+	_sendingBeginOrPrepare = prevSending;
+}
+
 void Score::killScriptInstances(int frameNum) {
 	if (_version < kFileVer600) // No-op for early Directors
 		return;
@@ -1210,6 +1259,7 @@ void Score::killScriptInstances(int frameNum) {
 	    (frameNum < _currentFrame->_mainChannels.scriptSpriteInfo.startFrame ||
 	    frameNum > _currentFrame->_mainChannels.scriptSpriteInfo.endFrame)) {
 		if (_scriptChannelScriptInstance.type == OBJECT) {
+			sendScriptChannelEvent(kEventEndSprite);
 			_scriptChannelScriptInstance = Datum();
 			debugC(1, kDebugLingoExec, "Score::killScriptInstances(): Killed script instances for script channel. frame %d [%d-%d]",
 				frameNum,
@@ -1334,21 +1384,25 @@ void Score::createScriptInstances(int frameNum) {
 		// song choice loops in the frame script of frame 11). Director
 		// still runs the frame's script member.
 		if (mainChannels.actionId.member == 0) {
+			sendScriptChannelEvent(kEventEndSprite);
 			_scriptChannelScriptInstance = Datum();
 			_scriptChannelScriptMember = CastMemberID();
 		} else if (_scriptChannelScriptInstance.type != OBJECT || _scriptChannelScriptMember != mainChannels.actionId) {
 			debugC(1, kDebugLingoExec, "Score::createScriptInstances(): Creating script instance for spanless script channel, %s",
 				mainChannels.actionId.asString().c_str());
+			sendScriptChannelEvent(kEventEndSprite);
 			BehaviorElement behavior;
 			behavior.memberID = mainChannels.actionId;
 			_scriptChannelScriptInstance = createScriptInstance(&behavior);
 			_scriptChannelScriptMember = mainChannels.actionId;
+			sendScriptChannelEvent(kEventBeginSprite);
 		}
 	} else if (frameNum >= mainChannels.scriptSpriteInfo.startFrame &&
 	    frameNum <= mainChannels.scriptSpriteInfo.endFrame) {
 
 		// We have no instantiated script, or one left by a spanless frame
 		if (_scriptChannelScriptInstance.type != OBJECT || !_scriptChannelScriptMember.isNull()) {
+			sendScriptChannelEvent(kEventEndSprite);
 			_scriptChannelScriptInstance = Datum();
 			_scriptChannelScriptMember = CastMemberID();
 			if (mainChannels.behaviors.size() > 0) {
@@ -1356,6 +1410,7 @@ void Score::createScriptInstances(int frameNum) {
 					mainChannels.scriptSpriteInfo.startFrame,
 					mainChannels.scriptSpriteInfo.endFrame);
 				_scriptChannelScriptInstance = createScriptInstance(&mainChannels.behaviors[0]);
+				sendScriptChannelEvent(kEventBeginSprite);
 			}
 		}
 	}

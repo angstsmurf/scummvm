@@ -192,14 +192,19 @@
 #include "director/lingo/xlibs/x/xsoundxfcn.h"
 #include "director/lingo/xlibs/x/xwin.h"
 #include "director/lingo/xlibs/y/yasix.h"
+#include "director/lingo/xtras/a/actimectrl.h"
+#include "director/lingo/xtras/a/actkey.h"
+#include "director/lingo/xtras/a/amplitude.h"
 #include "director/lingo/xtras/a/audio.h"
 #include "director/lingo/xtras/b/border.h"
 #include "director/lingo/xtras/b/budapi.h"
 #include "director/lingo/xtras/c/cpuxtra.h"
+#include "director/lingo/xtras/d/directos.h"
 #include "director/lingo/xtras/d/directsound.h"
 #include "director/lingo/xtras/d/displayres.h"
 #include "director/lingo/xtras/d/dmfade.h"
 #include "director/lingo/xtras/d/dmmwindow.h"
+#include "director/lingo/xtras/d/dmpack1.h"
 #include "director/lingo/xtras/d/datetime.h"
 #include "director/lingo/xtras/f/fileflex.h"
 #include "director/lingo/xtras/f/fileutil.h"
@@ -314,7 +319,10 @@ static const struct XLibProto {
 	int type;
 	int version;
 } xlibs[] = {
+	XLIBDEF(ActImeCtrlXtra,		kXtraObj,		800),	// D10
+	XLIBDEF(ActKeyXtra,			kXtraObj,		800),	// D10
 	XLIBDEF(AiffXObj,			kXObj,			400),	// D4
+	XLIBDEF(AmplitudeXtra,		kXtraObj,		800),	// D10
 	XLIBDEF(AppleCDXObj,		kXObj,			300),	// D3
 	XLIBDEF(AskUser,			kXObj,			400),	// D4
 	XLIBDEF(AudioXtra,			kXtraObj,					500),	// D5
@@ -342,9 +350,11 @@ static const struct XLibProto {
 	XLIBDEF(DmFadeXtra,				kXtraObj,					500),	// D5
 	XLIBDEF(DateUtilXObj,		kXObj,			400),	// D4
 	XLIBDEF(DmmWindowXtra,		kXtraObj,		500),	// D8
+	XLIBDEF(DmPack1Xtra,		kXtraObj,		800),	// D10
 	XLIBDEF(DeveloperStack,		kXObj,			300),	// D3
 	XLIBDEF(DialogsXObj,		kXObj,			400),	// D4
 	XLIBDEF(DirUtilXObj,		kXObj,			400),	// D4
+	XLIBDEF(DirectOSXtra,		kXtraObj,		800),	// D10
 	XLIBDEF(DirectsoundXtra,	kXtraObj,		500),	// D5
 	XLIBDEF(DoListXCMD,			kXObj,			200),	// D2
 	XLIBDEF(DisplayResXtra,			kXtraObj,					500),	// D5
@@ -1010,6 +1020,9 @@ const TheEntity *TopLevelObject::findEntity(const Common::String &propName) {
 			name = "moviePath";
 		else if (propName.equalsIgnoreCase("name"))
 			name = "movieName";
+	} else if (getName().equalsIgnoreCase("_system")) {
+		if (propName.equalsIgnoreCase("environmentPropList"))
+			name = "environment";
 	}
 	if (g_lingo->_theEntities.contains(name))
 		return g_lingo->_theEntities[name];

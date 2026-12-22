@@ -298,6 +298,9 @@ public:
 	// system queue until the frame loop next takes input, so a transition
 	// played in the meantime still sees it (see Window::checkTransitionAbort).
 	bool _keyHeldByLingo = false;
+	// The keys that are down, by ScummVM key code
+	Common::HashMap<int, bool> _heldKeys;
+	bool isKeyHeld(int keycode) const { return _heldKeys.contains(keycode); }
 	// Queued input from the UnitTest XObject, delivered once due (in getMillis() time)
 	struct PostedEvent {
 		uint32 due;

@@ -155,7 +155,9 @@ static const struct FuncDescr {
 	{ LC::cb_objectfieldassign, "cb_objectfieldassign", "s" },
 	{ LC::cb_objectfieldpush, "cb_objectfieldpush", "s" },
 	{ LC::cb_toplevelproppush, "cb_toplevelproppush", "N" },
+	{ LC::cb_newobj, "cb_newobj", "N" },
 	{ LC::cb_varrefpush,	"cb_varrefpush",	"s" },
+	{ LC::cb_v4varrefpush,	"cb_v4varrefpush",	"i" },
 	{ LC::cb_theassign,		"cb_theassign",		"s" },
 	{ LC::cb_theassign2,	"cb_theassign2",	"s" },
 	{ LC::cb_thepush,		"cb_thepush",		"s" },
@@ -1750,7 +1752,10 @@ void LC::call(const Common::String &name, int nargs, bool allowRetVal) {
 				}
 				return;
 			}
-			firstArg = g_lingo->_state->stack[g_lingo->_state->stack.size() - nargs] = firstArg.eval();
+			firstArg = firstArg.eval();
+			// getPropRef makes a chunk of the variable itself
+			if (!name.equalsIgnoreCase("getPropRef"))
+				g_lingo->_state->stack[g_lingo->_state->stack.size() - nargs] = firstArg;
 		}
 
 		// Script/Xtra method call
@@ -1972,7 +1977,9 @@ void LC::call(const Symbol &funcSym, int nargs, bool allowRetVal) {
 			g_lingo->_state->me = target;
 
 			// WORKAROUND: m_Perform needs to know if value should be returned or not (to create a new context frames for handles)
-			if (funcSym.name->equals("perform"))
+			// The same goes for _movie.call(...), _movie.sendSprite(...) and the like
+			if (funcSym.name->equals("perform") || funcSym.u.bltin == LB::b_call ||
+					funcSym.u.bltin == LB::b_sendSprite || funcSym.u.bltin == LB::b_sendAllSprites)
 				g_lingo->push(Datum(allowRetVal));
 
 			(*funcSym.u.bltin)(nargs);

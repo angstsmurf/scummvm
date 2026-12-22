@@ -43,12 +43,17 @@ public:
 	void writeCastData(Common::SeekableWriteStream *writeStream) override;
 	bool canWriteCastData() override;
 
+	// The built-in transition to play for this member
+	TransitionType getPlayedType() const;
+	uint8 getPlayedChunkSize() const;
+
 	uint8 _transTime;
 	TransitionType _transType;
 	uint16 _durationMillis;
 	uint8 _flags;
 	uint8 _chunkSize;
 	bool _area;
+	Common::String _xtraName;	// Of a transition Xtra, e.g. "dmwiperight"
 };
 
 } // End of namespace Director

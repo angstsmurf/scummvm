@@ -122,6 +122,7 @@ struct PArray {
 
 struct FArray {
 	bool _sorted;
+	int _spriteNum = 0; // The sprite, when this is its scriptInstanceList
 	DatumArray arr;
 
 	FArray() : _sorted(false) {}
@@ -307,6 +308,9 @@ struct LingoEvent {
 	Common::Point mousePos;
 	int behaviorIndex;
 	AbstractObject *scriptInstance;
+	// The key of a keyDown event, or -1
+	int key = -1;
+	int keyCode = 0;
 
 	LingoEvent(LEvent e, int ei, ScriptType st, bool pass, CastMemberID si = CastMemberID(), Common::Point mp = Common::Point(-1, -1), int bi = -1) {
 		event = e;

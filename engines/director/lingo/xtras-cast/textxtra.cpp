@@ -554,6 +554,9 @@ static uint16 fontIdForName(Cast *cast, const Common::String &fontName) {
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
 	if (fontName.empty())
 		return 1;
+	int japaneseFont = registerJapaneseWinFont(fontName);
+	if (japaneseFont != -1)
+		return japaneseFont;
 	Common::String name = substituteFontMember(mapWindowsFont(cast, fontName));
 	int id = fontMan->getFontIdByName(name);
 	// getFontIdByName answers 1 for unknown names too
@@ -588,7 +591,7 @@ Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 			r = cr * 0x101;
 			g = cg * 0x101;
 			b = cb * 0x101;
-		} else if (!r && !g && !b) {
+		} else if (!r && !g && !b && !run.ownColor) {
 			// Black text takes the sprite's foreground colour
 			// (Bad Milk's grey "skip intro")
 			r = sr * 0x101;
@@ -712,6 +715,7 @@ bool TextXtraCastMember::hasField(int field) {
 	switch (field) {
 	case kTheColor:
 	case kTheEditable:
+	case kTheForeColor:
 	case kTheText:
 	case kTheTextFont:
 	case kTheTextSize:
@@ -726,6 +730,26 @@ bool TextXtraCastMember::hasField(int field) {
 static const char *const kSlantNames[] = {
 	"bold", "italic", "underline", "outline", "shadow", "condense", "extend"
 };
+
+static Datum slantToList(byte slant) {
+	// D7 text members answer a list of symbols, [#plain] when unstyled
+	Datum d;
+	d.type = ARRAY;
+	d.u.farr = new FArray;
+	for (int i = 0; i < ARRAYSIZE(kSlantNames); i++) {
+		if (slant & (1 << i)) {
+			Datum s = Datum(Common::String(kSlantNames[i]));
+			s.type = SYMBOL;
+			d.u.farr->arr.push_back(s);
+		}
+	}
+	if (d.u.farr->arr.empty()) {
+		Datum s(Common::String("plain"));
+		s.type = SYMBOL;
+		d.u.farr->arr.push_back(s);
+	}
+	return d;
+}
 
 Datum TextXtraCastMember::getField(int field) {
 	Datum d;
@@ -757,25 +781,12 @@ Datum TextXtraCastMember::getField(int field) {
 	case kTheTextSize:
 		d = firstRun().fontSize;
 		break;
-	case kTheTextStyle: {
-		// D7 text members answer a list of symbols, [#plain] when unstyled
-		byte slant = firstRun().slant;
-		d.type = ARRAY;
-		d.u.farr = new FArray;
-		for (int i = 0; i < ARRAYSIZE(kSlantNames); i++) {
-			if (slant & (1 << i)) {
-				Datum s = Datum(Common::String(kSlantNames[i]));
-				s.type = SYMBOL;
-				d.u.farr->arr.push_back(s);
-			}
-		}
-		if (d.u.farr->arr.empty()) {
-			Datum s(Common::String("plain"));
-			s.type = SYMBOL;
-			d.u.farr->arr.push_back(s);
-		}
+	case kTheForeColor:
+		d = getChunkField(field, 0, 0);
 		break;
-	}
+	case kTheTextStyle:
+		d = slantToList(firstRun().slant);
+		break;
 	default:
 		d = CastMember::getField(field);
 		break;
@@ -823,6 +834,12 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 			_color = Datum(ColorRef(CLIP(d.asInt(), 0, 255)));
 		}
 		setModified(true);
+		return;
+	case kTheForeColor:
+		// A palette index, for the whole text
+		firstRun();
+		_html.clear();
+		setRunColor(Datum(ColorRef(CLIP(d.asInt(), 0, 255))), 0, _runs.size());
 		return;
 	case kTheEditable:
 		if (_editable != (d.asInt() != 0)) {
@@ -897,6 +914,118 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 	}
 
 	CastMember::setField(field, d);
+}
+
+// The number of the run that starts at a character, split off if need be
+uint TextXtraCastMember::splitRunAt(uint32 offset) {
+	for (uint i = 0; i < _runs.size(); i++) {
+		if (_runs[i].offset == offset)
+			return i;
+		if (_runs[i].offset > offset) {
+			TextXtra::StyleRun run = _runs[i - 1];
+			run.offset = offset;
+			_runs.insert_at(i, run);
+			return i;
+		}
+	}
+	TextXtra::StyleRun run = _runs.back();
+	run.offset = offset;
+	_runs.push_back(run);
+	return _runs.size() - 1;
+}
+
+// Colour the runs from .. to - 1
+void TextXtraCastMember::setRunColor(const Datum &color, uint from, uint to) {
+	byte r, g, b;
+	if (_color.type == COLORREF) {
+		// The colour of the member so far becomes that of its runs
+		_color.u.color->getRGB(r, g, b);
+		for (auto &run : _runs) {
+			run.r = r * 0x101;
+			run.g = g * 0x101;
+			run.b = b * 0x101;
+			run.ownColor = true;
+		}
+		_color = Datum();
+	}
+	color.u.color->getRGB(r, g, b);
+	for (uint i = from; i < to && i < _runs.size(); i++) {
+		_runs[i].r = r * 0x101;
+		_runs[i].g = g * 0x101;
+		_runs[i].b = b * 0x101;
+		_runs[i].ownColor = true;
+	}
+	setModified(true);
+}
+
+bool TextXtraCastMember::hasChunkField(int field) {
+	switch (field) {
+	case kTheColor:
+	case kTheForeColor:
+	case kTheTextFont:
+	case kTheTextSize:
+	case kTheTextStyle:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// Answers the style of the first character
+Datum TextXtraCastMember::getChunkField(int field, int start, int end) {
+	firstRun();
+	uint i = 0;
+	while (i + 1 < _runs.size() && (int)_runs[i + 1].offset <= start)
+		i++;
+	const TextXtra::StyleRun &run = _runs[i];
+
+	switch (field) {
+	case kTheColor:
+		if (_color.type == COLORREF)
+			return _color.clone();
+		return Datum(ColorRef(run.r >> 8, run.g >> 8, run.b >> 8));
+	case kTheForeColor:
+		if (_color.type == COLORREF)
+			return Datum(_color.u.color->getPaletteIndex());
+		return Datum(ColorRef(run.r >> 8, run.g >> 8, run.b >> 8).getPaletteIndex());
+	case kTheTextFont:
+		return Datum(run.fontName);
+	case kTheTextSize:
+		return Datum((int)run.fontSize);
+	case kTheTextStyle:
+		return slantToList(run.slant);
+	default:
+		return Datum();
+	}
+}
+
+bool TextXtraCastMember::setChunkField(int field, int start, int end, const Datum &d) {
+	firstRun();
+	start = MAX(start, 0);
+	end = MIN<int>(end, _text.size());
+	if (!hasChunkField(field) || start >= end)
+		return false;
+
+	_html.clear();
+	uint from = splitRunAt(start);
+	uint to = ((uint32)end < _text.size()) ? splitRunAt(end) : _runs.size();
+
+	if (field == kTheColor || field == kTheForeColor) {
+		setRunColor(d.type == COLORREF ? d : Datum(ColorRef(CLIP(d.asInt(), 0, 255))), from, to);
+		return true;
+	}
+
+	for (uint i = from; i < to; i++) {
+		if (field == kTheTextFont)
+			_runs[i].fontName = d.asString();
+		else if (field == kTheTextSize)
+			_runs[i].fontSize = d.asInt();
+		else
+			_runs[i].slant = parseSlant(d);
+	}
+	fitHeight();
+	setModified(true);
+	return true;
 }
 
 // HTML import and export, as the HTML property and linked .htm files do it

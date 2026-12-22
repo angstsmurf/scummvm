@@ -505,7 +505,7 @@ void DirectorSound::startStream(Audio::AudioStream *stream, int soundChannel) {
 		debugC(5, kDebugSound, "DirectorSound::startStream(): channel %d starts after %d ms", soundChannel, channel->startDelay);
 	}
 
-	_mixer->playStream(Audio::Mixer::kSFXSoundType, &channel->handle, stream, -1, mixerVolume(channel->volume));
+	_mixer->playStream(Audio::Mixer::kSFXSoundType, &channel->handle, stream, -1, mixerVolume(channel->volume), channel->pan * 127 / 100);
 	channel->originalRate = (int)_mixer->getChannelRate(channel->handle);
 	if (channel->pitchShiftPercent != 100)
 		_mixer->setChannelRate(channel->handle, channel->originalRate * channel->pitchShiftPercent / 100);
@@ -1562,6 +1562,17 @@ void DirectorSound::setChannelBalance(int channel, int8 balance) {
 	_mixer->setChannelBalance(_channels[channel]->handle, balance);
 }
 
+int DirectorSound::getChannelPan(int channel) {
+	return assertChannel(channel) ? _channels[channel]->pan : 0;
+}
+
+void DirectorSound::setChannelPan(int channel, int pan) {
+	if (!assertChannel(channel))
+		return;
+	_channels[channel]->pan = pan;
+	setChannelBalance(channel, pan * 127 / 100);
+}
+
 int8 DirectorSound::getChannelBalance(int channel) {
 	if (!assertChannel(channel))
 		return 0;
@@ -2205,15 +2216,25 @@ Audio::AudioStream *MoaStreamDecoder::getAudioStream(bool looping, bool forPuppe
 	if (!_stream)
 		return nullptr;
 
-	// Make sure we're at the start of the stream
+	// Each player reads its own copy: the member can be playing already, in
+	// this channel or another, and the mixer reads from its own thread
 	_stream->seek(0, SEEK_SET);
+	Common::SeekableReadStream *copy = _stream->readStream(_stream->size());
 
 	Audio::RewindableAudioStream *stream = nullptr;
-	if (_format.equalsIgnoreCase("kMoaCfFormat_AIFF")) {
-		stream = Audio::makeAIFFStream(_stream, DisposeAfterUse::NO);
+	if (_format.equalsIgnoreCase("kMoaCfFormat_AIFF") || _format.equalsIgnoreCase("MoaCfFormat_AIFF")) {
+		stream = Audio::makeAIFFStream(copy, DisposeAfterUse::YES);
+	} else if (_format.equalsIgnoreCase("MoaCfFormat_MPEG3")) {
+		// Bare MP3 frames (Tokimemo GS Typing's music)
+#ifdef USE_MAD
+		stream = Audio::makeMP3Stream(copy, DisposeAfterUse::YES);
+#else
+		warning("MoaStreamDecoder: MP3 support not compiled in");
+		delete copy;
+#endif
 	} else {
 		warning("Unsupported Moa stream type '%s'", _format.c_str());
-		delete _stream;
+		delete copy;
 	}
 
 	if (stream) {

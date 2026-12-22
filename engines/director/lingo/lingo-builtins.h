@@ -49,6 +49,7 @@ void b_numToChar(int nargs);
 void b_offset(int nargs);
 void b_string(int nargs);
 
+void setInstanceSpriteNum(int spriteNum, const Datum &instance);
 void b_add(int nargs);
 void b_addAt(int nargs);
 void b_addProp(int nargs);
@@ -152,6 +153,7 @@ void b_cancelIdleLoad(int nargs);
 void b_continue(int nargs);
 void b_dontPassEvent(int nargs);
 void b_delay(int nargs);
+void b_delete(int nargs);
 void b_do(int nargs);
 void b_finishIdleLoad(int nargs);
 void b_go(int nargs);
@@ -207,6 +209,7 @@ void b_beep(int nargs);
 void b_mci(int nargs);
 void b_mciwait(int nargs);
 void b_sound(int nargs);
+void b_keyPressed(int nargs);
 void b_timeout(int nargs);
 void b_soundBusy(int nargs);
 

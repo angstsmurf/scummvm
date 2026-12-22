@@ -1649,6 +1649,16 @@ void Lingo::setTheEntity(int entity, Datum &id, int field, Datum &d) {
 	case kTheTimeoutLength:
 		movie->_timeOutLength = d.asInt();
 		break;
+	case kTheTimeoutList:
+		// "the timeoutList = []" ends all timeout objects
+		if (d.type == ARRAY) {
+			_timeoutObjects.clear();
+			for (auto &it : d.u.farr->arr) {
+				if (it.type == OBJECT)
+					_timeoutObjects.push_back(it);
+			}
+		}
+		break;
 	case kTheTimeoutMouse:
 		movie->_timeOutMouse = d.asInt();
 		break;
@@ -2003,6 +2013,7 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 	case kTheScriptInstanceList:
 		// The live list: add() on it attaches a behavior to the sprite
 		d = channel->_scriptInstanceList;
+		d.u.farr->_spriteNum = id;
 		break;
 	case kTheScriptNum:
 		if (g_director->getVersion() >= 600) {
@@ -2473,6 +2484,8 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 			// Copy first: d may be this sprite's own list
 			Common::Array<Datum> instances = d.u.farr->arr;
 			channel->scriptInstances() = instances;
+			for (auto &it : instances)
+				LB::setInstanceSpriteNum(id, it);
 		} else {
 			g_lingo->lingoError("Lingo::setTheSprite(): scriptInstanceList must be a list, not %s", d.type2str());
 		}
@@ -2867,17 +2880,17 @@ Datum Lingo::getTheChunk(Datum &chunk, int field) {
 		g_lingo->lingoError("Lingo::getTheChunk(): %s not found", memberID.asString().c_str());
 		return d;
 	}
-	if (member->_type != kCastText) {
+	if (member->_type != kCastText && !member->hasChunkField(field)) {
 		g_lingo->lingoError("Lingo::getTheChunk(): %s is not a field", memberID.asString().c_str());
 		return d;
 	}
 
-	if (!((TextCastMember *)member)->hasChunkField(field)) {
+	if (!member->hasChunkField(field)) {
 		warning("Lingo::getTheChunk(): %s has no chunk property '%s'", memberID.asString().c_str(), field2str(field));
 		return d;
 	}
 
-	d = ((TextCastMember *)member)->getChunkField(field, start, end);
+	d = member->getChunkField(field, start, end);
 
 	return d;
 }
@@ -2914,17 +2927,17 @@ void Lingo::setTheChunk(Datum &chunk, int field, Datum &d) {
 		g_lingo->lingoError("Lingo::setTheChunk(): %s not found", memberID.asString().c_str());
 		return;
 	}
-	if (member->_type != kCastText) {
+	if (member->_type != kCastText && !member->hasChunkField(field)) {
 		g_lingo->lingoError("Lingo::setTheChunk(): %s is not a field", memberID.asString().c_str());
 		return;
 	}
 
-	if (!((TextCastMember *)member)->hasChunkField(field)) {
+	if (!member->hasChunkField(field)) {
 		warning("Lingo::setTheChunk(): %s has no chunk property '%s'", memberID.asString().c_str(), field2str(field));
 		return;
 	}
 
-	((TextCastMember *)member)->setChunkField(field, start, end, d);
+	member->setChunkField(field, start, end, d);
 }
 
 // The Xtra member shown by a sprite: asset Xtras add sprite properties.
@@ -2946,8 +2959,32 @@ static CastMember *spriteXtraMember(const Datum &sprite) {
 	return nullptr;
 }
 
+static int getChunkFieldByName(const Common::String &propName) {
+	static const struct {
+		const char *name;
+		int field;
+	} fields[] = {
+		{ "color", kTheColor }, { "foreColor", kTheForeColor },
+		{ "font", kTheTextFont }, { "fontSize", kTheTextSize }, { "fontStyle", kTheTextStyle },
+		{ "textFont", kTheTextFont }, { "textSize", kTheTextSize }, { "textStyle", kTheTextStyle },
+	};
+	for (auto &f : fields)
+		if (propName.equalsIgnoreCase(f.name))
+			return f.field;
+	return kTheNOField;
+}
+
 void Lingo::getObjectProp(Datum &obj, Common::String &propName) {
 	Datum d;
+	// "the string of" any value is what string() makes of it, script instances
+	// and points included (measured in Director 8.5)
+	if (_vm->getVersion() >= 800 && propName.equalsIgnoreCase("string") &&
+			((obj.type == OBJECT && !obj.u.obj->hasProp(propName)) ||
+			 obj.type == POINT || obj.type == RECT || obj.type == COLORREF)) {
+		push(obj);
+		LC::call(_builtinFuncs["string"], 1, true);
+		return;
+	}
 	if (obj.type == OBJECT) {
 		if (obj.u.obj->hasProp(propName)) {
 			d = obj.u.obj->getProp(propName);
@@ -2968,6 +3005,9 @@ void Lingo::getObjectProp(Datum &obj, Common::String &propName) {
 		int index = LC::compareArrays(LC::eqData, obj, propName, true).u.i;
 		if (index > 0) {
 			d = obj.u.parr->arr[index - 1].v;
+		} else if (propName.equalsIgnoreCase("count")) {
+			// A property of that name goes first (measured in Director MX 2004)
+			d = Datum((int)obj.u.parr->arr.size());
 		}
 		g_lingo->push(d);
 		g_debugger->propReadHook(propName);
@@ -3148,6 +3188,14 @@ void Lingo::getObjectProp(Datum &obj, Common::String &propName) {
 		}
 		g_lingo->push(d);
 		return;
+	} else if (obj.type == CHUNKREF) {
+		// member("x").char[1..3].foreColor
+		int field = getChunkFieldByName(propName);
+		if (field != kTheNOField) {
+			d = getTheChunk(obj, field);
+			g_lingo->push(d);
+			return;
+		}
 	}
 
 	if (_builtinFuncs.contains(propName) && _builtinFuncs[propName].nargs == 1) {
@@ -3320,6 +3368,8 @@ void Lingo::setObjectProp(Datum &obj, Common::String &propName, Datum &val) {
 		} else {
 			g_lingo->lingoError("Lingo::setObjectProp(): sprite has no property '%s'", propName.c_str());
 		}
+	} else if (obj.type == CHUNKREF && getChunkFieldByName(propName) != kTheNOField) {
+		setTheChunk(obj, getChunkFieldByName(propName), val);
 	} else {
 		g_lingo->lingoError("Lingo::setObjectProp: Invalid object: %s", obj.asString(true).c_str());
 	}
@@ -3359,6 +3409,8 @@ Datum Lingo::getTheEnvironment() {
 	addListProp(d, "uiLanguage", Datum(Common::String("English")));
 	addListProp(d, "osLanguage", Datum(Common::String("English")));
 	addListProp(d, "productBuildVersion", getTheEntity(kTheProductVersion, noId, kTheNOField));
+	if (_vm->getVersion() >= 1000)
+		addListProp(d, "osVersion", Datum(Common::String(_vm->getPlatform() == Common::kPlatformWindows ? "Windows XP,5,1,148,2,Service Pack 3" : "Macintosh OS 10.4.11")));
 	return d;
 }
 

@@ -89,7 +89,7 @@ static const BuiltinProto builtins[] = {
 	{ "addAt",			LB::b_addAt,		3, 3, 400, HBLTIN_LIST },	//			D4 h
 	{ "addProp",		LB::b_addProp,		3, 3, 400, HBLTIN_LIST },	//			D4 h
 	{ "append",			LB::b_append,		2, 2, 400, HBLTIN_LIST },	//			D4 h
-	{ "count",			LB::b_count,		1, 1, 400, FBLTIN_LIST },	//			D4 f
+	{ "count",			LB::b_count,		1, 2, 400, FBLTIN_LIST },	//			D4 f
 	{ "deleteAll",		LB::b_deleteAll,	1, 1, 700, HBLTIN_LIST },	//					D7 h
 	{ "deleteAt",		LB::b_deleteAt,		2, 2, 400, HBLTIN_LIST },	//			D4 h
 	{ "deleteOne",		LB::b_deleteOne,	2, 2, 400, HBLTIN_LIST },	//			D4 h, documented in D5
@@ -138,6 +138,7 @@ static const BuiltinProto builtins[] = {
 	{ "continue",		LB::b_continue,		0, 0, 200, CBLTIN },	// D2 c
 	{ "dontPassEvent",	LB::b_dontPassEvent,0, 0, 200, CBLTIN },	// D2 c
 	{ "delay",	 		LB::b_delay,		1, 1, 200, CBLTIN },	// D2 c
+	{ "delete",			LB::b_delete,		1, 1, 800, CBLTIN },	//								D8 c
 	{ "do",		 		LB::b_do,			1, 1, 200, CBLTIN },	// D2 c
 	{ "finishIdleLoad",	LB::b_finishIdleLoad,1,1, 500, CBLTIN },	//				D5 c
 	{ "go",		 		LB::b_go,			1, 2, 200, CBLTIN },	// D2 c
@@ -252,7 +253,8 @@ static const BuiltinProto builtins[] = {
 	{ "isPastCuePoint",LB::b_isPastCuePoint,2, 2, 600, FBLTIN },	// 					D6 f
 	{ "mci",	 		LB::b_mci,			1, 1, 300, CBLTIN },	//		D3.1 c
 	{ "mciwait",		LB::b_mciwait,		1, 1, 300, CBLTIN },	//		D3.1 c
-	{ "timeout",		LB::b_timeout,		1, 1, 700, FBLTIN },	//							D7 f
+	{ "keyPressed",		LB::b_keyPressed,	0, 1, 700, FBLTIN },	//							D7 f
+	{ "timeout",		LB::b_timeout,		0, 1, 700, FBLTIN },	//							D7 f
 	{ "sound",			LB::b_sound,		1, 3, 300, HBLTIN },	//		D3 c, D7 f
 	{ "soundBusy",		LB::b_soundBusy,	1, 1, 300, FBLTIN },	//		D3 f
 	// Constants
@@ -878,11 +880,29 @@ void LB::b_value(int nargs) {
 ///////////////////
 // Lists
 ///////////////////
+void LB::setInstanceSpriteNum(int spriteNum, const Datum &instance) {
+	// D10 gives an object without a "property spriteNum" of its own one when
+	// Lingo puts it in a sprite's scriptInstanceList. It keeps the first
+	// sprite's number, also after leaving the list. In D8.5 there is none.
+	if (!spriteNum || g_director->getVersion() < 1000 || instance.type != OBJECT || instance.u.obj->getObjType() != kScriptObj)
+		return;
+
+	ScriptContext *ctx = static_cast<ScriptContext *>(instance.u.obj);
+	if (ctx->isDisposed() || ctx->_spriteNum)
+		return;
+	for (auto &name : ctx->getPropertyNames()) {
+		if (name.equalsIgnoreCase("spriteNum"))
+			return;
+	}
+	ctx->setProp("spriteNum", Datum(spriteNum), true);
+}
+
 void LB::b_add(int nargs) {
 	Datum value = g_lingo->pop();
 	Datum list = g_lingo->pop();
 
 	TYPECHECK(list, ARRAY);
+	setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 
 	// If the list is sorted, keep the sort
 	if (list.u.farr->_sorted) {
@@ -913,6 +933,7 @@ void LB::b_addAt(int nargs) {
 	TYPECHECK2(indexD, INT, FLOAT);
 	int index = indexD.asInt();
 	TYPECHECK(list, ARRAY);
+	setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 
 	int size = list.u.farr->arr.size();
 	if (index > size) {
@@ -954,15 +975,42 @@ void LB::b_append(int nargs) {
 	Datum list = g_lingo->pop();
 
 	TYPECHECK(list, ARRAY);
+	setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 
 	list.u.farr->arr.push_back(value);
 	list.u.farr->_sorted = false;		// Drop the sorted flag
 }
 
 void LB::b_count(int nargs) {
+	Datum prop = (nargs > 1) ? g_lingo->pop() : Datum();
 	Datum list = g_lingo->pop();
 	Datum result;
 	result.type = INT;
+
+	// Dot syntax: member(n).line.count is count(member(n), #line), and
+	// vObject.vList.count is count(vObject, #vList). Other surplus arguments
+	// are ignored.
+	if (g_director->getVersion() >= 700 && prop.type == SYMBOL) {
+		if (list.type == STRING || list.isRef()) {
+			static const struct { const char *name; ChunkType type; } chunkTypes[] = {
+				{ "char", kChunkChar }, { "word", kChunkWord }, { "item", kChunkItem }, { "line", kChunkLine }
+			};
+			for (auto &it : chunkTypes) {
+				if (prop.u.s->equalsIgnoreCase(it.name)) {
+					g_lingo->push(LC::lastChunk(it.type, list).u.cref->startChunk);
+					return;
+				}
+			}
+		}
+		if (list.isVarRef())
+			list = list.eval();
+		if (list.type == OBJECT ? list.u.obj->hasProp(*prop.u.s) :
+				list.type == PARRAY && LC::compareArrays(LC::eqData, list, prop, true).u.i > 0) {
+			Common::String propName = *prop.u.s;
+			g_lingo->getObjectProp(list, propName);
+			list = g_lingo->pop();
+		}
+	}
 
 	switch (list.type) {
 	case ARRAY:
@@ -1335,6 +1383,8 @@ void LB::b_getPropRef(int nargs) {
 		}
 	}
 
+	if (src.isVarRef())
+		src = src.eval();
 	g_lingo->getObjectProp(src, propName);
 	Datum list = g_lingo->pop();
 
@@ -1672,6 +1722,7 @@ void LB::b_setAt(int nargs) {
 
 	switch (list.type) {
 	case ARRAY:
+		setInstanceSpriteNum(list.u.farr->_spriteNum, value);
 		if ((uint)index <= list.u.farr->arr.size()) {
 			list.u.farr->arr[index - 1] = value;
 		} else {
@@ -2175,6 +2226,11 @@ void LB::b_nothing(int nargs) {
 void LB::b_delay(int nargs) {
 	Datum d = g_lingo->pop();
 	g_director->getCurrentMovie()->getScore()->setDelay(d.asInt());
+}
+
+// delete vText.char[1] in D8: the chunk comes as a reference
+void LB::b_delete(int nargs) {
+	LC::c_delete();
 }
 
 void LB::b_do(int nargs) {
@@ -3836,10 +3892,20 @@ void LB::b_puppetTransition(int nargs) {
 	case 1:
 		{
 			Datum d = g_lingo->pop();
+			// A transition member can be given by its name alone
+			// (Tokimemo GS Typing)
+			if (g_director->getVersion() >= 700 && d.type == STRING) {
+				CastMemberID castId = stage->getCurrentMovie()->getCastMemberIDByNameAndType(*d.u.s, 0, kCastTransition);
+				if (castId.member <= 0) {
+					warning("b_puppetTransition: no transition member '%s'", d.u.s->c_str());
+					return;
+				}
+				d = Datum(castId);
+			}
 			if (d.type == CASTREF) {
 				CastMemberID castId = d.asMemberID();
 				CastMember *cast = stage->getCurrentMovie()->getCastMember(castId);
-				if (cast->_type == kCastTransition) {
+				if (cast && cast->_type == kCastTransition) {
 					tcast = (TransitionCastMember *)cast;
 				} else {
 					warning("b_puppetTransition: expected transition cast member");
@@ -3862,7 +3928,7 @@ void LB::b_puppetTransition(int nargs) {
 		stage->_puppetTransition = nullptr;
 	}
 	if (tcast) {
-		stage->_puppetTransition = new TransParams(tcast->_durationMillis, tcast->_area, tcast->_chunkSize, tcast->_transType);
+		stage->_puppetTransition = new TransParams(tcast->_durationMillis, tcast->_area, tcast->getPlayedChunkSize(), tcast->getPlayedType());
 	} else {
 		stage->_puppetTransition = new TransParams(duration, area, chunkSize, ((TransitionType)type));
 	}
@@ -4702,18 +4768,33 @@ public:
 };
 
 static MethodProto timeoutMethods[] = {
-	{ "new",		TimeoutObject::m_new,		2, 3, 700 },
+	{ "new",		TimeoutObject::m_new,		2, 4, 700 },
 	{ "forget",		TimeoutObject::m_forget,	0, 0, 700 },
 	{ nullptr, nullptr, 0, 0, 0 }
 };
 
-// new(period, #handler {, target})
+// timeout(name).new(period, #handler {, target}), or, in D10,
+// timeout().new(name, period, #handler {, target})
 void TimeoutObject::m_new(int nargs) {
 	Datum me = g_lingo->_state->me;
+	bool named = !static_cast<TimeoutObject *>(me.u.obj)->_timeoutName.empty();
+	if (nargs < (named ? 2 : 3) || nargs > (named ? 3 : 4)) {
+		warning("TimeoutObject::m_new: wrong number of arguments (%d)", nargs);
+		g_lingo->dropStack(nargs);
+		g_lingo->pushVoid();
+		return;
+	}
+
+	Datum target = nargs > (named ? 2 : 3) ? g_lingo->pop() : Datum();
+	Common::String handler = g_lingo->pop().asString();
+	int period = MAX(1, g_lingo->pop().asInt());
+	if (!named)
+		me = Datum(new TimeoutObject(g_lingo->pop().asString()));
+
 	TimeoutObject *timeout = static_cast<TimeoutObject *>(me.u.obj);
-	timeout->_target = nargs > 2 ? g_lingo->pop() : Datum();
-	timeout->_handler = g_lingo->pop().asString();
-	timeout->_period = MAX(1, g_lingo->pop().asInt());
+	timeout->_target = target;
+	timeout->_handler = handler;
+	timeout->_period = period;
 	timeout->_nextTime = g_system->getMillis() + timeout->_period;
 
 	int index = indexOf(timeout->_timeoutName);
@@ -4732,7 +4813,62 @@ void TimeoutObject::m_forget(int nargs) {
 	g_lingo->pushVoid();
 }
 
+// keyPressed(character or key code): whether that key is down. Without an
+// argument it is the same as "the keyPressed".
+void LB::b_keyPressed(int nargs) {
+	if (nargs == 0) {
+		Datum id;
+		id.type = VOID;
+		g_lingo->push(g_lingo->getTheEntity(kTheKeyPressed, id, 0));
+		return;
+	}
+
+	Datum d = g_lingo->pop();
+	bool held = false;
+	if (d.type == INT || d.type == FLOAT) {
+		int code = d.asInt();
+		for (auto &it : g_director->_heldKeys) {
+			if (g_director->_KeyCodes.contains(it._key) && g_director->_KeyCodes[it._key] == code) {
+				held = true;
+				break;
+			}
+		}
+	} else {
+		Common::U32String s = d.asString().decode(Common::kUtf8);
+		int c = s.empty() ? 0 : (int)s[0];
+		switch (c) {
+		case 0:
+			break;
+		case 3:
+			held = g_director->isKeyHeld(Common::KEYCODE_KP_ENTER);
+			break;
+		case 28:
+			held = g_director->isKeyHeld(Common::KEYCODE_LEFT);
+			break;
+		case 29:
+			held = g_director->isKeyHeld(Common::KEYCODE_RIGHT);
+			break;
+		case 30:
+			held = g_director->isKeyHeld(Common::KEYCODE_UP);
+			break;
+		case 31:
+			held = g_director->isKeyHeld(Common::KEYCODE_DOWN);
+			break;
+		default:
+			// The key codes of ScummVM are the characters the keys type, in lower case
+			held = g_director->isKeyHeld(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+			break;
+		}
+	}
+	g_lingo->push(Datum((int)held));
+}
+
 void LB::b_timeout(int nargs) {
+	if (nargs == 0) {
+		// The name comes with new
+		g_lingo->push(Datum(new TimeoutObject("")));
+		return;
+	}
 	Common::String name = g_lingo->pop().asString();
 	int index = TimeoutObject::indexOf(name);
 	if (index >= 0)
@@ -4784,6 +4920,7 @@ public:
 
 	bool hasProp(const Common::String &propName) override {
 		return propName.equalsIgnoreCase("volume") || propName.equalsIgnoreCase("channel") ||
+			propName.equalsIgnoreCase("pan") ||
 			propName.equalsIgnoreCase("status") || propName.equalsIgnoreCase("elapsedTime") ||
 			propName.equalsIgnoreCase("endTime") || propName.equalsIgnoreCase("member") ||
 			propName.equalsIgnoreCase("startTime") || propName.equalsIgnoreCase("currentTime") ||
@@ -4807,6 +4944,9 @@ public:
 				return Datum();
 			return Datum(CastMemberID(sound.u.cast.member, sound.u.cast.castLib));
 		}
+		// -100 (left) to 100 (right)
+		if (propName.equalsIgnoreCase("pan"))
+			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelPan(_channel));
 		if (propName.equalsIgnoreCase("volume"))
 			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelVolume(_channel, true));
 		// The times are floats in milliseconds
@@ -4851,6 +4991,8 @@ public:
 	void setProp(const Common::String &propName, const Datum &value, bool force) override {
 		if (propName.equalsIgnoreCase("volume"))
 			g_director->getCurrentWindow()->getSoundManager()->setChannelVolume(_channel, CLIP<int>(value.asInt(), 0, 255));
+		else if (propName.equalsIgnoreCase("pan"))
+			g_director->getCurrentWindow()->getSoundManager()->setChannelPan(_channel, CLIP<int>(value.asInt(), -100, 100));
 	}
 
 	static void m_play(int nargs);

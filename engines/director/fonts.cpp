@@ -453,6 +453,51 @@ static bool loadWinStandIn(const Common::String &winFont, const Common::String &
 	return found;
 }
 
+static bool isJapaneseFontName(const Common::String &name) {
+	for (uint i = 0; i < name.size(); i++)
+		if ((byte)name[i] >= 0x80)
+			return true;	// "MS Gothic" and the like, in Shift JIS
+	return name.hasPrefixIgnoreCase("Osaka") || name.equalsIgnoreCase("MS Gothic") || name.equalsIgnoreCase("MS PGothic") ||
+		name.equalsIgnoreCase("MS UI Gothic") || name.equalsIgnoreCase("MS Mincho") || name.equalsIgnoreCase("MS PMincho");
+}
+
+// Draw the Japanese fonts of a Japanese Windows movie in VL Gothic, from
+// fonts-cjk.dat. Osaka from japanesemacfonts.dat goes first, if it is there.
+// Returns -1 to leave the font to the others
+int registerJapaneseWinFont(const Common::String &name, int preferredId) {
+	if (g_director->getPlatform() != Common::kPlatformWindows || g_director->getLanguage() != Common::JA_JPN ||
+			!isJapaneseFontName(name))
+		return -1;
+
+	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
+	// A Windows font ID makes the font manager give it Windows' Shift JIS
+	if (preferredId < 0x8000)
+		preferredId = 0x8000;
+	Common::HashMap<Common::String, bool> &loaded = g_director->_winFontStandIns;
+	if (!loaded.contains(name)) {
+		bool found = false;
+#ifdef USE_FREETYPE2
+		Common::Archive *archive = nullptr;
+		Common::SeekableReadStream *archiveStream = SearchMan.createReadStreamForMember("fonts-cjk.dat");
+		if (archiveStream)
+			archive = Common::makeZipArchive(archiveStream);
+		Common::SeekableReadStream *file = archive ? archive->createReadStreamForMember("VL-Gothic-Regular.ttf") : nullptr;
+		Common::SeekableReadStream *ttf = file ? file->readStream(file->size()) : nullptr;
+		delete file;
+		delete archive;
+		if (ttf) {
+			fontMan->registerFontName(name, preferredId);
+			fontMan->registerTTFData(name, ttf);
+			found = true;
+		} else {
+			warning("registerJapaneseWinFont(): no fonts-cjk.dat, Japanese text will not show");
+		}
+#endif
+		loaded.setVal(name, found);
+	}
+	return loaded.getVal(name) ? fontMan->registerFontName(name, preferredId) : -1;
+}
+
 static void setWinFontLineHeights(const Common::String &name, int fontId) {
 	const WinFontLineHeights *font = findWinFontLineHeights(name);
 	if (font)
@@ -464,6 +509,12 @@ static void setWinFontLineHeights(const Common::String &name, int fontId) {
 // name, which the textFont answers. Returns -1 to leave it to the font map.
 // With an alias, the Windows font takes the place of a font of that name
 static int registerWinFont(const Common::String &name, const Common::String &alias = "", int preferredId = -1) {
+	if (alias.empty()) {
+		int japaneseFont = registerJapaneseWinFont(name, preferredId);
+		if (japaneseFont != -1)
+			return japaneseFont;
+	}
+
 	const WinFontLineHeights *font = findWinFontLineHeights(name);
 	if (!font || !loadWinStandIn(font->name, alias.empty() ? Common::String(font->name) : alias))
 		return -1;

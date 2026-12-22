@@ -185,6 +185,7 @@ public:
 	static const int kNoFrame = -2;
 	void killScriptInstances(int frameNum);
 	void createScriptInstances(int frameNum);
+	void sendScriptChannelEvent(LEvent event);
 	Datum createScriptInstance(BehaviorElement *behavior);
 
 	// D4+: a key, or a click Lingo hasn't handled yet, ends a wait for a click
@@ -247,6 +248,7 @@ public:
 	// moveableSprite, by action number
 	Common::HashMap<uint16, ActionType> _immediateActions;
 	Datum _scriptChannelScriptInstance;
+	bool _inScriptChannelEvent = false;
 	// The frame script of a spanless script channel that it was made from
 	CastMemberID _scriptChannelScriptMember;
 

@@ -1077,8 +1077,9 @@ void Score::update() {
 	}
 
 	// Kill behaviors if they are going to expire next frame
+	// (the first step of a movie stays in its first frame)
 	if (!_window->_playbackPaused)
-		killScriptInstances(_nextFrame ? _nextFrame : _curFrameNumber + 1);
+		killScriptInstances(_nextFrame ? _nextFrame : _window->_newMovieStarted ? _curFrameNumber : _curFrameNumber + 1);
 
 	CastMemberID oldSound1 = _currentFrame->_mainChannels.sound1;
 	CastMemberID oldSound2 = _currentFrame->_mainChannels.sound2;
@@ -1352,7 +1353,7 @@ bool Score::renderTransition(uint16 frameId, RenderMode mode) {
 			TransitionCastMember *trans = static_cast<TransitionCastMember *>(member);
 			setLastPalette();
 			getFirstPalette();
-			_window->playTransition(frameId, mode, trans->_durationMillis, trans->_area, trans->_chunkSize, trans->_transType, currentFrame->_mainChannels.scoreCachedPaletteId);
+			_window->playTransition(frameId, mode, trans->_durationMillis, trans->_area, trans->getPlayedChunkSize(), trans->getPlayedType(), currentFrame->_mainChannels.scoreCachedPaletteId);
 			return true;
 		}
 	}

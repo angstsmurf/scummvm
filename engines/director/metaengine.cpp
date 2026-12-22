@@ -23,8 +23,12 @@
 
 #include "engines/advancedDetector.h"
 
+#include "common/config-manager.h"
 #include "common/file.h"
 #include "common/translation.h"
+
+#include "backends/keymapper/action.h"
+#include "backends/keymapper/keymap.h"
 
 #include "director/director.h"
 
@@ -103,7 +107,29 @@ public:
 	Common::Error createInstance(OSystem *syst, Engine **engine, const DetectedGame &gameDescriptor, const void *meDescriptor) override;
 	Common::Error createInstance(OSystem *syst, Engine **engine, const Director::DirectorGameDescription *desc) const override;
 	virtual const ADExtraGuiOptionsMap *getAdvancedExtraGuiOptions() const override { return Director::optionsList; }
+	Common::KeymapArray initKeymaps(const char *target) const override;
 };
+
+Common::KeymapArray DirectorMetaEngine::initKeymaps(const char *target) const {
+	using namespace Common;
+
+	KeymapArray keymaps = AdvancedMetaEngine::initKeymaps(target);
+
+	// Ctrl+R leaves a stage in this game. Without an action of the game's own
+	// the global "Toggle resizable window" takes the key
+	if (ConfMan.get("gameid", target) == "tokimemotypegs") {
+		Keymap *keymap = new Keymap(Keymap::kKeymapTypeGame, "tokimemotypegs", _("Game keymappings"));
+		keymap->setPartialMatchAllowed(false);
+
+		Action *act = new Action("LEAVESTAGE", _("Leave the stage"));
+		act->setKeyEvent(KeyState(KEYCODE_r, 'r', KBD_CTRL));
+		act->addDefaultInputMapping("C+r");
+		keymap->addAction(act);
+		keymaps.push_back(keymap);
+	}
+
+	return keymaps;
+}
 
 Common::Error DirectorMetaEngine::createInstance(OSystem *syst, Engine **engine, const DetectedGame &gameDescriptor, const void *meDescriptor) {
 	// Nearly all Director games are marked as unstable. Start them without

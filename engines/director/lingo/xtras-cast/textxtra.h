@@ -49,6 +49,7 @@ struct StyleRun {
 	uint16 r = 0, g = 0, b = 0;	// 16-bit components
 	uint16 bkR = 0xffff, bkG = 0xffff, bkB = 0xffff;
 	Common::String link;	// HREF of a hyperlink, empty elsewhere
+	bool ownColor = false;	// coloured by Lingo: black stays black
 };
 
 struct XMEDDocument {
@@ -90,6 +91,10 @@ public:
 	Datum getField(int field) override;
 	void setField(int field, const Datum &value) override;
 
+	bool hasChunkField(int field) override;
+	Datum getChunkField(int field, int start, int end) override;
+	bool setChunkField(int field, int start, int end, const Datum &value) override;
+
 	bool hasProp(const Common::String &propName) override;
 	Datum getProp(const Common::String &propName) override;
 	void setProp(const Common::String &propName, const Datum &value, bool force = false) override;
@@ -112,6 +117,8 @@ public:
 
 private:
 	TextXtra::StyleRun &firstRun();
+	uint splitRunAt(uint32 offset);
+	void setRunColor(const Datum &color, uint from, uint to);
 	Common::U32String getFormattedText(uint32 spriteColor);
 	Graphics::MacText *layOut(int width, uint32 fgColor);
 	void setHtml(const Common::String &html);
