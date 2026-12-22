@@ -549,8 +549,9 @@ static void v4Assign(bool noCastLib) {
 
 	// D7's put into/after/before numbers locals and arguments plainly, where
 	// its put into a chunk and delete still count in eights (T_PUTL01; F13's
-	// Evil Genius builds its story with "put ... after theStory"). D8.5
-	// numbers them plainly everywhere, see ScriptContext::_plainVarIds.
+	// Evil Genius builds its story with "put ... after theStory"). So does its
+	// put after/before a chunk, see v4Assign2(). D8.5 numbers them plainly
+	// everywhere, see ScriptContext::_plainVarIds.
 	Datum var = g_lingo->findVarV4(varType, varId, noCastLib, g_director->getVersion() >= 700);
 	g_lingo->push(var);
 
@@ -788,7 +789,10 @@ static void v4Assign2(bool noCastLib) {
 	int varType = arg & 0xF;
 	Datum varId = g_lingo->pop();
 
-	Datum var = g_lingo->findVarV4(varType, varId, noCastLib);
+	// D7 and D8.0 count in eights only for put into a chunk (op 1), and number
+	// the variable plainly for put after and put before a chunk.
+	bool plainId = op != 1 && g_director->getVersion() >= 700;
+	Datum var = g_lingo->findVarV4(varType, varId, noCastLib, plainId);
 	Datum ref = LC::readChunkRef(var);
 	g_lingo->push(ref);
 

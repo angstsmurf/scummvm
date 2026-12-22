@@ -933,7 +933,8 @@ uint32 Handler::translateBytecode(Bytecode &bytecode, uint32 index) {
 			PutType putType = static_cast<PutType>((bytecode.obj >> 4) & 0xF);
 			uint32 varType = bytecode.obj & 0xF;
 			// Director 7 numbers the variables of a plain put without the
-			// multiplier, unlike put into a chunk or delete (T_PUTL01)
+			// multiplier, unlike put into a chunk or delete (T_PUTL01).
+			// Put after and before a chunk have no multiplier either.
 			auto var = readVar(varType, script->version >= 700);
 			auto val = pop();
 			translation = Common::SharedPtr<Node>(new PutStmtNode(bytecode.pos, putType, Common::move(var), Common::move(val)));
@@ -943,7 +944,7 @@ uint32 Handler::translateBytecode(Bytecode &bytecode, uint32 index) {
 		{
 			PutType putType = static_cast<PutType>((bytecode.obj >> 4) & 0xF);
 			uint32 varType = bytecode.obj & 0xF;
-			auto var = readVar(varType);
+			auto var = readVar(varType, putType != kPutInto && script->version >= 700);
 			auto chunk = readChunkRef(bytecode.pos, Common::move(var));
 			auto val = pop();
 			if (chunk->type == kCommentNode) { // error comment
