@@ -385,9 +385,10 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	}
 
 	// A Mask ink sprite warps the part of its picture that the mask member
-	// covers (seen in D7)
+	// covers (seen in D7). In D8.5 the mask keeps its size and place, as in a
+	// sprite without a quad (T_SPRT35 to T_SPRT37).
 	Common::Rect crop(srf->w, srf->h);
-	if (_sprite->_ink == kInkTypeMask && srcMask && _sprite->_cast) {
+	if (g_director->getVersion() < 850 && _sprite->_ink == kInkTypeMask && srcMask && _sprite->_cast) {
 		CastMemberID maskID(_sprite->_castId.member + 1, _sprite->_castId.castLib);
 		CastMember *member = g_director->getCurrentMovie()->getCastMember(maskID);
 		if (member && member->_type == kCastBitmap) {
