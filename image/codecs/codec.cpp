@@ -44,6 +44,7 @@
 #include "image/codecs/rpza.h"
 #include "image/codecs/smc.h"
 #include "image/codecs/svq1.h"
+#include "image/codecs/svq3.h"
 #include "image/codecs/tm2a.h"
 #include "image/codecs/truemotion1.h"
 #include "image/codecs/xan.h"
@@ -241,8 +242,12 @@ Codec *createQuickTimeCodec(uint32 tag, int width, int height, int bitsPerPixel,
 #endif
 	case MKTAG('S','V','Q','3'):
 		// Sorenson Video 3: Used by some Myst ME videos.
-		warning("Sorenson Video 3 not yet supported");
-		return 0;
+#ifdef USE_SVQ1
+		return new SVQ3Decoder(width, height, extraData);
+#else
+		missingCodec = "Sorenson Video 3";
+		break;
+#endif
 	case MKTAG('j','p','e','g'):
 #ifdef USE_JPEG
 		// JPEG: Used by some Myst ME 10th Anniversary videos.

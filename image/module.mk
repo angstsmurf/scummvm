@@ -88,7 +88,8 @@ endif
 
 ifdef USE_SVQ1
 MODULE_OBJS += \
-	codecs/svq1.o
+	codecs/svq1.o \
+	codecs/svq3.o
 endif
 
 ifdef USE_TM2A
