@@ -61,6 +61,11 @@ public:
 	bool addFile(const Common::String &path);
 	// A save was just written: register it and trust it without checking
 	void addWrittenFile(const Common::String &fileName);
+	// Save a copy of a file for the game, to be found at 'key', a path in the
+	// game folder with '/' between the folders
+	bool saveCopy(const Common::String &key, const byte *data, uint32 size);
+	// Delete the save at 'key'. Game files can't be deleted.
+	bool removeFile(const Common::String &key);
 	// Keep a save in memory instead, for the rest of the session. It takes
 	// the place of any save on disk for the same file until one is written.
 	void addSessionFile(const Common::String &fileName, const byte *data, uint32 size);
@@ -76,8 +81,8 @@ public:
 	static Common::String encodeKey(const Common::String &key);
 	static Common::String decodeKey(const Common::String &name);
 
-	// The stamp appended to every saved movie, after the RIFX data, which
-	// readers ignore since they go by the size in the header:
+	// The stamp appended to every saved movie, after the RIFX data, and left
+	// out when the save is read:
 	//   version, original size, original CRC-32, trailer size, 'SVMS'
 	// The original is the game file the save stands in for, as found
 	// beneath the saves; its size is kNoOriginal if there was none.
@@ -117,6 +122,7 @@ private:
 		uint32 movieSize = 0;
 		uint32 patchCount = 0;
 		bool stamped = false;
+		uint32 stampSize = 0;
 		Stamp stamp;
 	};
 	// Read an overlay's header, leaving the stream at its first patch

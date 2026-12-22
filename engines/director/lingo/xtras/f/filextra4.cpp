@@ -21,8 +21,11 @@
 
 #include "common/system.h"
 #include "common/fs.h"
+#include "common/ptr.h"
+#include "common/stream.h"
 
 #include "director/director.h"
+#include "director/saved-archive.h"
 #include "director/util.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
@@ -34,6 +37,7 @@
  * USED IN:
  * Loewenzahn 1 (D10, v2.0)
  * TKKG 11 / 13 / 14
+ * Barbie as the Princess and the Pauper (demo)
  * Oscar the Balloonist Flies into the Mountains
  * Paula en Egipto (FileXtra3)
  *
@@ -205,6 +209,122 @@ void FileXtra4Xtra::m_new(int nargs) {
 	g_lingo->push(g_lingo->_state->me);
 }
 
+// The result of the last call, for fx_ErrorNumber and fx_ErrorString. The
+// numbers and messages come from a disassembly of FileXtra4.x32; the file
+// methods were also checked with it in Director 8.5. The messages of the
+// Mac-only alias errors -122 to -130 are left out.
+enum {
+	kFx4NoError = 0,
+	kFx4FileNotFound = -7,
+	kFx4FileIsFolder = -8,
+	kFx4FileCreation = -9,
+	kFx4FolderNotFound = -15,
+	kFx4FolderIsFile = -16,
+	kFx4CopyToSelf = -26,
+	kFx4NoFileType = -71,
+	kFx4DestFileExists = -91,
+	kFx4FileMove = -92,
+	kFx4NotALink = -150,
+	kFx4NewNameExists = -210
+};
+static int fx4Error = kFx4NoError;
+
+static const struct {
+	int number;
+	const char *message;
+} fx4Messages[] = {
+	{ 0, "Successful completion" },
+	{ -7, "File not found" },
+	{ -8, "Specified file is actually a folder" },
+	{ -9, "File creation failure" },
+	{ -10, "File open failure" },
+	{ -11, "File write failure" },
+	{ -13, "File read failure" },
+	{ -14, "Destination volume full" },
+	{ -15, "Folder not found" },
+	{ -16, "Specified folder is actually a file" },
+	{ -17, "Folder creation failure" },
+	{ -18, "Could not delete specified folder" },
+	{ -19, "Could not retrieve directory ID number" },
+	{ -20, "I/O error" },
+	{ -21, "Hardware volume lock" },
+	{ -22, "Software volume lock" },
+	{ -23, "Target directory is locked" },
+	{ -26, "Cannot copy a file onto itself" },
+	{ -30, "SHGetSpecialFolderLocation() call failed (bummer)" },
+	{ -40, "Could not allocate memory for file copy" },
+	{ -42, "Could not obtain Finder information for file" },
+	{ -44, "Not enough memory to launch application" },
+	{ -51, "Specified volume does not exist" },
+	{ -52, "Specified volume exists but is not mounted" },
+	{ -56, "SHBrowseForFolder failed" },
+	{ -57, "SHGetPathFromIDList failed" },
+	{ -61, "Specified volume is not a CD-ROM" },
+	{ -62, "Specified volume is not removable" },
+	{ -63, "Specified volume has open files on it" },
+	{ -64, "Problems with Eject() call" },
+	{ -65, "Problems with UnmountVol() call" },
+	{ -71, "No file type found for specified file" },
+	{ -73, "No application associated with specified file type" },
+	{ -74, "No \\shell\\open\\command key found for specified file type" },
+	{ -75, "No \\shell\\print\\command key found for specified file type" },
+	{ -77, "Problems reading desktop database" },
+	{ -78, "Unable to find match for specified file type" },
+	{ -81, "Specified application was not found; process not created" },
+	{ -82, "Cannot unlock media" },
+	{ -83, "Cannot eject media" },
+	{ -84, "Cannot eject volume" },
+	{ -91, "Destination file already exists" },
+	{ -92, "FileMove failed" },
+	{ -93, "FileRecycle failed" },
+	{ -94, "Source and Destination volumes must be the same" },
+	{ -95, "Attempt to move into offspring" },
+	{ -96, "Destination folder already exists" },
+	{ -97, "FolderMove failed" },
+	{ -98, "FolderRecycle failed" },
+	{ -99, "FolderRename failed" },
+	{ -101, "File sizes are different" },
+	{ -103, "File two's mod date is newer than file one's" },
+	{ -105, "File one's mod date is newer than file two's" },
+	{ -140, "Special folder type specified is unknown" },
+	{ -141, "FindFolder() system call failed" },
+	{ -150, "Specified link file is actually a normal file" },
+	{ -152, "Could not read the alias resource" },
+	{ -154, "ResolveAlias() failed" },
+	{ -155, "Could not resolve alias path" },
+	{ -161, "SetPath system call failed" },
+	{ -162, "SetDescription system call failed" },
+	{ -163, "IPersistFile::Save system call failed" },
+	{ -210, "New filename already exists or two paths are different" },
+};
+
+static const char *fx4ErrorString(int error) {
+	for (auto &it : fx4Messages) {
+		if (it.number == error)
+			return it.message;
+	}
+	return "Undetermined error";
+}
+
+// Set the error and return 1 for success, 0 for failure
+static void fx4Return(int error) {
+	fx4Error = error;
+	g_lingo->push(Datum(error == kFx4NoError ? 1 : 0));
+}
+
+// Where a file the game writes is found again: at its path in the game
+// folder if its folder exists there, otherwise by its name alone
+static Common::String fx4SaveKey(const Common::String &raw) {
+	Common::String name = lastPathComponent(raw, g_director->_dirSeparator);
+	Common::String folder = raw.substr(0, raw.size() - name.size());
+	if (!folder.empty()) {
+		Common::Path path = findPath(folder, true, false, true);
+		if (!path.empty())
+			return path.join(convertPath(name), '/').toString('/');
+	}
+	return convertPath(name);
+}
+
 static Common::String fx4FirstArg(int nargs) {
 	Common::String first;
 	for (int i = 0; i < nargs; i++) {
@@ -225,6 +345,65 @@ static Common::Path fx4ResolveAbs(const Common::String &raw, bool directory) {
 	return abs;
 }
 
+// The game folder path of a file, or empty with the error a missing file
+// or a folder gives
+static Common::Path fx4FindFile(const Common::String &name, int &error) {
+	Common::Path path = findPath(name, true, false, false);
+	if (!path.empty())
+		error = kFx4NoError;
+	else
+		error = findPath(name, true, false, true).empty() ? kFx4FileNotFound : kFx4FileIsFolder;
+	return path;
+}
+
+static bool fx4ReadFile(const Common::Path &path, Common::Array<byte> &data) {
+	Common::ScopedPtr<Common::SeekableReadStream> in(SearchMan.createReadStreamForMember(path));
+	if (!in)
+		return false;
+	data.resize(in->size());
+	return in->read(data.data(), data.size()) == data.size();
+}
+
+static int fx4CopyFile(const Common::String &from, const Common::String &to) {
+	int error;
+	Common::Path fromPath = fx4FindFile(from, error);
+	if (error != kFx4NoError)
+		return error;
+	Common::String key = fx4SaveKey(to);
+	if (key.equalsIgnoreCase(fromPath.toString('/')))
+		return kFx4CopyToSelf;
+
+	Common::Array<byte> data;
+	if (!fx4ReadFile(fromPath, data)) {
+		warning("fx4CopyFile(): can't read %s", from.c_str());
+		return kFx4FileCreation;
+	}
+	// An existing file is replaced
+	return SavedArchive::get()->saveCopy(key, data.data(), data.size()) ? kFx4NoError : kFx4FileCreation;
+}
+
+// Only files the game wrote can go away
+static int fx4DeleteFile(const Common::String &name) {
+	int error;
+	Common::Path path = fx4FindFile(name, error);
+	if (error == kFx4NoError && !SavedArchive::get()->removeFile(path.toString('/')))
+		warning("fx4DeleteFile(): not deleting the game file %s", name.c_str());
+	return error;
+}
+
+// Rename or move a file. existsError is for a file that is already there.
+static int fx4MoveFile(const Common::String &from, const Common::String &to, int existsError, int moveError) {
+	int error;
+	fx4FindFile(from, error);
+	if (error != kFx4NoError)
+		return error;
+	if (!findPath(to, true, false, false).empty())
+		return existsError;
+	if (fx4CopyFile(from, to) != kFx4NoError)
+		return moveError;
+	return fx4DeleteFile(from);
+}
+
 void FileXtra4Xtra::m_fx_GetVersion(int nargs) {
 	g_lingo->dropStack(nargs);
 	g_lingo->push(Datum(Common::String("FileXtra 4.0.2 (ScummVM)")));
@@ -232,20 +411,71 @@ void FileXtra4Xtra::m_fx_GetVersion(int nargs) {
 XOBJSTUB(FileXtra4Xtra::m_fx_FileOpenDialog, 0)
 XOBJSTUB(FileXtra4Xtra::m_fx_FileSaveAsDialog, 0)
 void FileXtra4Xtra::m_fx_FileExists(int nargs) {
-	Common::String name = fx4FirstArg(nargs);
-	g_lingo->push(Datum(findPath(name, true, true, false).empty() ? 0 : 1));
+	int error;
+	fx4FindFile(fx4FirstArg(nargs), error);
+	fx4Return(error);
 }
-XOBJSTUB(FileXtra4Xtra::m_fx_FileIsLink, 0)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileRename, 1)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileDelete, 0)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileRecycle, 0)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileCopy, 0)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileMove, 0)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileGetWriteState, 0)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileSetWriteState, 0)
+void FileXtra4Xtra::m_fx_FileIsLink(int nargs) {
+	Common::String name = fx4FirstArg(nargs);
+	int error;
+	fx4FindFile(name, error);
+	name.toLowercase();
+	if (error == kFx4NoError && !name.contains(".lnk"))
+		error = kFx4NotALink;
+	fx4Return(error);
+}
+void FileXtra4Xtra::m_fx_FileRename(int nargs) {
+	ARGNUMCHECK(2)
+	Common::String to = g_lingo->pop().asString();
+	Common::String from = g_lingo->pop().asString();
+	fx4Return(fx4MoveFile(from, to, kFx4NewNameExists, -1));
+}
+void FileXtra4Xtra::m_fx_FileDelete(int nargs) {
+	fx4Return(fx4DeleteFile(fx4FirstArg(nargs)));
+}
+void FileXtra4Xtra::m_fx_FileRecycle(int nargs) {
+	fx4Return(fx4DeleteFile(fx4FirstArg(nargs)));
+}
+void FileXtra4Xtra::m_fx_FileCopy(int nargs) {
+	ARGNUMCHECK(2)
+	Common::String to = g_lingo->pop().asString();
+	Common::String from = g_lingo->pop().asString();
+	int error = fx4CopyFile(from, to);
+	// A copy that works leaves the last error number as it was
+	if (error != kFx4NoError)
+		fx4Error = error;
+	g_lingo->push(Datum(error == kFx4NoError ? 1 : 0));
+}
+void FileXtra4Xtra::m_fx_FileMove(int nargs) {
+	ARGNUMCHECK(2)
+	Common::String to = g_lingo->pop().asString();
+	Common::String from = g_lingo->pop().asString();
+	fx4Return(fx4MoveFile(from, to, kFx4DestFileExists, kFx4FileMove));
+}
+void FileXtra4Xtra::m_fx_FileGetWriteState(int nargs) {
+	int error;
+	fx4FindFile(fx4FirstArg(nargs), error);
+	fx4Return(error);
+}
+void FileXtra4Xtra::m_fx_FileSetWriteState(int nargs) {
+	int error;
+	fx4FindFile(fx4FirstArg(nargs), error);
+	fx4Return(error);
+}
 XOBJSTUB(FileXtra4Xtra::m_fx_FileGetModDate, 0)
 XOBJSTUB(FileXtra4Xtra::m_fx_FileGetModNumber, 0)
-XOBJSTUB(FileXtra4Xtra::m_fx_FileGetSize, 0)
+void FileXtra4Xtra::m_fx_FileGetSize(int nargs) {
+	int error;
+	Common::Path path = fx4FindFile(fx4FirstArg(nargs), error);
+	fx4Error = error;
+	double size = 0.0;
+	if (error == kFx4NoError) {
+		Common::ScopedPtr<Common::SeekableReadStream> in(SearchMan.createReadStreamForMember(path));
+		if (in)
+			size = in->size();
+	}
+	g_lingo->push(Datum(size));
+}
 void FileXtra4Xtra::m_fx_FileGetType(int nargs) {
 	Common::String name = fx4FirstArg(nargs);
 	Common::String ext;
@@ -258,6 +488,7 @@ void FileXtra4Xtra::m_fx_FileGetType(int nargs) {
 			break;
 		}
 	}
+	fx4Error = ext.empty() ? kFx4NoFileType : kFx4NoError;
 	g_lingo->push(Datum(ext));
 }
 XOBJSTUB(FileXtra4Xtra::m_fx_FileSetType, 0)
@@ -279,9 +510,16 @@ void FileXtra4Xtra::m_fx_FolderGetSpecialPath(int nargs) {
 }
 void FileXtra4Xtra::m_fx_FolderExists(int nargs) {
 	Common::String name = fx4FirstArg(nargs);
-	g_lingo->push(Datum(findPath(name, true, true, true).empty() ? 0 : 1));
+	int error = kFx4NoError;
+	if (findPath(name, true, true, true).empty())
+		error = findPath(name, true, false, false).empty() ? kFx4FolderNotFound : kFx4FolderIsFile;
+	fx4Return(error);
 }
-XOBJSTUB(FileXtra4Xtra::m_fx_FolderCreate, 1)
+void FileXtra4Xtra::m_fx_FolderCreate(int nargs) {
+	// Nothing to make: saves are found by path, whether the folder exists or not
+	g_lingo->dropStack(nargs);
+	fx4Return(kFx4NoError);
+}
 XOBJSTUB(FileXtra4Xtra::m_fx_FolderRename, 0)
 XOBJSTUB(FileXtra4Xtra::m_fx_FolderDelete, 0)
 XOBJSTUB(FileXtra4Xtra::m_fx_FolderRecycle, 0)
@@ -299,7 +537,9 @@ void FileXtra4Xtra::m_fx_FolderToList(int nargs) {
 	result.u.farr = new FArray();
 
 	Common::Path dirPath = fx4ResolveAbs(name, true);
+	fx4Error = dirPath.empty() ? kFx4FolderNotFound : kFx4NoError;
 	if (!dirPath.empty()) {
+		Common::StringArray names;
 		Common::FSNode dir(dirPath);
 		Common::FSList fslist;
 		if (dir.isDirectory() && dir.getChildren(fslist, Common::FSNode::kListAll)) {
@@ -307,9 +547,28 @@ void FileXtra4Xtra::m_fx_FolderToList(int nargs) {
 				Common::String childName = node.getName();
 				if (node.isDirectory())
 					childName += g_director->_dirSeparator;
-				result.u.farr->arr.push_back(Datum(childName));
+				names.push_back(childName);
 			}
 		}
+
+		// The files the game copied there
+		Common::ArchiveMemberList saved;
+		SavedArchive::get()->listMatchingMembers(saved, findPath(name, true, true, true).append("/*", '/'), true);
+		for (auto &file : saved) {
+			Common::String fileName = Common::lastPathComponent(file->getName(), '/');
+			bool known = false;
+			for (auto &it : names)
+				known |= it.equalsIgnoreCase(fileName);
+			if (!known)
+				names.push_back(fileName);
+		}
+
+		// Windows lists them by name
+		Common::sort(names.begin(), names.end(), [](const Common::String &a, const Common::String &b) {
+			return a.compareToIgnoreCase(b) < 0;
+		});
+		for (auto &it : names)
+			result.u.farr->arr.push_back(Datum(it));
 	}
 	g_lingo->push(result);
 }
@@ -339,12 +598,12 @@ void FileXtra4Xtra::m_fx_VolumesToList(int nargs) {
 }
 void FileXtra4Xtra::m_fx_ErrorNumber(int nargs) {
 	g_lingo->dropStack(nargs);
-	g_lingo->push(Datum(0));
+	g_lingo->push(Datum(fx4Error));
 }
 
 void FileXtra4Xtra::m_fx_ErrorString(int nargs) {
 	g_lingo->dropStack(nargs);
-	g_lingo->push(Datum(Common::String("")));
+	g_lingo->push(Datum(Common::String(fx4ErrorString(fx4Error))));
 }
 
 }

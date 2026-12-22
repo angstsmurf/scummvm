@@ -111,9 +111,11 @@ Common::SeekableReadStream *SavedArchive::createReadStreamForMember(const Common
 	// that stream to become completely empty. RIFXArchive::writeToFile needs to
 	// be able to read from that stream while saving! A session save's buffer
 	// is replaced when the movie is saved again.
-	byte *data = (byte *)calloc(stream->size(), sizeof(byte));
-	stream->read(data, stream->size());
-	Common::MemoryReadStream *result = new Common::MemoryReadStream(data, stream->size(), DisposeAfterUse::YES);
+	uint32 size = stream->size() - readSaveInfo(stream).stampSize;
+	stream->seek(0);
+	byte *data = (byte *)calloc(size ? size : 1, sizeof(byte));
+	stream->read(data, size);
+	Common::MemoryReadStream *result = new Common::MemoryReadStream(data, size, DisposeAfterUse::YES);
 	delete stream;
 	return result;
 }
@@ -188,6 +190,38 @@ void SavedArchive::addWrittenFile(const Common::String &fileName) {
 	entry.sessionData.clear();
 	entry.isOpen = false;
 	entry.openData.clear();
+}
+
+bool SavedArchive::saveCopy(const Common::String &key, const byte *data, uint32 size) {
+	Common::String fileName = _target + "-" + encodeKey(key);
+	Common::ScopedPtr<Common::OutSaveFile> out(g_engine->getSaveFileManager()->openForSaving(fileName, false));
+	if (!out) {
+		warning("SavedArchive::saveCopy(): can't write %s", fileName.c_str());
+		return false;
+	}
+	out->write(data, size);
+	writeStamp(out.get(), stampFor(key));
+	out->finalize();
+	if (out->err()) {
+		warning("SavedArchive::saveCopy(): error writing %s", fileName.c_str());
+		return false;
+	}
+
+	addWrittenFile(fileName);
+	g_director->markArchiveStale(Common::Path(key, '/'));
+	return true;
+}
+
+bool SavedArchive::removeFile(const Common::String &key) {
+	EntryMap::iterator it = _entries.find(key);
+	if (it == _entries.end())
+		return false;
+
+	if (!it->_value.diskName.empty() && !g_engine->getSaveFileManager()->removeSavefile(it->_value.diskName))
+		return false;
+	_entries.erase(it);
+	g_director->markArchiveStale(Common::Path(key, '/'));
+	return true;
 }
 
 void SavedArchive::addSessionFile(const Common::String &fileName, const byte *data, uint32 size) {
@@ -319,6 +353,7 @@ SavedArchive::SaveInfo SavedArchive::readSaveInfo(Common::SeekableReadStream *st
 			info.stamp.origSize = stream->readUint32BE();
 			info.stamp.origCrc = stream->readUint32BE();
 			info.stamped = true;
+			info.stampSize = stampSize;
 		}
 	}
 	return info;
