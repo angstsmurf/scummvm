@@ -11100,11 +11100,11 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	WINGAME1("albert5", "", "ernest5.exe", "t:da020ce2648e6459327a86250ffaa0e0", 2186682, 900),
 
-	WINDEMO1("barbpauper", "Demo", "PPDemo.exe", "dde8ac96c47b16cb802a38feb1f1df19", 2519617, 900),
+	WINDEMO1f_l("barbpauper", "Demo", "PPDemo.exe", "dde8ac96c47b16cb802a38feb1f1df19", 2519617, Common::EN_ANY, 900, GF_TRUECOLOR),
 
 	WINGAME1("barbswanlake", "",   "SwanLake/SwanLake.exe", "d:be6587a9f4b3598f057680efe71d2d09", 4096651, 900),
 	WINGAME1_l("barbswanlake", "", "SwanLake/SwanLake.exe", "d:310659620631c126edb6943af1f83e38", 4096651, Common::FR_FRA, 900),
-	WINDEMO1("barbswanlake", "Demo", "SwanLake.exe", "t:e658f3c6cbf08ee92cc37fcbf9b0dbcb", 2385166, 900),
+	WINDEMO1f_l("barbswanlake", "Demo", "SwanLake.exe", "t:e658f3c6cbf08ee92cc37fcbf9b0dbcb", 2385166, Common::EN_ANY, 900, GF_TRUECOLOR),
 
 	WINGAME1_l("bidule2", "", "BiduloTresor.exe", "t:fafbbdc6df43f3f202c72cb9a2be71f9", 2186440, Common::FR_FRA, 900),
 	WINGAME2_l("bidule2", "", "Albert.exe", "t:fafbbdc6df43f3f202c72cb9a2be71f9", 2186440,
