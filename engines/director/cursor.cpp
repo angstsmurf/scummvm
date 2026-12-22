@@ -107,9 +107,9 @@ void Cursor::readFromCast(Datum cursorCasts) {
 
 	debugC(2, kDebugImages, "Cursor::readFromCast: setting cursor: %s, mask: %s", cursorId.asString().c_str(), maskId.asString().c_str());
 
-	// D5 for Windows shows the arrow if the bitmap isn't 1-bit (T_CURS01)
+	// D5 to D7 for Windows show the arrow if the bitmap isn't 1-bit (T_CURS01)
 	const bool isWindows = g_director->getPlatform() == Common::kPlatformWindows;
-	if (isWindows && g_director->getVersion() >= 500 && g_director->getVersion() < 600 &&
+	if (isWindows && g_director->getVersion() >= 500 &&
 			((BitmapCastMember *)cursorCast)->_bitsPerPixel > 1) {
 		resetCursor(Graphics::kMacCursorArrow, true, Datum(0));
 		return;
