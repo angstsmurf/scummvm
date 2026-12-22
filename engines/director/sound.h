@@ -62,6 +62,25 @@ struct FadeParams {
 		startVol(sv), targetVol(tv), totalTicks(tt), startTicks(st), lapsedTicks(0), fadeIn(f), autoStop(as) {}
 };
 
+// The part of a sound that sound(n).play([#member: m, #startTime: t, ...])
+// plays, D8. All times are in milliseconds.
+struct SoundRange {
+	int start = 0;
+	int end = -1; // -1: the end of the sound
+	int loopStart = -1; // -1: start
+	int loopEnd = -1; // -1: end
+	int loops = 1; // how often the loop plays, 0 for ever
+
+	bool resolve(int length);
+	uint32 totalTime() const;
+	uint32 timeAt(uint32 elapsed) const;
+	int loopsRemainingAt(uint32 elapsed) const;
+	void breakLoopAt(uint32 elapsed);
+
+private:
+	int64 loopsBegun(uint32 elapsed) const;
+};
+
 const uint16 kMinSampledMenu = 10;
 const uint16 kMaxSampledMenu = 15;
 const uint16 kNumSampledMenus = kMaxSampledMenu - kMinSampledMenu + 1;
@@ -207,6 +226,10 @@ struct SoundChannel {
 	// The length of the playing sound in milliseconds, 0 if not known
 	uint32 lengthMs;
 
+	// The part that plays, when Lingo gave its times (D8)
+	bool hasRange = false;
+	SoundRange range;
+
 	SoundChannel(): handle(), lastPlayedSound(SoundID()), lastPlayedWindow(nullptr), stopOnZero(true), fromLastMovie(false), volume(255), originalRate(-1),
 		pitchShiftPercent(100), fade(nullptr), puppet(SoundID()), puppetWindow(nullptr), newPuppet(false), puppetOneFrame(false), restartOnEnable(false), movieChanged(false), loopPtr(nullptr), fromFPlay(false), lengthMs(0),
 		lastCuePointIndex(-1) {}
@@ -256,7 +279,7 @@ public:
 	void playStream(Audio::AudioStream &stream, int soundChannel);
 	// source is the window whose cast the member is in; nullptr is the stage
 	void playSound(SoundID soundId, int soundChannel, bool forPuppet = false, Window *source = nullptr);
-	void playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet = false, Window *source = nullptr);
+	void playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet = false, Window *source = nullptr, const SoundRange *range = nullptr);
 	void forgetWindow(Window *window);
 	void playExternalSound(uint16 menu, uint16 submenu, int soundChannel);
 	void playFPlaySound(const Common::Array<Common::String> &fplayList);
@@ -300,6 +323,7 @@ public:
 	uint32 getChannelElapsedTime(int soundChannel);
 	uint getPassedCuePoints(int soundChannel, Common::StringArray &names);
 	uint32 getChannelEndTime(int soundChannel);
+	const SoundRange *getChannelRange(int soundChannel);
 	uint8 getChannelVolume(int soundChannel);
 	void setChannelVolume(int channel, uint8 volume);
 	int8 getChannelBalance(int soundChannel);
@@ -340,6 +364,7 @@ public:
 	virtual ~AudioDecoder() {};
 public:
 	virtual Audio::AudioStream *getAudioStream(bool looping = false, bool forPuppet = false, DisposeAfterUse::Flag disposeAfterUse = DisposeAfterUse::YES) { return nullptr; }
+	uint32 getLengthMs();
 	virtual int getChannelCount() { return 0; }
 	virtual int getSampleRate() { return 0; }
 	virtual int getSampleSize() { return 0; }

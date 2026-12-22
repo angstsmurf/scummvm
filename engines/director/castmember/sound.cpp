@@ -250,6 +250,9 @@ bool SoundCastMember::hasField(int field) {
 	case kTheSampleRate:
 	case kTheSampleSize:
 		return true;
+	case kTheDuration:
+		// Not in D7, where it is an error
+		return _cast->_version >= kFileVer800;
 	default:
 		break;
 	}
@@ -287,6 +290,9 @@ Datum SoundCastMember::getField(int field) {
 			d.type = ARRAY;
 			d.u.farr = arr;
 		}
+		break;
+	case kTheDuration:
+		d = (int)_audio->getLengthMs();
 		break;
 	case kTheFileName:
 		d = _cast->getLinkedPath(_castId);
@@ -327,6 +333,7 @@ void SoundCastMember::setField(int field, const Datum &d) {
 		}
 		break;
 	case kTheChannelCount:
+	case kTheDuration:
 	case kTheSampleRate:
 	case kTheSampleSize:
 		warning("SoundCastMember::setField(): Attempt to set read-only field %s of cast %d", g_lingo->field2str(field), _castId);

@@ -103,6 +103,130 @@ private:
 	int64 _limit; // samples left until the sound is cut off, or -1
 };
 
+// Fill in the times that were not given, for a sound of this length. Measured
+// in real D8.5 (T_SNDT01). Returns false if there is nothing to play.
+bool SoundRange::resolve(int length) {
+	start = MAX(start, 0);
+	end = end < 0 ? length : MIN(end, length);
+	if (start >= end)
+		return false;
+
+	loopStart = loopStart < 0 ? start : loopStart;
+	loopEnd = loopEnd < 0 ? end : MIN(loopEnd, length);
+	if (loops != 1 && (loopStart >= loopEnd || start >= loopEnd)) {
+		warning("SoundRange::resolve(): Unusable loop from %d to %d, playing it once", loopStart, loopEnd);
+		loops = 1;
+	}
+	return true;
+}
+
+// How long the sound plays with its loops, or 0 for ever
+uint32 SoundRange::totalTime() const {
+	if (loops == 1)
+		return end - start;
+	if (!loops)
+		return 0;
+	return MAX(0, (loopEnd - start) + (loops - 2) * (loopEnd - loopStart) + (end - loopStart));
+}
+
+// The number of the pass through the loop that plays after this time
+int64 SoundRange::loopsBegun(uint32 elapsed) const {
+	int64 pos = (int64)start + elapsed;
+	int64 pass = pos < loopEnd ? 1 : (pos - loopEnd) / (loopEnd - loopStart) + 2;
+	return loops ? MIN<int64>(pass, loops) : pass;
+}
+
+// The place in the sound after this time
+uint32 SoundRange::timeAt(uint32 elapsed) const {
+	int64 pos = (int64)start + elapsed;
+	if (loops != 1)
+		pos -= (loopsBegun(elapsed) - 1) * (loopEnd - loopStart);
+	return MIN<int64>(pos, MAX(end, loopEnd));
+}
+
+// A pass is taken off when the sound gets to the start of the loop. It never
+// does in the first pass when it starts later than that.
+int SoundRange::loopsRemainingAt(uint32 elapsed) const {
+	if (loops == 1 || !loops)
+		return 0;
+	if ((int64)start + elapsed < loopStart)
+		return loops;
+	return loops - loopsBegun(elapsed) + (start > loopStart ? 1 : 0);
+}
+
+void SoundRange::breakLoopAt(uint32 elapsed) {
+	if (loops != 1)
+		loops = loopsBegun(elapsed);
+}
+
+// Plays a SoundRange of a sound: from the start to the end of the loop, back
+// to the start of the loop for every further pass, and the last time on to
+// the end
+class SoundRangeStream : public Audio::LoopableAudioStream {
+public:
+	SoundRangeStream(Audio::SeekableAudioStream *stream, const SoundRange &range) :
+			_stream(stream), _loops(range.loops), _completeIterations(0) {
+		_end = toFrames(range.end);
+		_loopStart = toFrames(range.loopStart);
+		_loopEnd = toFrames(range.loopEnd);
+		if (_loopStart >= _loopEnd)
+			_loops = 1;
+		seekTo(toFrames(range.start));
+	}
+
+	int readBuffer(int16 *buffer, const int numSamples) override {
+		const int channels = isStereo() ? 2 : 1;
+		int done = 0;
+		while (done < numSamples && !endOfStream()) {
+			bool last = isLastPass();
+			int64 left = (last ? _end : _loopEnd) - _pos;
+			if (left > 0) {
+				int read = _stream->readBuffer(buffer + done, (int)MIN<int64>(numSamples - done, left * channels));
+				if (read > 0) {
+					done += read;
+					_pos += read / channels;
+					continue;
+				}
+				if (last) {
+					_pos = _end; // the sound is shorter than it said
+					break;
+				}
+				if (_pos <= _loopStart) {
+					_failed = true; // no sound in the loop
+					break;
+				}
+			}
+			_completeIterations++;
+			seekTo(_loopStart);
+		}
+		return done;
+	}
+
+	bool isStereo() const override { return _stream->isStereo(); }
+	int getRate() const override { return _stream->getRate(); }
+	bool endOfData() const override { return _failed || (isLastPass() && _pos >= _end); }
+	bool endOfStream() const override { return endOfData(); }
+
+	uint getCompleteIterations() const override { return _completeIterations; }
+	void setRemainingIterations(uint loops) override { _loops = loops ? _completeIterations + loops : 0; }
+
+private:
+	bool isLastPass() const { return _loops && _completeIterations + 1 >= _loops; }
+	int64 toFrames(int ms) const { return (int64)ms * getRate() / 1000; }
+
+	void seekTo(int64 frame) {
+		if (!_stream->seek(Audio::Timestamp(0, (int)frame, getRate())))
+			_failed = true;
+		_pos = frame;
+	}
+
+	Common::ScopedPtr<Audio::SeekableAudioStream> _stream;
+	uint _loops; // 0 for ever
+	uint _completeIterations;
+	int64 _pos, _end, _loopStart, _loopEnd; // in frames
+	bool _failed = false;
+};
+
 DirectorSound::DirectorSound(Window *window) : _window(window) {
 	uint numChannels = 2;
 	if (g_director->getVersion() >= 300) {
@@ -140,6 +264,12 @@ SoundChannel *DirectorSound::getChannel(int soundChannel) {
 static uint32 streamLengthMs(Audio::AudioStream *stream) {
 	Audio::SeekableAudioStream *seekable = dynamic_cast<Audio::SeekableAudioStream *>(stream);
 	return seekable ? seekable->getLength().msecs() : 0;
+}
+
+// the duration of a sound member, D8
+uint32 AudioDecoder::getLengthMs() {
+	Common::ScopedPtr<Audio::AudioStream> stream(getAudioStream());
+	return streamLengthMs(stream.get());
 }
 
 void DirectorSound::playFile(Common::String filename, int soundChannel) {
@@ -332,6 +462,7 @@ void DirectorSound::startStream(Audio::AudioStream *stream, int soundChannel) {
 	SoundChannel *channel = _channels[soundChannel];
 
 	channel->lengthMs = streamLengthMs(stream);
+	channel->hasRange = false;
 	channel->mixStream = nullptr;
 	channel->startDelay = 0;
 	if (stream && usesMacroMix()) {
@@ -430,7 +561,7 @@ void DirectorSound::forgetPuppets(Window *window) {
 	}
 }
 
-void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet, Window *source) {
+void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet, Window *source, const SoundRange *range) {
 	if (!assertChannel(soundChannel))
 		return;
 	if (source == _window)
@@ -514,7 +645,27 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 				}
 
 				Audio::AudioStream *as;
-				as = ad->getAudioStream(looping, forPuppet);
+				SoundRange played;
+				if (range) {
+					as = ad->getAudioStream(false, forPuppet);
+					Audio::SeekableAudioStream *seekable = dynamic_cast<Audio::SeekableAudioStream *>(as);
+					if (seekable) {
+						played = *range;
+						if (!played.resolve(seekable->getLength().msecs())) {
+							delete as;
+							stopSound(soundChannel);
+							return;
+						}
+						as = new SoundRangeStream(seekable, played);
+						looping = played.loops != 1;
+					} else if (as) {
+						warning("DirectorSound::playCastMember: can't seek in %s, playing all of it", memberID.asString().c_str());
+						range = nullptr;
+						looping = false;
+					}
+				} else {
+					as = ad->getAudioStream(looping, forPuppet);
+				}
 
 				if (!as) {
 					warning("DirectorSound::playCastMember: audio data failed to load from cast");
@@ -527,6 +678,11 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 				else
 					_channels[soundChannel]->loopPtr = nullptr;
 				playStream(*as, soundChannel);
+				if (range) {
+					_channels[soundChannel]->hasRange = true;
+					_channels[soundChannel]->range = played;
+					_channels[soundChannel]->lengthMs = played.end;
+				}
 				debugC(5, kDebugSound, "DirectorSound::playCastMember(): playing cast ID %s, channel %d, looping %d, stopOnZero %d, forPuppet %d, volume %d", memberID.asString().c_str(), soundChannel, looping, stopOnZero, forPuppet, _channels[soundChannel]->volume);
 				setLastPlayedSound(soundChannel, memberID, stopOnZero);
 				_channels[soundChannel]->lastPlayedWindow = source;
@@ -776,6 +932,13 @@ uint32 DirectorSound::getChannelEndTime(int soundChannel) {
 	return _channels[soundChannel]->lengthMs;
 }
 
+// The times Lingo gave the channel's current sound, or nullptr
+const SoundRange *DirectorSound::getChannelRange(int soundChannel) {
+	if (!isChannelActive(soundChannel) || !_channels[soundChannel]->hasRange)
+		return nullptr;
+	return &_channels[soundChannel]->range;
+}
+
 bool DirectorSound::hasLoopToRelease(int soundChannel) {
 	return assertChannel(soundChannel) && _channels[soundChannel]->loopPtr && !_channels[soundChannel]->fromFPlay;
 }
@@ -793,6 +956,8 @@ void DirectorSound::breakLoop(int soundChannel) {
 
 	_channels[soundChannel]->loopPtr->setRemainingIterations(1);
 	_channels[soundChannel]->loopPtr = nullptr;
+	if (_channels[soundChannel]->hasRange)
+		_channels[soundChannel]->range.breakLoopAt(streamElapsedTime(_channels[soundChannel]));
 }
 
 void DirectorSound::pauseChannel(int soundChannel, bool pause) {

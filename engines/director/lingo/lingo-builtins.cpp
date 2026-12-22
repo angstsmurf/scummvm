@@ -4784,7 +4784,10 @@ public:
 	bool hasProp(const Common::String &propName) override {
 		return propName.equalsIgnoreCase("volume") || propName.equalsIgnoreCase("channel") ||
 			propName.equalsIgnoreCase("status") || propName.equalsIgnoreCase("elapsedTime") ||
-			propName.equalsIgnoreCase("endTime") || propName.equalsIgnoreCase("member");
+			propName.equalsIgnoreCase("endTime") || propName.equalsIgnoreCase("member") ||
+			propName.equalsIgnoreCase("startTime") || propName.equalsIgnoreCase("currentTime") ||
+			propName.equalsIgnoreCase("loopStartTime") || propName.equalsIgnoreCase("loopEndTime") ||
+			propName.equalsIgnoreCase("loopCount") || propName.equalsIgnoreCase("loopsRemaining");
 	}
 	Datum getProp(const Common::String &propName) override {
 		if (propName.equalsIgnoreCase("channel"))
@@ -4805,10 +4808,43 @@ public:
 		}
 		if (propName.equalsIgnoreCase("volume"))
 			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelVolume(_channel));
+		// The times are floats in milliseconds
 		if (propName.equalsIgnoreCase("elapsedTime"))
-			return Datum((int)g_director->getCurrentWindow()->getSoundManager()->getChannelElapsedTime(_channel));
+			return Datum((double)g_director->getCurrentWindow()->getSoundManager()->getChannelElapsedTime(_channel));
 		if (propName.equalsIgnoreCase("endTime"))
-			return Datum((int)g_director->getCurrentWindow()->getSoundManager()->getChannelEndTime(_channel));
+			return Datum((double)g_director->getCurrentWindow()->getSoundManager()->getChannelEndTime(_channel));
+
+		// The times of the part that plays; 0 on an idle channel
+		DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+		bool active = soundManager->isChannelActive(_channel);
+		uint32 elapsed = soundManager->getChannelElapsedTime(_channel);
+		const SoundRange *range = soundManager->getChannelRange(_channel);
+		SoundRange whole;
+		if (!range) {
+			whole.end = whole.loopEnd = soundManager->getChannelEndTime(_channel);
+			whole.loopStart = 0;
+			whole.loops = active ? g_lingo->_soundQueues[_channel].loopCount : 0;
+			if (whole.loopEnd <= 0) {
+				// The length of a loop of the member's own is not known here
+				if (propName.equalsIgnoreCase("currentTime"))
+					return Datum((double)elapsed);
+				if (propName.equalsIgnoreCase("loopsRemaining"))
+					return Datum(0);
+			}
+			range = &whole;
+		}
+		if (propName.equalsIgnoreCase("startTime"))
+			return Datum((double)range->start);
+		if (propName.equalsIgnoreCase("loopStartTime"))
+			return Datum((double)range->loopStart);
+		if (propName.equalsIgnoreCase("loopEndTime"))
+			return Datum((double)range->loopEnd);
+		if (propName.equalsIgnoreCase("loopCount"))
+			return Datum(range->loops);
+		if (propName.equalsIgnoreCase("currentTime"))
+			return Datum((double)range->timeAt(elapsed));
+		if (propName.equalsIgnoreCase("loopsRemaining"))
+			return Datum(range->loopsRemainingAt(elapsed));
 		return Datum();
 	}
 	void setProp(const Common::String &propName, const Datum &value, bool force) override {
@@ -4910,12 +4946,27 @@ void Lingo::playQueuedSound(int channel, const Datum &sound) {
 
 	CastMemberID id;
 	int loopCount = -1;
+	SoundRange range;
+	bool hasRange = false;
 	for (auto &it : sound.u.parr->arr) {
 		Common::String key = it.p.asString();
 		if (key.equalsIgnoreCase("member"))
 			id = it.v.asMemberID(kCastSound);
 		else if (key.equalsIgnoreCase("loopCount"))
 			loopCount = MAX(0, it.v.asInt());
+		int *time = nullptr;
+		if (key.equalsIgnoreCase("startTime"))
+			time = &range.start;
+		else if (key.equalsIgnoreCase("endTime"))
+			time = &range.end;
+		else if (key.equalsIgnoreCase("loopStartTime"))
+			time = &range.loopStart;
+		else if (key.equalsIgnoreCase("loopEndTime"))
+			time = &range.loopEnd;
+		if (time) {
+			*time = MAX(0, it.v.asInt());
+			hasRange = true;
+		}
 	}
 
 	CastMember *member = id.member ? g_director->getCurrentMovie()->getCastMember(id) : nullptr;
@@ -4930,8 +4981,17 @@ void Lingo::playQueuedSound(int channel, const Datum &sound) {
 	bool looping = soundMember->_looping;
 	if (loopCount == -1)
 		loopCount = looping ? 0 : 1;
-	soundMember->_looping = loopCount != 1;
+	queue.loopCount = loopCount;
 	DirectorSound *soundManager = g_director->getCurrentWindow()->getSoundManager();
+	if (hasRange) {
+		range.loops = loopCount;
+		soundManager->playCastMember(id, channel, true, g_director->getCurrentWindow(), &range);
+		const SoundRange *played = soundManager->getChannelRange(channel);
+		queue.totalMs = played ? played->totalTime() : 0;
+		queue.active = true;
+		return;
+	}
+	soundMember->_looping = loopCount != 1;
 	soundManager->playCastMember(id, channel, true, g_director->getCurrentWindow());
 	soundMember->_looping = looping;
 	if (loopCount > 1)
@@ -5058,6 +5118,9 @@ void SoundChannelObject::m_breakLoop(int nargs) {
 	if (length)
 		queue.totalMs = (soundManager->getChannelElapsedTime(channel) / length + 1) * length;
 	soundManager->breakLoop(channel);
+	const SoundRange *range = soundManager->getChannelRange(channel);
+	if (range)
+		queue.totalMs = range->totalTime();
 	g_lingo->pushVoid();
 }
 

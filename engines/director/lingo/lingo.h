@@ -598,6 +598,7 @@ public:
 		Common::Array<Datum> playlist; // property lists with the #member and more
 		Datum current;
 		Datum next;          // out of the list already
+		int loopCount = 1;   // of the current sound, 0 for ever
 		uint32 totalMs = 0;  // length of the current sound with its loops; 0 for ever
 		bool active = false; // the current sound was started here
 		bool paused = false;
