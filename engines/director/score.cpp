@@ -3643,7 +3643,7 @@ bool Score::buildD6Score(Common::MemoryWriteStreamDynamic &out) {
 	if (_version >= kFileVer600 && _version < kFileVer700) {
 		channelSize = kSprChannelSizeD6;
 		mainChannelSize = kMainChannelSizeD6;
-	} else if (_version >= kFileVer700 && _version < kFileVer1000) {
+	} else if (_version >= kFileVer700 && _version < kFileVer1200) {
 		channelSize = kSprChannelSizeD7;
 		mainChannelSize = kMainChannelSizeD7;
 	} else {
@@ -3770,7 +3770,7 @@ void Score::writeVWSCResource(Common::SeekableWriteStream *writeStream, uint32 o
 	} else if (_version >= kFileVer500 && _version < kFileVer600) {
 		channelSize = kSprChannelSizeD5;
 		mainChannelSize = kMainChannelSizeD5;
-	} else if (_version >= kFileVer600 && _version < kFileVer1000) {
+	} else if (_version >= kFileVer600 && _version < kFileVer1200) {
 		Common::MemoryWriteStreamDynamic buf(DisposeAfterUse::YES);
 		if (!buildD6Score(buf)) {
 			warning("Score::writeVWSCResource: Could not serialize the D6+ score");
@@ -3844,7 +3844,7 @@ void Score::writeFrame(Common::SeekableWriteStream *writeStream, Frame frame, ui
 			writeSpriteDataD5(writeStream, sprite);
 		} else if (_version >= kFileVer600 && _version < kFileVer700) {
 			writeSpriteDataD6(writeStream, sprite);
-		} else if (_version >= kFileVer700 && _version < kFileVer1000) {
+		} else if (_version >= kFileVer700 && _version < kFileVer1200) {
 			writeSpriteDataD7(writeStream, sprite);
 		}
 	}
@@ -3859,7 +3859,7 @@ uint32 Score::getVWSCResourceSize() {
 	} else if (_version >= kFileVer500 && _version < kFileVer600) {
 		channelSize = kSprChannelSizeD5;
 		mainChannelSize = kMainChannelSizeD5;
-	} else if (_version >= kFileVer600 && _version < kFileVer1000) {
+	} else if (_version >= kFileVer600 && _version < kFileVer1200) {
 		Common::MemoryWriteStreamDynamic buf(DisposeAfterUse::YES);
 		if (!buildD6Score(buf))
 			return 0;	// keep the original bytes

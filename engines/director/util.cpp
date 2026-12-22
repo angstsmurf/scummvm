@@ -2024,7 +2024,7 @@ const byte equalityTableD5win[256] = {
 
 
 //
-// Director 6, 7, 8 Win, cp1252 encoding
+// Director 6, 7, 8, 8.5, 10 Win, cp1252 encoding
 //
 
 const byte equalityTableD6win[256] = {
@@ -2122,7 +2122,7 @@ static int getCharOrder(Common::u32char_type_t ch) {
 	if (pl == Common::kPlatformWindows && lang != Common::JA_JPN && version < 800)
 		return orderTableD7win[num];
 
-	if (pl == Common::kPlatformMacintosh && lang != Common::JA_JPN && version < 900)
+	if (pl == Common::kPlatformMacintosh && lang != Common::JA_JPN && version < 1100)
 		return orderTableD8mac[num];
 
 	if (pl == Common::kPlatformWindows && lang != Common::JA_JPN && version < 1100)
@@ -2172,8 +2172,8 @@ static int getCharEquality(Common::u32char_type_t ch) {
 	Common::Language lang = g_director->getLanguage();
 
 	// The Mac order table is unchanged from D2 to D8.5 (orderTableD2mac ==
-	// orderTableD8mac), so the Mac equality table is assumed to hold up to D8.5 too.
-	if (pl == Common::kPlatformMacintosh && lang != Common::JA_JPN && version < 900)
+	// orderTableD8mac), so the Mac equality table is assumed to hold up to D10 too.
+	if (pl == Common::kPlatformMacintosh && lang != Common::JA_JPN && version < 1100)
 		return equalityTableD3mac[num];
 
 	if (pl == Common::kPlatformMacintosh && lang == Common::JA_JPN && version < 700)
@@ -2185,12 +2185,12 @@ static int getCharEquality(Common::u32char_type_t ch) {
 	if (pl == Common::kPlatformWindows && lang != Common::JA_JPN && version < 600)
 		return equalityTableD5win[num];
 
-	if (pl == Common::kPlatformWindows && lang != Common::JA_JPN && version < 900)
+	if (pl == Common::kPlatformWindows && lang != Common::JA_JPN && version < 1100)
 		return equalityTableD6win[num];
 
 	// Assumed, not measured: Japanese Windows ignores the case of ASCII letters,
 	// as every measured version does, and compares the rest as it is
-	if (pl == Common::kPlatformWindows && lang == Common::JA_JPN && version < 900)
+	if (pl == Common::kPlatformWindows && lang == Common::JA_JPN && version < 1100)
 		return num < 0x80 ? equalityTableD4win[num] : num;
 
 	warning("BUILDBOT: No equality table for Director version: %d-%s", version, Common::getLanguageCode(lang));

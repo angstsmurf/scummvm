@@ -645,7 +645,7 @@ bool Cast::loadConfig() {
 
 		// 80 bytes
 
-		if (_version >= kFileVer600 && _version < kFileVer1000) {
+		if (_version >= kFileVer600 && _version < kFileVer1200) {
 			_netUnk1 = stream->readSByte();
 			_netUnk2 = stream->readSByte();
 			_netPreloadNumFrames = stream->readSint16();
@@ -764,7 +764,7 @@ void Cast::saveConfig(Common::SeekableWriteStream *writeStream, uint32 offset, u
 		for (int i = 0; i < 0x08; i++) {
 			writeStream->writeByte(0);              // 72, 73, 74, 75, 76, 77, 78, 79
 		}
-	} else if (_version >= kFileVer500 && _version < kFileVer1000) {
+	} else if (_version >= kFileVer500 && _version < kFileVer1200) {
 		writeStream->writeSint16BE(_field30);       // 68
 		writeStream->writeSint16BE(_defPaletteNum);      // 70
 		writeStream->writeSint32BE(_chunkBaseNum);       // 72
@@ -773,7 +773,7 @@ void Cast::saveConfig(Common::SeekableWriteStream *writeStream, uint32 offset, u
 		writeStream->writeSint16BE(paletteMember);              // 78
 	}
 
-	if (_version >= kFileVer600 && _version < kFileVer1000) {
+	if (_version >= kFileVer600 && _version < kFileVer1200) {
 		writeStream->writeByte(_netUnk1);
 		writeStream->writeByte(_netUnk2);
 		writeStream->writeSint16BE(_netPreloadNumFrames);
@@ -813,6 +813,8 @@ uint32 Cast::getConfigSize() {
 		return 80;	// 80 bytes of data in castConfig
 	} else if (_version >= kFileVer500 && _version < kFileVer1000) {
 		return _version < kFileVer600 ? 80 : 84;	// D5: 80 bytes; D6-D9: 84 bytes
+	} else if (_version >= kFileVer1000 && _version < kFileVer1200) {
+		return 100;	// 16 bytes of window settings after the 84
 	}
 
 	warning("Cast::getConfigSize: Director version %d is not handled", humanVersion(_version));
