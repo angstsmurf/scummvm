@@ -139,6 +139,8 @@ int64 SoundRange::loopsBegun(uint32 elapsed) const {
 // The place in the sound after this time
 uint32 SoundRange::timeAt(uint32 elapsed) const {
 	int64 pos = (int64)start + elapsed;
+	if (broken) // D8.5 counts no further pass after breakLoop(), so this runs past the loop (T_SNDQ05)
+		return pos - (int64)(brokenPasses - 1) * (loopEnd - loopStart);
 	if (loops != 1)
 		pos -= (loopsBegun(elapsed) - 1) * (loopEnd - loopStart);
 	return MIN<int64>(pos, MAX(end, loopEnd));
@@ -147,16 +149,30 @@ uint32 SoundRange::timeAt(uint32 elapsed) const {
 // A pass is taken off when the sound gets to the start of the loop. It never
 // does in the first pass when it starts later than that.
 int SoundRange::loopsRemainingAt(uint32 elapsed) const {
-	if (loops == 1 || !loops)
+	if (loops == 1 || !loops || broken)
 		return 0;
 	if ((int64)start + elapsed < loopStart)
 		return loops;
 	return loops - loopsBegun(elapsed) + (start > loopStart ? 1 : 0);
 }
 
-void SoundRange::breakLoopAt(uint32 elapsed) {
-	if (loops != 1)
-		loops = loopsBegun(elapsed);
+// breakLoop() in D8.5 (T_SNDQ05, Sound Control.x32 FUN_20006086 and
+// FUN_2000599e). The Xtra makes the loop as it reads the sound ahead, and what
+// it has read is not taken back: the loop goes on for 0.7 to 1.3 s more,
+// depending on how full the buffers are, and then the tail up to the end time
+// follows. A loop for ever that is shorter than 900 ms is repeated by the
+// sound device instead; with a tail after it, it ended about 0.3 s after the
+// call. Without a tail the channel stayed busy as long as for the other loops.
+// Returns how many passes are left to play, this one included.
+int SoundRange::breakLoopAt(uint32 elapsed) {
+	if (loops == 1)
+		return 1;
+	const bool deviceLoop = !loops && loopEnd - loopStart < 900 && end > loopEnd;
+	int64 now = loopsBegun(elapsed);
+	loops = loopsBegun(elapsed + (deviceLoop ? 250 : 900));
+	brokenPasses = now;
+	broken = true;
+	return loops - now + 1;
 }
 
 // Plays a SoundRange of a sound: from the start to the end of the loop, back
@@ -324,7 +340,11 @@ void DirectorSound::stopMCI(Audio::SeekableAudioStream *stream) {
 	_mciStream = nullptr;
 }
 
-uint8 DirectorSound::getChannelVolume(int soundChannel) {
+// live is for sound(n).volume of D8.5, which reads the volume that the mixer
+// plays at: 0 after a fade out. "the volume of sound n" reads the stored
+// volume, which a fade that ends at 0 leaves alone (T_SNDQ04; Iml32.dll
+// 0x69029840 and ordinal 1919).
+uint8 DirectorSound::getChannelVolume(int soundChannel, bool live) {
 	if (!assertChannel(soundChannel))
 		return 0;
 
@@ -335,6 +355,15 @@ uint8 DirectorSound::getChannelVolume(int soundChannel) {
 	// volume of the next sound, and so does D8. D3 and D7 report 0
 	// (T_FADE01); Seven Colors waits for that 0.
 	int version = g_director->getVersion();
+	// In D8.5 the volume from before a fade out comes back when the sound
+	// ends or is stopped (Iml32.dll 0x69029ec0)
+	if (live && version >= 850 && !(_channels[soundChannel]->fadedOut && !isChannelActive(soundChannel)))
+		return _channels[soundChannel]->volume;
+	// D8.0 reads the same in both ways once the fade is over (T_SNDQ04)
+	if (live && version >= 800 && version < 850 && _channels[soundChannel]->fade)
+		return _channels[soundChannel]->volume;
+	if (_channels[soundChannel]->heldVolume >= 0)
+		return _channels[soundChannel]->heldVolume;
 	if (_channels[soundChannel]->fadedOut && ((version >= 400 && version < 700) || version >= 800))
 		return _volumes.getValOrDefault(soundChannel, Audio::Mixer::kMaxChannelVolume);
 
@@ -355,6 +384,7 @@ void DirectorSound::setChannelDefaultVolume(int soundChannel) {
 	}
 
 	channel->fadedOut = false;
+	channel->heldVolume = -1;
 
 	// The user's volume setting is applied by the mixer, not here: movies
 	// wait for the volume to come back to 255
@@ -783,11 +813,19 @@ void DirectorSound::registerFadeTo(int soundChannel, int targetVol, int ticks) {
 	if (!assertChannel(soundChannel))
 		return;
 
-	registerFade(soundChannel, getChannelVolume(soundChannel), targetVol, ticks, false);
-	if (_channels[soundChannel]->fade && g_director->getVersion() >= 800)
+	int oldVol = getChannelVolume(soundChannel);
+	registerFade(soundChannel, getChannelVolume(soundChannel, true), targetVol, ticks, false);
+	if (_channels[soundChannel]->fade && g_director->getVersion() >= 800) {
 		_channels[soundChannel]->fade->keepOnSound = true;
-	// Like a volume set by Lingo, it stays for the next sound
-	_volumes[soundChannel] = targetVol;
+		// At the end of a fade to 0 the stored volume is not updated: Lingo
+		// reads the old one until the next sound starts, silent (T_SNDQ04)
+		if (targetVol == 0)
+			_channels[soundChannel]->fade->heldVolume = oldVol;
+	}
+	// Like a volume set by Lingo, it stays for the next sound. In D8.0 a
+	// fade to 0 is a fade out: the next sound has the old volume (T_SNDQ04)
+	if (targetVol != 0 || g_director->getVersion() >= 850)
+		_volumes[soundChannel] = targetVol;
 }
 
 void DirectorSound::registerFade(int soundChannel, int startVol, int targetVol, int ticks, bool autoStop) {
@@ -803,6 +841,7 @@ void DirectorSound::registerFade(int soundChannel, int startVol, int targetVol, 
 	cancelFade(soundChannel);
 
 	_channels[soundChannel]->fadedOut = false;
+	_channels[soundChannel]->heldVolume = -1;
 	_channels[soundChannel]->fade = new FadeParams(startVol, targetVol, ticks, _window->getVM()->getMacTicks(), targetVol > startVol, autoStop);
 	_mixer->setChannelVolume(_channels[soundChannel]->handle, mixerVolume(startVol));
 
@@ -829,6 +868,7 @@ bool DirectorSound::fadeChannels() {
 			it._value->volume = fade->targetVol;
 			_mixer->setChannelVolume(it._value->handle, mixerVolume(fade->targetVol));
 
+			it._value->heldVolume = fade->heldVolume;
 			if (fade->scripted) {
 				it._value->fadedOut = !fade->fadeIn;
 				// The next sound starts at full volume again before D6, at
@@ -950,15 +990,16 @@ void DirectorSound::setChannelLoops(int soundChannel, uint loops) {
 		_channels[soundChannel]->loopPtr->setRemainingIterations(loops);
 }
 
-// sound(n).breakLoop(), D8: the sound ends after this pass
+// sound(n).breakLoop(), D8: the sound ends after this pass, or a few later
 void DirectorSound::breakLoop(int soundChannel) {
 	if (!isChannelActive(soundChannel) || !_channels[soundChannel]->loopPtr)
 		return;
 
-	_channels[soundChannel]->loopPtr->setRemainingIterations(1);
-	_channels[soundChannel]->loopPtr = nullptr;
+	int passes = 1;
 	if (_channels[soundChannel]->hasRange)
-		_channels[soundChannel]->range.breakLoopAt(streamElapsedTime(_channels[soundChannel]));
+		passes = _channels[soundChannel]->range.breakLoopAt(streamElapsedTime(_channels[soundChannel]));
+	_channels[soundChannel]->loopPtr->setRemainingIterations(passes);
+	_channels[soundChannel]->loopPtr = nullptr;
 }
 
 void DirectorSound::pauseChannel(int soundChannel, bool pause) {
@@ -1449,6 +1490,7 @@ void DirectorSound::setChannelVolumeInternal(int soundChannel, uint8 volume) {
 
 	cancelFade(soundChannel);
 	_channels[soundChannel]->fadedOut = false;
+	_channels[soundChannel]->heldVolume = -1;
 
 	if (volume == _channels[soundChannel]->volume)
 		return;

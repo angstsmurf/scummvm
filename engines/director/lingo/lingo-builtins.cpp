@@ -4808,7 +4808,7 @@ public:
 			return Datum(CastMemberID(sound.u.cast.member, sound.u.cast.castLib));
 		}
 		if (propName.equalsIgnoreCase("volume"))
-			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelVolume(_channel));
+			return Datum(g_director->getCurrentWindow()->getSoundManager()->getChannelVolume(_channel, true));
 		// The times are floats in milliseconds
 		if (propName.equalsIgnoreCase("elapsedTime"))
 			return Datum((double)g_director->getCurrentWindow()->getSoundManager()->getChannelElapsedTime(_channel));
@@ -4841,7 +4841,7 @@ public:
 		if (propName.equalsIgnoreCase("loopEndTime"))
 			return Datum((double)range->loopEnd);
 		if (propName.equalsIgnoreCase("loopCount"))
-			return Datum(range->loops);
+			return Datum(range->broken ? 1 : range->loops); // 1 after breakLoop(), T_SNDQ05
 		if (propName.equalsIgnoreCase("currentTime"))
 			return Datum((double)range->timeAt(elapsed));
 		if (propName.equalsIgnoreCase("loopsRemaining"))

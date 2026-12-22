@@ -57,6 +57,7 @@ struct FadeParams {
 	bool keepOnSound = false; // Goes on when the sound stops or a new one starts
 	bool restoreOnStop = false; // D8.5: starts over once when the sound stops
 	bool hadSound = false; // The channel played a sound at the last step
+	int heldVolume = -1; // SoundChannel::heldVolume to set at the end
 
 	FadeParams(int sv, int tv, int tt, int st, bool f, bool as) :
 		startVol(sv), targetVol(tv), totalTicks(tt), startTicks(st), lapsedTicks(0), fadeIn(f), autoStop(as) {}
@@ -70,12 +71,14 @@ struct SoundRange {
 	int loopStart = -1; // -1: start
 	int loopEnd = -1; // -1: end
 	int loops = 1; // how often the loop plays, 0 for ever
+	bool broken = false; // breakLoop() ended the loop: loops is where it ends
+	int brokenPasses = 0; // passes begun when it did
 
 	bool resolve(int length);
 	uint32 totalTime() const;
 	uint32 timeAt(uint32 elapsed) const;
 	int loopsRemainingAt(uint32 elapsed) const;
-	void breakLoopAt(uint32 elapsed);
+	int breakLoopAt(uint32 elapsed);
 
 private:
 	int64 loopsBegun(uint32 elapsed) const;
@@ -186,6 +189,9 @@ struct SoundChannel {
 	int originalRate;
 	FadeParams *fade;
 	bool fadedOut = false; // Silent since the end of a fade out
+	// The volume from before a D8 fadeTo(0), which "the volume of sound"
+	// reports until the next sound starts; -1 when there is none
+	int heldVolume = -1;
 	int lastCuePointIndex;
 	// The cue points (ms) and their names of the file the channel plays
 	// with "sound playFile", which has no cast member to keep them
@@ -324,7 +330,7 @@ public:
 	uint getPassedCuePoints(int soundChannel, Common::StringArray &names);
 	uint32 getChannelEndTime(int soundChannel);
 	const SoundRange *getChannelRange(int soundChannel);
-	uint8 getChannelVolume(int soundChannel);
+	uint8 getChannelVolume(int soundChannel, bool live = false);
 	void setChannelVolume(int channel, uint8 volume);
 	int8 getChannelBalance(int soundChannel);
 	void setChannelBalance(int soundChannel, int8 balance);
