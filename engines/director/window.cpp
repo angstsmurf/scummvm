@@ -716,7 +716,9 @@ void Window::setVisible(bool visible, bool silent) {
 // Closing: an active window hears that it's inactive, the one behind it that
 // it's active (unless that was moved to the back); then the window hears
 // that it's inactive, active or not, and that it's closed. A window that is
-// forgotten hears none of it.
+// forgotten hears none of it. In D10 a movie that closes its own window, with
+// no other window to activate, hears that it's active once more (T_WEVT03 in
+// the D10 projector).
 void Window::setVisibleD7(bool visible, bool silent, bool changed) {
 	const bool tell = changed && !silent && !_inOpenClose && _currentMovie;
 
@@ -745,6 +747,8 @@ void Window::setVisibleD7(bool visible, bool silent, bool changed) {
 		Window *next = _vm->getFrontWindow(this);
 		if (next && !silent)
 			_wm->setActiveWindow(next->getId());
+		else if (tell && _vm->getVersion() >= 1000 && _vm->getCurrentWindow() == this)
+			sendWindowEvent(kEventActivateWindow);
 	}
 	if (tell) {
 		_inOpenClose = true;

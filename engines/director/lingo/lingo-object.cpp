@@ -1099,6 +1099,11 @@ Datum Window::getField(int field) {
 	case kTheVisible:
 		return _window->isVisible();
 	case kTheWindowType:
+		// Gone in D10, where a window has a type and appearanceOptions
+		if (_vm->getVersion() >= 1000) {
+			g_lingo->lingoError("Property not found: windowType");
+			return Datum();
+		}
 		return getWindowType();
 	case kTheRect:
 		return getStageRect();
@@ -1154,6 +1159,10 @@ void Window::setField(int field, const Datum &value) {
 		setVisible((bool)value.asInt());
 		break;
 	case kTheWindowType:
+		if (_vm->getVersion() >= 1000) {
+			g_lingo->lingoError("Property not found: windowType");
+			break;
+		}
 		setWindowType(value.asInt());
 		break;
 	case kTheDrawRect:

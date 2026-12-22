@@ -259,25 +259,30 @@ void DirectorEngine::forgetWindow(Window *window) {
 	// plays on after it closes (T_SNDW01)
 	_windowsToForget.push_back(window);
 
+	// D7 stops the window's movie at once, D10 before the next window hears
+	// that it's active (T_WEVT02 in the D7 and D10 projectors)
+	if (getVersion() >= 1000)
+		window->stopMovieNow();
+
 	// Disposing of an open window activates the one behind it. Closing a
 	// window doesn't, and neither does forgetting a closed one (T_WEVT01/02).
 	Window *front = getFrontWindow();
 	if (wasVisible && front && front->getMacWindow()->isVisible())
 		_wm->setActiveWindow(front->getId());
 
-	// D7 stops the window's movie at once (T_WEVT02 in the D7 projector)
-	if (getVersion() >= 700)
+	if (getVersion() >= 700 && getVersion() < 1000)
 		window->stopMovieNow();
 }
 
 // The frontmost window that Lingo opened, shown or hidden. The stage isn't one.
 // With a window to leave out, the frontmost of the others that is shown and
-// wasn't moved to the back.
+// wasn't moved to the back. D10 takes one that was moved to the back too
+// (T_WEVT01 in the D10 projector).
 Window *DirectorEngine::getFrontWindow(const Window *except) const {
 	const Common::List<Graphics::BaseMacWindow *> &stack = _wm->getWindowStack();
 	for (Common::List<Graphics::BaseMacWindow *>::const_iterator it = stack.reverse_begin(); it != stack.end(); --it) {
 		for (auto &window : _windowList) {
-			if (except && (window == except || window->_behindStage || !window->getMacWindow()->isVisible()))
+			if (except && (window == except || (window->_behindStage && getVersion() < 1000) || !window->getMacWindow()->isVisible()))
 				continue;
 			if (window->getMacWindow() == *it && Common::find(_windowsToForget.begin(), _windowsToForget.end(), window) == _windowsToForget.end())
 				return window;

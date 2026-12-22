@@ -384,7 +384,10 @@ void DirectorSound::setChannelDefaultVolume(int soundChannel) {
 	}
 
 	channel->fadedOut = false;
-	channel->heldVolume = -1;
+	// After a fadeTo(0) the volume of the sound reads the old one in D10 (and
+	// in MX) during the next sound as well, which is silent there too (T_SNDQ04)
+	if (g_director->getVersion() < 1000)
+		channel->heldVolume = -1;
 
 	// The user's volume setting is applied by the mixer, not here: movies
 	// wait for the volume to come back to 255
