@@ -2172,7 +2172,10 @@ void Cast::loadCastInfo(Common::SeekableReadStreamEndian &stream, uint16 id) {
 		}
 		// fallthrough
 	case 17:
-		if (castInfo.strings[17].len != 4) {
+		// Members saved by D8.5 can leave it empty
+		if (castInfo.strings[17].len == 0) {
+			ci->creationTime = 0;
+		} else if (castInfo.strings[17].len != 4) {
 			warning("Cast::loadCastInfo(): BUILDBOT: INCORRECT creationTime for castid %d", id);
 			Common::hexdump(castInfo.strings[17].data, castInfo.strings[17].len);
 		} else {
