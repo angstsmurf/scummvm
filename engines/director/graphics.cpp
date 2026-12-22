@@ -373,8 +373,9 @@ void fillWindowsPolygons(Graphics::Primitives &primitives, const Common::Array<C
 
 // A line as the Windows GDI draws it with a one pixel pen, from a to b without
 // b: it steps from the upper end, and a halfway minor coordinate goes the way
-// the line heads
-void drawWindowsLine(Graphics::Primitives &primitives, Common::Point a, Common::Point b, uint32 color, void *data) {
+// the line heads. With halvesBack it goes up or left instead, as in the lines
+// that Director 7 and later draw straight to the screen (T_SHPW01, T_SHPW02).
+void drawWindowsLine(Graphics::Primitives &primitives, Common::Point a, Common::Point b, uint32 color, void *data, bool halvesBack = false) {
 	Common::Point end = b;
 	if (b.y < a.y)
 		SWAP(a, b);
@@ -385,10 +386,10 @@ void drawWindowsLine(Graphics::Primitives &primitives, Common::Point a, Common::
 		Common::Point p;
 		if (adx >= ady) {
 			p.x = a.x + (dx > 0 ? i : -i);
-			p.y = a.y + (adx ? roundWindowsLine(dy * i, adx, dy > 0) : 0);
+			p.y = a.y + (adx ? roundWindowsLine(dy * i, adx, dy > 0 && !halvesBack) : 0);
 		} else {
 			p.y = a.y + i;
-			p.x = a.x + roundWindowsLine(dx * i, ady, dx > 0);
+			p.x = a.x + roundWindowsLine(dx * i, ady, dx > 0 && !halvesBack);
 		}
 		if (p != end)
 			primitives.drawPoint(p.x, p.y, color, data);
@@ -1955,7 +1956,37 @@ void DirectorPlotData::inkBlitShape(Common::Rect &srcRect) {
 			if (pen <= 0)
 				break;
 			setFrame(false);
-			if (r.left < r.right - pen && r.top < r.bottom - pen) {
+			if (pen == 1 && d->getVersion() >= 700 && ink == kInkTypeCopy && !alpha && !r.isEmpty()) {
+				// Since Director 7 a plain line of one pixel skips the mask
+				// and goes straight to the screen as a GDI line, with its
+				// own end points (Iml32.dll 7.0.2 0x6902ea44, 8.5
+				// FUN_69042cb0). The end pixel is left out. Director 7
+				// subtracts one too many for a line from the top left that
+				// is not wider than high; 8.0 and 8.5 do not (T_SHPW1B,
+				// T_SHPW02).
+				int w = r.width(), h = r.height();
+				Common::Point from, to;
+				if (ms->spriteType == kLineTopBottomSprite) {
+					from = Common::Point(r.left, r.top);
+					if (w > h)
+						to = Common::Point(r.right, r.bottom - 1);
+					else if (d->getVersion() < 800)
+						to = Common::Point(r.right - 1, r.bottom - 1);
+					else if (w < h)
+						to = Common::Point(r.right - 1, r.bottom);
+					else
+						to = Common::Point(r.right, r.bottom);
+				} else {
+					from = Common::Point(r.right - 1, r.top);
+					if (w > h)
+						to = Common::Point(r.left - 1, r.bottom - 1);
+					else if (w < h)
+						to = Common::Point(r.left, r.bottom);
+					else
+						to = Common::Point(r.left - 1, r.bottom);
+				}
+				drawWindowsLine(*primitives, from, to, ms->foreColor, this, true);
+			} else if (r.left < r.right - pen && r.top < r.bottom - pen) {
 				if (ms->spriteType == kLineTopBottomSprite)
 					drawWindowsPenLine(*primitives, Common::Point(r.left, r.top), Common::Point(r.right - pen, r.bottom - pen), pen, ms->foreColor, this);
 				else
