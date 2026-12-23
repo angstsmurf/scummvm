@@ -22,6 +22,7 @@
 /*************************************
  *
  * USED IN:
+ * Bob the Builder: Teamwork (trailer)
  * The Legend of Lotus Spring
  * Löwenzahn 2&3
  * Oscar the Balloonist Drops into the Countryside
@@ -56,6 +57,8 @@
 +----------------------------------------------------------------------------------------------------------+--------+--------+--------+
 */
 
+#include "image/codecs/svq3_crypt.h"
+
 #include "director/director.h"
 #include "director/lingo/lingo.h"
 #include "director/lingo/lingo-object.h"
@@ -81,13 +84,13 @@ static const MethodProto xlibMethods[] = {
 	{ "IsUsingQuickTimeStreaming",	QTSupport::m_isUsingQuicktimeStreaming,	0, 0,  600 },
 	// { "interface",					QTSupport::m_interface,					1, 1,  600 },
 	// { "mMessageList",				QTSupport::m_mMessageList,				1, 1,  600 },
-	// { "qtRegisterAccessKey",		QTSupport::m_qtRegisterAccessKey,		2, 2,  600 },
-	// { "qtUnRegisterAccessKey",		QTSupport::m_qtUnRegisterAccessKey,		2, 2,  600 },
 	{ nullptr, nullptr, 0, 0, 0 }
 };
 
 static BuiltinProto xlibBuiltins[] = {
 	{ "QuickTimeVersion",			QTSupport::m_quickTimeVersion,			0, 0,  600, HBLTIN },
+	{ "qtRegisterAccessKey",		QTSupport::m_qtRegisterAccessKey,		2, 2,  600, HBLTIN },
+	{ "qtUnRegisterAccessKey",		QTSupport::m_qtUnRegisterAccessKey,		2, 2,  600, HBLTIN },
 	{ nullptr, nullptr, 0, 0, 0, VOIDSYM }
 };
 
@@ -128,8 +131,44 @@ XOBJSTUB(QTSupport::m_canUseQuicktimeStreaming, "")
 XOBJSTUB(QTSupport::m_isUsingQuicktimeStreaming, "")
 XOBJSTUB(QTSupport::m_interface, "")
 XOBJSTUB(QTSupport::m_mMessageList, "")
-XOBJSTUB(QTSupport::m_qtRegisterAccessKey, "")
-XOBJSTUB(QTSupport::m_qtUnRegisterAccessKey, "")
-XOBJSTUB(QTSupport::m_quickTimeVersion, 4)
+
+#ifdef USE_SVQ1
+// Only the video decoder uses access keys, and only those of this category
+static bool isSorensonCategory(const Common::String &category) {
+	if (category.equalsIgnoreCase("Sorenson Media"))
+		return true;
+
+	warning("QTSupport: Access keys of the category '%s' are not supported", category.c_str());
+	return false;
+}
+#endif
+
+void QTSupport::m_qtRegisterAccessKey(int nargs) {
+	const Common::String key = g_lingo->pop().asString();
+	const Common::String category = g_lingo->pop().asString();
+
+#ifdef USE_SVQ1
+	if (isSorensonCategory(category))
+		Image::SVQ3AccessKeys::instance().add(key);
+#endif
+	g_lingo->push(Datum());
+}
+
+void QTSupport::m_qtUnRegisterAccessKey(int nargs) {
+	const Common::String key = g_lingo->pop().asString();
+	const Common::String category = g_lingo->pop().asString();
+
+#ifdef USE_SVQ1
+	if (isSorensonCategory(category))
+		Image::SVQ3AccessKeys::instance().remove(key);
+#endif
+	g_lingo->push(Datum());
+}
+
+void QTSupport::m_quickTimeVersion(int nargs) {
+	// Same as the builtin. Bob the Builder: Teamwork asks for 5 or later.
+	g_lingo->push(Datum(5.0));
+}
+
 XOBJSTUB(QTSupport::m_useQuickTimeStreaming, "")
 } // End of namespace Director

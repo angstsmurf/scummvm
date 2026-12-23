@@ -30,6 +30,8 @@
 #include "graphics/macgui/macwindowmanager.h"
 #include "graphics/wincursor.h"
 
+#include "image/codecs/svq3_crypt.h"
+
 #include "director/director.h"
 #include "director/debugger.h"
 #include "director/archive.h"
@@ -169,6 +171,11 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 }
 
 DirectorEngine::~DirectorEngine() {
+#ifdef USE_SVQ1
+	// The access keys that Lingo registered must not reach the next game
+	Image::SVQ3AccessKeys::destroy();
+#endif
+
 	delete _lingo;
 	delete _lingoProfiler;
 
