@@ -11115,8 +11115,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME1_l("bpapao", "", "bpapao.exe", "c612aa43e7ef55aa4fd2e1085fb1ef7a", 4829907, Common::PT_BRA, 900),
 
 	WINGAME1("bobcastle", "", "Bob's Castle Adventure.exe", "c612aa43e7ef55aa4fd2e1085fb1ef7a", 887534, 900),
-	WINDEMO2("bobteam", "Trailer", "trailer.exe", "c612aa43e7ef55aa4fd2e1085fb1ef7a", 142794,
-								   "trailer.mov", "798658eb3bdb3bb967384350f428854b", 4141897, 900),
+	WINDEMO2f("bobteam", "Trailer", "trailer.exe", "c612aa43e7ef55aa4fd2e1085fb1ef7a", 142794,
+									"trailer.mov", "798658eb3bdb3bb967384350f428854b", 4141897, 900, GF_TRUECOLOR),
 
 	// There is an OS X installer, but the game itself runs in Classic environment (up to OS 10.4)
 	MACGAME1_l("boulebill", "", "Boule et Bill Au voleur !!!", "9ba96b315646d5f62be9ab5597d2e0d7", 176370, Common::FR_FRA, 901),
