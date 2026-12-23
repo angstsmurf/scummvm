@@ -10850,6 +10850,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	WINGAME1("pooht", "", "PoohT.exe",			 "e24d4bab978b1a5c2326d2c56cf4d781", 2690898, 800),
 	MACDEMO1("pooht", "D8 Demo", "PoohT",		 "4ea5fc09f79eee6dded94dc40f303779", 197191,  800),
+	MACDEMO1("pooht", "D8 Demo", "PoohT",		 "4ea5fc09f79eee6dded94dc40f303779", 196935,  800),
 	WINDEMO1("pooht", "D8 Demo", "PoohT.exe",	 "e24d4bab978b1a5c2326d2c56cf4d781", 2691062, 800),
 	WINDEMO1("pooht", "Slideshow", "PoohTD.exe", "e24d4bab978b1a5c2326d2c56cf4d781", 5596394, 800),
 
