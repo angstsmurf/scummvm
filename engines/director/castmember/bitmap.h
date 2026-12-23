@@ -88,6 +88,13 @@ public:
 	uint32 getCastDataSize() override;			// This is the size of the data in the 'CASt' resource
 	bool canWriteCastData() override;
 	uint32 getBITDResourceSize();
+	bool canWriteBITD();
+	bool hasD6Layout() const;
+	int savedDepth() const;
+	int savedPitch() const;
+	int savedClutId() const;
+	bool hasShortD6Data() const;
+	void encodeBITD(Common::Array<byte> &out);
 
 	bool _isPict = false;	// a picture member, see createPictureMember()
 	bool _isTransparent = false;	// its PICT leaves out the white pixels
@@ -122,7 +129,7 @@ public:
 	uint16 _pitch;
 	// _initialRect			// 2
 	// _boundingRect		// 10  D%-
-	byte _alphaThreshold; 	// 10  D7+
+	byte _alphaThreshold = 0; 	// 10  D7+
 	   // padding
 	uint16 _editVersion;	// 12  D6+
 	Common::Point _scrollPoint; // 14

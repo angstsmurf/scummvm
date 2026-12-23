@@ -518,12 +518,16 @@ bool RIFXArchive::writeMemoryMap(Common::SeekableWriteStream *writeStream, Commo
 	writeStream->writeUint16LE(_mmapEntrySize);
 
 	uint32 newResCount = resources.size();
-	writeStream->writeUint32LE(newResCount + _totalCount - _resCount); // _totalCount - _resCount is the number of empty entries
+	// The chunk holds the entries in use and no spare ones after them
 	writeStream->writeUint32LE(newResCount);
-	writeStream->seek(8, SEEK_CUR);		// In the original file, these 8 bytes are all 0xFF, so this will produce a diff
-
-	// ID of the first 'free' resource, we don't make use of it
-	writeStream->writeUint32LE(0);
+	writeStream->writeUint32LE(newResCount);
+	// The heads of the lists of unused entries. The entries keep their
+	// places and their links, so the lists stay as they were read. Director
+	// follows them when it opens the file: a head of 0 sends it round the
+	// 'RIFX' entry for ever (real 8.5 hangs).
+	writeStream->writeUint32LE(_mmapJunkHead);
+	writeStream->writeUint32LE(_mmapJunkHead2);
+	writeStream->writeUint32LE(_mmapFreeHead);
 
 	for (auto &it : resources) {
 		debugC(3, kDebugSaving, "RIFXArchive::writeMemoryMap: Memory map entry: '%s', size: %d, offset: %08x, flags: %x, unk1: %x, nextFreeResourceID: %d",
@@ -586,19 +590,34 @@ bool RIFXArchive::writeKeyTable(Common::SeekableWriteStream *writeStream, uint32
 
 	debugC(3, kDebugSaving, "RIFXArchive::writeKeyTable: writing key table:");
 
+	// Director keeps the table in the order of the owner and then of the
+	// tag, and looks an entry up by that order: in a table in any other
+	// order real 8.5 doesn't find the 'CAS*' and shows an empty cast
+	struct KeyEntry {
+		uint32 child, parent, tag;
+	};
+	Common::Array<KeyEntry> entries;
 	for (auto &childTag : _keyData) {
-		KeyMap keyMap = childTag._value;
-
-		for (auto &parentIndex : keyMap) {
-			KeyArray keyArray = parentIndex._value;
-
-			for (auto childIndex : keyArray) {
-				debugC(3, kDebugSaving, "_keyData contains tag: %s, parentIndex: %d, childIndex: %d", tag2str(childTag._key), parentIndex._key, childIndex);
-				writeStream->writeUint32LE(childIndex);
-				writeStream->writeUint32LE(parentIndex._key);
-				writeStream->writeUint32LE(childTag._key);
+		for (auto &parentIndex : childTag._value) {
+			for (auto childIndex : parentIndex._value) {
+				KeyEntry e = { childIndex, parentIndex._key, childTag._key };
+				entries.push_back(e);
 			}
 		}
+	}
+	Common::sort(entries.begin(), entries.end(), [](const KeyEntry &a, const KeyEntry &b) {
+		if (a.parent != b.parent)
+			return a.parent < b.parent;
+		if (a.tag != b.tag)
+			return a.tag < b.tag;
+		return a.child < b.child;
+	});
+
+	for (auto &e : entries) {
+		debugC(3, kDebugSaving, "_keyData contains tag: %s, parentIndex: %d, childIndex: %d", tag2str(e.tag), e.parent, e.child);
+		writeStream->writeUint32LE(e.child);
+		writeStream->writeUint32LE(e.parent);
+		writeStream->writeUint32LE(e.tag);
 	}
 
 	return true;
@@ -670,6 +689,27 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 		if (!cast->isStoredIn(this))
 			continue;
 
+		// A member made below the first slot the file has moves that
+		// slot down, and with it the place of every member in the 'CAS*'.
+		// An external cast has the number of its first slot in its own
+		// config (an internal one in the movie's cast list: such a save
+		// is refused, see Cast::hasUnsavableChanges()).
+		if (cast->_isExternal) {
+			uint16 firstId = cast->_castArrayStart;
+			for (auto &jt : *(cast->_loadedCast)) {
+				if (jt._value && jt._value->_index == -1 && jt._key > 0 && jt._key < firstId)
+					firstId = jt._key;
+			}
+			if (firstId < cast->_castArrayStart) {
+				const uint16 shift = cast->_castArrayStart - firstId;
+				for (auto &castRes : castResMap) {
+					if (castRes._value.libResourceId == castFileLibResourceId)
+						castRes._value.castId += shift;
+				}
+				cast->_castArrayStart = cast->_castArrayStartForChecksum = firstId;
+			}
+		}
+
 		// Iterate over all the loaded members of the cast to check for new cast members
 		for (auto jt : *(cast->_loadedCast)) {
 			// If the index is -1, that means the cast member is new or duplicated
@@ -718,6 +758,7 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 
 					if (jt._value->canWriteXMED())
 						giveOwnXMED(jt._value, res);
+					giveOwnBITD(jt._value, res);
 
 					for (const auto &child : res->children) {
 						_keyData[child.tag][res->index].push_back(child.index);
@@ -740,6 +781,7 @@ Common::Array<Resource *> RIFXArchive::rebuildResources(Movie *movie) {
 
 					if (jt._value->canWriteXMED())
 						giveOwnXMED(jt._value, res);
+					giveOwnBITD(jt._value, res);
 
 					for (const auto &child : res->children) {
 						_keyData[child.tag][res->index].push_back(child.index);
@@ -1047,13 +1089,44 @@ void RIFXArchive::giveOwnXMED(CastMember *member, Resource *res) {
 	member->_children = res->children;
 }
 
+// A bitmap made at runtime has no 'BITD' for its image: give it one, which
+// is written from the member (see findChangedOwner())
+void RIFXArchive::giveOwnBITD(CastMember *member, Resource *res) {
+	const uint32 tag = MKTAG('B', 'I', 'T', 'D');
+	if (member->_type != kCastBitmap || !member->needsSaving())
+		return;
+	BitmapCastMember *bitmap = (BitmapCastMember *)member;
+	if (!bitmap->hasD6Layout() || !bitmap->canWriteBITD())
+		return;
+	for (const auto &child : res->children) {
+		if (child.tag == tag)
+			return;
+	}
+
+	uint32 index = _resources.size();
+	Resource &child = _types[tag][index];
+	child.index = index;
+	child.offset = 0;
+	child.size = child.uncompSize = 0;
+	child.compressionType = 0;
+	child.castId = res->index;
+	child.libResourceId = 0;
+	child.tag = tag;
+	child.flags = child.unk1 = 0;
+	child.nextFreeResourceID = 0;
+	child.accessed = true;
+	_resources.push_back(&child);
+	res->children.push_back(child);
+	member->_children = res->children;
+}
+
 // The type of member whose writer produces each child resource. The
 // owner is not always that type, e.g. a D4 script cast member owns its
 // source text in an 'STXT'
-static bool ownerWritesTag(const CastMember *member, uint32 tag) {
+static bool ownerWritesTag(CastMember *member, uint32 tag) {
 	switch (tag) {
 	case MKTAG('B', 'I', 'T', 'D'):
-		return member->_type == kCastBitmap;
+		return member->_type == kCastBitmap && ((BitmapCastMember *)member)->canWriteBITD();
 	case MKTAG('S', 'T', 'X', 'T'):
 		return member->_type == kCastText || member->_type == kCastButton;
 	case MKTAG('C', 'L', 'U', 'T'):

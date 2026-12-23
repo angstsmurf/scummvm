@@ -48,7 +48,13 @@ static const PaletteType kBuiltinPalettes[] = {
 
 static const byte kOneBitPalette[] = { 0xff, 0xff, 0xff, 0, 0, 0 };
 
+// An image made without a palette gets the movie's default palette (real
+// 8.5: #systemWinDir4 in a movie whose config says so, #systemWin in a new one)
 static CastMemberID defaultImagePalette() {
+	Movie *movie = g_director->getCurrentMovie();
+	if (movie && movie->getCast() && movie->getCast()->_defaultPalette.member != 0
+			&& g_director->hasPalette(movie->getCast()->_defaultPalette))
+		return movie->getCast()->_defaultPalette;
 	return CastMemberID(g_director->getPlatform() == Common::kPlatformWindows ? kClutSystemWinD5 : kClutSystemMac, -1);
 }
 

@@ -822,8 +822,12 @@ bool RIFXArchive::readMemoryMap(Common::SeekableReadStreamEndian &stream, uint32
 	_mmapEntrySize = stream.readUint16(); // size of map entry
 	_totalCount = stream.readUint32(); // resCount + empty entries
 	_resCount = stream.readUint32();
-	stream.skip(8); // all 0xFF
-	stream.readUint32(); // id of the first free resource, -1 if none.
+	// The heads of the map's lists of unused entries, -1 for an empty list:
+	// two of 'junk' entries (space left behind in the file) and one of
+	// 'free' entries. The entries are chained through nextFreeResourceID.
+	_mmapJunkHead = stream.readUint32();
+	_mmapJunkHead2 = stream.readUint32();
+	_mmapFreeHead = stream.readUint32();
 
 	_resources.reserve(_resCount);
 

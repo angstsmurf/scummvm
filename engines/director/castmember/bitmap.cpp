@@ -260,6 +260,13 @@ BitmapCastMember::BitmapCastMember(Cast *cast, uint16 castId)
 	_updateFlags = 0;
 	_loaded = true;
 	_version = g_director->getVersion();
+	// A member made by new(#bitmap) in Director 8.5 is saved with these
+	// flags and reports alphaThreshold 1
+	if (cast->_version >= kFileVer600) {
+		_updateFlags = kFlagCenterRegPoint | kFlagNoAutoCrop;
+		if (cast->_version >= kFileVer700)
+			_alphaThreshold = 1;
+	}
 }
 
 // A picture member (type 5): a PICT, drawn from its top left corner
@@ -1238,6 +1245,9 @@ void BitmapCastMember::setRegPoint(const Common::Point &point) {
 		_regX = point.x + _initialRect.left;
 		_regY = point.y + _initialRect.top;
 	}
+	// 8.5 saves a bitmap whose regPoint was set without this flag
+	if (_cast->_version >= kFileVer600)
+		_updateFlags &= ~kFlagCenterRegPoint;
 }
 
 
@@ -1578,7 +1588,53 @@ void BitmapCastMember::redrawSprites(bool keepOldArea) {
 	}
 }
 
+// The layout of Director 6 to 8.5, as Dirapi 8.5 writes it (0x6805306d)
+bool BitmapCastMember::hasD6Layout() const {
+	return _cast->_version >= kFileVer600 && _cast->_version < kFileVer1200;
+}
+
+// The depth a member is saved with: one made by new(#bitmap) and never
+// given an image is 32 bits deep in 8.5
+int BitmapCastMember::savedDepth() const {
+	return _bitsPerPixel ? _bitsPerPixel : 32;
+}
+
+// The bytes of a stored row: whole words
+int BitmapCastMember::savedPitch() const {
+	if (_picture && _picture->_surface.w > 0 && _picture->_surface.h > 0)
+		return ((_picture->_surface.w * savedDepth() + 15) / 16) * 2;
+	return _loaded ? 0 : _pitch;
+}
+
+// The palette as the member data has it: the number of a cast member, or a
+// builtin palette's id plus one
+int BitmapCastMember::savedClutId() const {
+	if (_clut.member > 0)
+		return _clut.member;
+	if (_clut.member < 0)
+		return _clut.member + 1;
+	// None was ever set: Director stores the movie's default palette
+	Movie *movie = g_director->getCurrentMovie();
+	if (movie && movie->getCast()) {
+		const CastMemberID &def = movie->getCast()->_defaultPalette;
+		if (def.member > 0)
+			return def.member;
+		if (def.member < 0)
+			return def.member + 1;
+	}
+	return g_director->getPlatform() == Common::kPlatformWindows ? kClutSystemWinD5 + 1 : kClutSystemMac + 1;
+}
+
+// Director leaves out the depth and the palette of a 1-bit bitmap with
+// palette 0
+bool BitmapCastMember::hasShortD6Data() const {
+	return savedDepth() == 1 && savedClutId() == 0;
+}
+
 uint32 BitmapCastMember::getCastDataSize() {
+	if (hasD6Layout())
+		return hasShortD6Data() ? 23 : 28;
+
 	// _pitch : 2 bytes
 	// _initialRect : 8 bytes
 	// _boundingRect : 8 bytes
@@ -1603,11 +1659,31 @@ uint32 BitmapCastMember::getCastDataSize() {
 }
 
 bool BitmapCastMember::canWriteCastData() {
-	// writeCastData() only knows the D4/D5 layout
-	return !_isPict && _cast->_version >= kFileVer400 && _cast->_version < kFileVer600;
+	// writeCastData() knows the D4/D5 layout and the one of D6 to D8.5
+	return !_isPict && _cast->_version >= kFileVer400 && _cast->_version < kFileVer1200;
 }
 
 void BitmapCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {
+	if (hasD6Layout()) {
+		const bool shortData = hasShortD6Data();
+		writeStream->writeUint16BE(savedPitch() | (shortData ? 0 : 0x8000));
+		Movie::writeRect(writeStream, _initialRect);
+		writeStream->writeByte(_cast->_version >= kFileVer700 ? _alphaThreshold : 0);
+		writeStream->writeByte(0);
+		writeStream->writeUint16BE(_editVersion);
+		writeStream->writeSint16BE(_scrollPoint.y);
+		writeStream->writeSint16BE(_scrollPoint.x);
+		writeStream->writeUint16BE(_regY);
+		writeStream->writeUint16BE(_regX);
+		writeStream->writeByte(_updateFlags);
+		if (!shortData) {
+			writeStream->writeByte(savedDepth());
+			writeStream->writeSint16BE(_clut.member > 0 && _clut.castLib != _cast->_castLibID ? _clut.castLib : -1);
+			writeStream->writeSint16BE(savedClutId());
+		}
+		return;
+	}
+
 	writeStream->writeUint16BE(_pitch);
 
 	Movie::writeRect(writeStream, _initialRect);
@@ -1646,6 +1722,123 @@ void BitmapCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {
 	// Ignoring the tail during loading as well as saving
 }
 
+// True when the member's pixels can be written as a 'BITD'. The D4/D5
+// writer takes everything; the one of D6 to D8.5 needs an image kept in the
+// cast, with the surface its depth asks for.
+bool BitmapCastMember::canWriteBITD() {
+	if (!hasD6Layout())
+		return true;
+	if (_isPict)
+		return false;
+	if (!_loaded)
+		load();
+	if (!_picture || _picture->_surface.w <= 0 || _picture->_surface.h <= 0)
+		return false;
+	if (!_cast->getLinkedPath(_castId).empty())
+		return false;
+	const int depth = savedDepth();
+	const int bytes = _picture->_surface.format.bytesPerPixel;
+	if (depth != 1 && depth != 2 && depth != 4 && depth != 8 && depth != 16 && depth != 32)
+		return false;
+	return depth <= 8 ? bytes == 1 : bytes >= 2;
+}
+
+// Packs bytes as Iml32 8.5 does (0x69036130): three or more equal bytes
+// make a run, written as 1 - length and the byte, the others go as they
+// are after their length - 1; neither is longer than 127
+static void packBITDBytes(const byte *src, int size, Common::Array<byte> &out) {
+	int pos = 0;
+	while (pos < size) {
+		int end = pos;
+		while (end < size && !(size - end >= 3 && src[end] == src[end + 1] && src[end] == src[end + 2]))
+			end++;
+		while (pos < end) {
+			const int len = MIN(end - pos, 127);
+			out.push_back(len - 1);
+			for (int i = 0; i < len; i++)
+				out.push_back(src[pos + i]);
+			pos += len;
+		}
+		if (pos >= size)
+			break;
+		while (end < size && src[end] == src[pos])
+			end++;
+		while (pos < end) {
+			const int len = MIN(end - pos, 127);
+			out.push_back((byte)(1 - len));
+			out.push_back(src[pos]);
+			pos += len;
+		}
+	}
+}
+
+// The pixels as Director 6 to 8.5 store them (Iml32 8.5, 0x69035ce0 and
+// 0x69035f90). Rows are whole words. Raw rows have the pixels one after the
+// other, high byte first; packed rows of 16 and 32 bits have a plane for
+// each byte of the pixels instead (high, low; alpha, red, green, blue),
+// each of them packed on its own. The packed form is used only when it
+// saves 33 bytes or more (0x6901b570).
+void BitmapCastMember::encodeBITD(Common::Array<byte> &out) {
+	out.clear();
+	if (!canWriteBITD())
+		return;
+
+	const Graphics::Surface &surf = _picture->_surface;
+	const int depth = savedDepth();
+	const int w = surf.w, h = surf.h;
+	const int pitch = savedPitch();
+	const int planes = depth > 8 ? depth / 8 : 1;
+
+	Common::Array<byte> raw(pitch * h, 0);
+	Common::Array<byte> packed;
+	Common::Array<byte> planar(pitch, 0);
+
+	for (int y = 0; y < h; y++) {
+		byte *row = &raw[y * pitch];
+		for (int x = 0; x < w; x++) {
+			if (depth <= 8) {
+				const byte value = *(const byte *)surf.getBasePtr(x, y);
+				if (depth == 8)
+					row[x] = value;
+				else if (depth == 1)
+					row[x >> 3] |= value ? 0x80 >> (x & 7) : 0;
+				else if (depth == 2)
+					row[x >> 2] |= (value & 3) << (6 - 2 * (x & 3));
+				else
+					row[x >> 1] |= (value & 15) << (x & 1 ? 0 : 4);
+				continue;
+			}
+			byte r, g, b;
+			surf.format.colorToRGB(surf.getPixel(x, y), r, g, b);
+			if (depth == 16) {
+				const uint16 value = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+				row[x * 2] = value >> 8;
+				row[x * 2 + 1] = value & 0xff;
+			} else {
+				row[x * 4] = _picture->_alpha ? *(const byte *)_picture->_alpha->getBasePtr(x, y) : 0xff;
+				row[x * 4 + 1] = r;
+				row[x * 4 + 2] = g;
+				row[x * 4 + 3] = b;
+			}
+		}
+
+		if (depth <= 8) {
+			packBITDBytes(row, pitch, packed);
+		} else {
+			for (int p = 0; p < planes; p++) {
+				for (int x = 0; x < w; x++)
+					planar[x] = row[x * planes + p];
+				packBITDBytes(&planar[0], w, packed);
+			}
+		}
+	}
+
+	if ((int)raw.size() - (int)packed.size() < 0x21)
+		out = raw;
+	else
+		out = packed;
+}
+
 uint32 BitmapCastMember::writeBITDResource(Common::SeekableWriteStream *writeStream, uint32 offset) {
 	// Load it before writing
 	if (!_loaded) {
@@ -1653,6 +1846,17 @@ uint32 BitmapCastMember::writeBITDResource(Common::SeekableWriteStream *writeStr
 	}
 
 	writeStream->seek(offset);
+
+	if (hasD6Layout()) {
+		Common::Array<byte> data;
+		encodeBITD(data);
+		writeStream->writeUint32LE(MKTAG('B', 'I', 'T', 'D'));
+		writeStream->writeUint32LE(data.size());
+		if (!data.empty())
+			writeStream->write(&data[0], data.size());
+		debugC(5, kDebugSaving, "BitmapCastMember::writeBITDResource: Saving 'BITD' Resource: bitsPerPixel: %d, castId: %d, %d bytes", savedDepth(), _castId, data.size());
+		return 0;
+	}
 
 	writeStream->writeUint32LE(MKTAG('B', 'I', 'T', 'D'));
 	writeStream->writeUint32LE(getBITDResourceSize());
@@ -1735,6 +1939,12 @@ uint32 BitmapCastMember::writeBITDResource(Common::SeekableWriteStream *writeStr
 }
 
 uint32 BitmapCastMember::getBITDResourceSize() {
+	if (hasD6Layout()) {
+		Common::Array<byte> data;
+		encodeBITD(data);
+		return data.size();
+	}
+
 	if (_external) {
 		return 0;
 	}

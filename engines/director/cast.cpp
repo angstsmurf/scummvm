@@ -1075,6 +1075,13 @@ bool Cast::hasUnsavableChanges() {
 		return false;
 	for (auto &it : *_loadedCast) {
 		CastMember *member = it._value;
+		// The first slot of an internal cast is in the movie's cast list,
+		// which is not rewritten
+		if (member && !_isExternal && member->_index == -1 && it._key < _castArrayStart) {
+			warning("Cast::hasUnsavableChanges(): cast member %d was created below the first member %d of an internal cast",
+					it._key, _castArrayStart);
+			return true;
+		}
 		if (!member || !keepOriginalCastBytes(member))
 			continue;
 		// New (e.g. duplicated) members have no original bytes to copy
