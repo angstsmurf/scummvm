@@ -5776,7 +5776,9 @@ void LB::b_script(int nargs) {
 
 void LB::b_sprite(int nargs) {
 	Datum d = g_lingo->pop();
-	Datum res(d.asInt());
+	// The argument can also be a sprite already, as in the video slider
+	// behaviors of Tabuleiro's Mpeg Advance Xtra
+	Datum res(d.type == SPRITEREF ? d.u.i : d.asInt());
 	res.type = SPRITEREF;
 	g_lingo->push(res);
 }
