@@ -82,6 +82,8 @@ public:
 	// Background colour a member draws itself on, which Background
 	// Transparent ink keys out instead of the sprite's back colour
 	virtual bool getOwnBackColor(uint32 &color) { return false; }
+	// Whether the rotation, skew, flips and quad of a D7 sprite apply to it
+	virtual bool canTransform() const { return _type == kCastBitmap; }
 
 	virtual void setColors(uint32 *fgcolor, uint32 *bgcolor) { return; }
 	virtual uint32 getForeColor() { return 0; }

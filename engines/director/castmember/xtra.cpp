@@ -28,6 +28,7 @@
 #include "director/castmember/xtra.h"
 #include "director/castmember/digitalvideo.h"
 #include "director/lingo/lingo-the.h"
+#include "director/lingo/xtras-cast/animgif.h"
 #include "director/lingo/xtras-cast/cursorxtra.h"
 #include "director/lingo/xtras-cast/flash.h"
 #include "director/lingo/xtras-cast/mmbigimg.h"
@@ -43,6 +44,7 @@ struct XtraCastMemberProto {
 };
 
 static const XtraCastMemberProto xtraCastMemberProtos[] = {
+	{ "animGif", AnimGif::createCastMember },
 	{ "cursor", CursorXtra::createCastMember },
 #ifdef USE_RUFFLE
 	{ "flash", Flash::createCastMember },

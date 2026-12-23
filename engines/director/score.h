@@ -250,6 +250,7 @@ private:
 
 public:
 	Common::Array<Channel *> _channels;
+	uint32 _frameSteps = 0;	// frames played so far, for GIFs in #lockStep
 	Common::SortedArray<Label *> *_labels;
 	Common::HashMap<uint16, Common::String> _actions;
 	// D2/D3 score scripts the author typed as editableText or

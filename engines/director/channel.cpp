@@ -1511,7 +1511,7 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 
 	// A bitmap drawn through a quad is warped from the member at its own
 	// size, so moving the corners needs no new widget
-	bool quadBitmap = _sprite && _sprite->isWarped() && _sprite->_cast && _sprite->_cast->_type == kCastBitmap;
+	bool quadBitmap = _sprite && _sprite->isWarped() && _sprite->_cast && _sprite->_cast->canTransform();
 	if (!force && quadBitmap && _widget && _widgetCastId == _sprite->_castId && !_sprite->_cast->isModified()) {
 		Common::Rect native = _sprite->_cast->getInitialRect();
 		Graphics::ManagedSurface *srf = _widget->getSurface();

@@ -728,7 +728,7 @@ static void rotateBox(double (&quad)[4][2], const Common::Rect &box, int32 rotat
 }
 
 bool Sprite::isTransformed() {
-	return g_director->getVersion() >= 700 && !_hasQuad && _cast && _cast->_type == kCastBitmap &&
+	return g_director->getVersion() >= 700 && !_hasQuad && _cast && _cast->canTransform() &&
 		(_angleRot % 36000 || _angleSkew % 36000 || (_thickness & kTFlip));
 }
 
@@ -823,7 +823,7 @@ static double nearestTurn(double old, double angle) {
 // A rotated or skewed sprite is stretched into the new bounds as it is drawn, which
 // changes its angles too (Dirapi.dll 0x6806985f in Director 8.5; measured in 7 as well)
 bool Sprite::setTransformedBbox(int l, int t, int r, int b) {
-	if (g_director->getVersion() < 700 || _hasQuad || !_cast || _cast->_type != kCastBitmap)
+	if (g_director->getVersion() < 700 || _hasQuad || !_cast || !_cast->canTransform())
 		return false;
 	const int width = getDrawnWidth(), height = getDrawnHeight();
 	const bool flipH = _thickness & kTFlipH, flipV = _thickness & kTFlipV;

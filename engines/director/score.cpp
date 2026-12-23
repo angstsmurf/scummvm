@@ -1264,6 +1264,8 @@ void Score::update() {
 			return;
 		}
 
+		_frameSteps++;
+
 		// Director 5 and above actually check for recursion for the perFrameHook.
 		if (_version >= kFileVer500) {
 			// new frame, first call the perFrameHook (if one exists)
