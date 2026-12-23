@@ -3458,37 +3458,30 @@ void LB::b_erase(int nargs) {
 
 void LB::b_findEmpty(int nargs) {
 	Datum d = g_lingo->pop();
-	Cast *cast = g_director->getCurrentMovie()->getCast();
-	uint16 c_start = cast->_castArrayStart;
-	uint16 c_end = cast->_castArrayEnd;
 
 	if (d.type != CASTREF) {
 		warning("Incorrect argument type for findEmpty");
 		return;
 	}
 
-	Datum res;
-
-	if (d.u.cast->member > c_end) {
-		res = d.u.cast->member;
-		g_lingo->push(res);
+	// Search the cast library the member is in
+	Cast *cast = g_director->getCurrentMovie()->getCast(*d.u.cast);
+	if (!cast) {
+		warning("b_findEmpty(): no cast library for %s", d.u.cast->asString().c_str());
+		g_lingo->push(Datum(0));
 		return;
 	}
 
-	if (d.u.cast->member > c_start) {
-		c_start = (uint16) d.u.cast->member;
+	// The first free member from the given one on, also past the last member
+	// the library was saved with (checked in D7.0.2 and D8.0)
+	int id = MAX<int>(d.u.cast->member, 1);
+	while (true) {
+		CastMember *member = cast->_loadedCast->getValOrDefault(id, nullptr);
+		if (!member || member->_type == kCastTypeNull)
+			break;
+		id++;
 	}
-
-	for (uint16 i = c_start; i <= c_end; i++) {
-		if (!(cast->getCastMember(i) && cast->getCastMember(i)->_type != kCastTypeNull)) {
-			res = i;
-			g_lingo->push(res);
-			return;
-		}
-	}
-
-	res = (int) c_end + 1;
-	g_lingo->push(res);
+	g_lingo->push(Datum(id));
 }
 
 void LB::b_importFileInto(int nargs) {
