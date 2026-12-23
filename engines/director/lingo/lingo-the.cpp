@@ -1985,6 +1985,14 @@ Datum Lingo::getTheSprite(Datum &id1, int field) {
 	case kTheMovieTime:
 		d = channel->_movieTime;
 		break;
+	case kTheCurrentTime: // D6, in milliseconds
+		if (sprite->_cast && sprite->_cast->_type == kCastDigitalVideo) {
+			d = (int)((DigitalVideoCastMember *)sprite->_cast)->getSpriteTimeMillis();
+		} else {
+			warning("STUB: Lingo::getTheSprite(): the currentTime of sprite %d, which is not a video", id);
+			d = 0;
+		}
+		break;
 	case kThePattern:
 		d = sprite->getPattern();
 		break;
@@ -2419,6 +2427,14 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 			((DigitalVideoCastMember *)sprite->_cast)->setMovieTime(d.asInt());
 		} else
 			warning("Setting movieTime for non-digital video");
+		break;
+	case kTheCurrentTime: // D6, in milliseconds
+		if (sprite->_cast && sprite->_cast->_type == kCastDigitalVideo) {
+			((DigitalVideoCastMember *)sprite->_cast)->setChannel(channel);
+			((DigitalVideoCastMember *)sprite->_cast)->seekToMillis(MAX(0, d.asInt()));
+		} else {
+			warning("STUB: Lingo::setTheSprite(): the currentTime of sprite %d, which is not a video", id);
+		}
 		break;
 	case kThePattern:
 		if (d.asInt() != sprite->getPattern()) {

@@ -55,7 +55,10 @@ public:
 
 	static CastMember *createFromXtra(Cast *cast, uint16 castId, XtraCastMember *xtra);
 	static CastMember *createFromDirectMedia(Cast *cast, uint16 castId, XtraCastMember *xtra);
+	static CastMember *createFromMpegAdvance(Cast *cast, uint16 castId, XtraCastMember *xtra);
 	bool callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) override;
+	bool getSpriteProp(Channel *channel, const Common::String &name, Datum &result) override;
+	bool setSpriteProp(Channel *channel, const Common::String &name, const Datum &value) override;
 	uint getPassedCuePoints();
 
 	bool isModified() override;
@@ -87,6 +90,7 @@ public:
 	uint getTimeScale();
 	uint getMovieCurrentTime();
 	uint getMovieCurrentTimeMillis();
+	uint getSpriteTimeMillis();
 	uint getDuration();
 	uint getMovieTotalTime();
 	uint getMovieTotalTimeMillis();
@@ -125,6 +129,7 @@ public:
 	Common::String _xtraPath;	// file path stored in a QuickTime Asset Xtra member
 
 	bool _directMedia = false;	// played by the DirectMedia Xtra
+	bool _mpegAdvance = false;	// played by the Mpeg Advance Xtra
 	Common::Array<int32> _cuePoints;	// in milliseconds
 	Common::StringArray _cuePointNames;
 

@@ -187,6 +187,7 @@ DigitalVideoCastMember::DigitalVideoCastMember(Cast *cast, uint16 castId, Digita
 	_filename = source._filename;
 	_xtraPath = source._xtraPath;
 	_directMedia = source._directMedia;
+	_mpegAdvance = source._mpegAdvance;
 	_cuePoints = source._cuePoints;
 	_cuePointNames = source._cuePointNames;
 
@@ -351,8 +352,114 @@ CastMember *DigitalVideoCastMember::createFromDirectMedia(Cast *cast, uint16 cas
 	return dv;
 }
 
+// The Mpeg Advance Xtra, also of Tabuleiro, plays the MPEG files of Grand
+// Prix 2006. The member data is little endian: fifteen or so settings, then
+// the file name, its path from the movie and its full path. Each string has
+// its length in front, with the final NUL and the padding counted.
+CastMember *DigitalVideoCastMember::createFromMpegAdvance(Cast *cast, uint16 castId, XtraCastMember *xtra) {
+	enum {
+		kVolume = 16,
+		kWidth = 36,
+		kHeight = 40,
+		kFirstString = 72
+	};
+
+	DigitalVideoCastMember *dv = new DigitalVideoCastMember(cast, castId);
+	dv->_mpegAdvance = true;
+	dv->_qtmovie = false;
+	dv->_avimovie = true;
+	dv->_directToStage = true;
+
+	const Common::Array<byte> &data = xtra->getXtraData();
+	if (data.size() < kFirstString) {
+		warning("DigitalVideoCastMember::createFromMpegAdvance(): Member %d has only %d bytes of data", castId, data.size());
+		return dv;
+	}
+
+	dv->_volume = CLIP<int32>(READ_LE_INT32(&data[kVolume]), 0, 255);
+	dv->_initialRect = Common::Rect(READ_LE_UINT32(&data[kWidth]), READ_LE_UINT32(&data[kHeight]));
+
+	// The second string is the path from the movie, "@\Video\intro.mpg"
+	uint32 pos = kFirstString;
+	for (int i = 0; i < 2 && pos + 4 <= data.size(); i++) {
+		uint32 len = READ_LE_UINT32(&data[pos]);
+		pos += 4;
+		if (len > data.size() - pos)
+			break;
+		Common::String path;
+		for (uint32 j = pos; j < pos + len && data[j]; j++)
+			path += (char)data[j];
+		if (!path.empty())
+			dv->_xtraPath = path;
+		pos += len;
+	}
+
+	debugC(2, kDebugLoading, "DigitalVideoCastMember::createFromMpegAdvance(): member %d: '%s', %dx%d",
+			castId, dv->_xtraPath.c_str(), dv->_initialRect.width(), dv->_initialRect.height());
+	return dv;
+}
+
+// The position of the video in milliseconds
+uint DigitalVideoCastMember::getSpriteTimeMillis() {
+	if (!_video)
+		return 0;
+	uint total = getMovieTotalTimeMillis();
+	uint time = _video->getTime();
+	return total ? MIN(time, total) : time;
+}
+
+// The sprite properties of the Mpeg Advance Xtra that Director doesn't have
+bool DigitalVideoCastMember::getSpriteProp(Channel *channel, const Common::String &name, Datum &result) {
+	if (!_mpegAdvance)
+		return false;
+
+	if (name.equalsIgnoreCase("duration")) {
+		getDuration();	// loads the video
+		result = Datum((int)getMovieTotalTimeMillis());
+	} else if (name.equalsIgnoreCase("rate")) {
+		result = Datum(channel->_movieRate);
+	} else {
+		return false;
+	}
+	return true;
+}
+
+bool DigitalVideoCastMember::setSpriteProp(Channel *channel, const Common::String &name, const Datum &value) {
+	if (!_mpegAdvance || !name.equalsIgnoreCase("rate"))
+		return false;
+
+	setChannel(channel);
+	setMovieRate(value.asFloat());
+	return true;
+}
+
 bool DigitalVideoCastMember::callSpriteMethod(Channel *channel, const Common::String &name, const Common::Array<Datum> &args, Datum &result) {
-	if (!_directMedia || !channel)
+	if (!channel)
+		return false;
+
+	if (_mpegAdvance) {
+		const int kFrameMs = 40;
+		if (name.equalsIgnoreCase("play")) {
+			setChannel(channel);
+			setMovieRate(1.0);
+		} else if (name.equalsIgnoreCase("pause")) {
+			setChannel(channel);
+			setMovieRate(0.0);
+		} else if (name.equalsIgnoreCase("seek") && args.size() >= 1) {
+			setChannel(channel);
+			seekToMillis(MAX(0, args[0].asInt()));
+		} else if (name.equalsIgnoreCase("stepforward") || name.equalsIgnoreCase("stepback")) {
+			setChannel(channel);
+			setMovieRate(0.0);
+			int step = name.equalsIgnoreCase("stepback") ? -kFrameMs : kFrameMs;
+			seekToMillis(MAX(0, (int)getSpriteTimeMillis() + step));
+		} else {
+			return false;
+		}
+		return true;
+	}
+
+	if (!_directMedia)
 		return false;
 
 	if (name.equalsIgnoreCase("videoPlay")) {
@@ -621,8 +728,11 @@ bool DigitalVideoCastMember::loadVideo(Common::String path) {
 
 	if (_video) {
 		// Setting the initial rect to the actual movie dimensions
-		_initialRect.setWidth(_video->getWidth());
-		_initialRect.setHeight(_video->getHeight());
+		// The Mpeg Advance Xtra has the width rounded up to 16 in the member
+		if (!_mpegAdvance || _initialRect.isEmpty()) {
+			_initialRect.setWidth(_video->getWidth());
+			_initialRect.setHeight(_video->getHeight());
+		}
 		_video->setVolume(_volume);
 	}
 

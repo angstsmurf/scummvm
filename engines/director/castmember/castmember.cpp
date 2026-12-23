@@ -208,6 +208,8 @@ Datum CastMember::getField(int field) {
 		// A member of the QuickTime Asset Xtra (T_DVID50 in real D7)
 		if (_type == kCastDigitalVideo && ((DigitalVideoCastMember *)this)->_fromXtra)
 			d = Common::String("quickTimeMedia");
+		else if (_type == kCastDigitalVideo && ((DigitalVideoCastMember *)this)->_mpegAdvance)
+			d = Common::String("TBMPEGADVANCE");
 		if (g_director->getVersion() >= 500 && _type == kCastText) {
 			// D5 changes this from "text" to "field"
 			d = Common::String("field");
