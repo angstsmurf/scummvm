@@ -2984,25 +2984,38 @@ void LB::b_floatP(int nargs) {
 
 void LB::b_ilk(int nargs) {
 	Datum res(0);
-	if (nargs == 1) {
+	if (nargs > 2) {
+		warning("b_ilk: dropping %d extra args", nargs - 2);
+		g_lingo->dropStack(nargs - 2);
+		nargs = 2;
+	}
+
+	Datum type;
+	if (nargs == 2)
+		type = g_lingo->pop();
+	Datum item = g_lingo->pop();
+
+	const int version = g_director->getVersion();
+	const bool isObject = item.type == OBJECT || item.type == CASTREF || item.type == CASTLIBREF ||
+		item.type == SPRITEREF || (item.type == PICTUREREF && item.u.picture->_isImage);
+	Common::String name = item.type2str(true);
+	// D4 calls every kind of object #object (checked in D4.0)
+	if (isObject && version < 500)
+		name = "object";
+
+	if (nargs < 2) {
 		// Single-argument mode returns the type of the item as a symbol.
 		// D4 is inconsistent about what types this variant is allowed to work with; e.g. #integer is fine,
 		// but #proplist is not. For now, give a response for all types.
-		Datum item = g_lingo->pop();
-		res = Datum(Common::String(item.type2str(true)));
+		// A linear list is #list here, and #linearList only matches in the two-argument mode
+		// (checked in D5.0, D6.0, D7.0.2 and D8.0). D4 answers #linearList (checked in D4.0).
+		res = Datum(item.type == ARRAY && version >= 500 ? Common::String("list") : name);
 		res.type = SYMBOL;
 		g_lingo->push(res);
 		return;
 	}
 
-	if (nargs > 2) {
-		warning("b_ilk: dropping %d extra args", nargs - 2);
-		g_lingo->dropStack(nargs - 2);
-	}
-
 	// Two argument mode checks the type of the item against a symbol.
-	Datum type = g_lingo->pop();
-	Datum item = g_lingo->pop();
 	if (type.type != SYMBOL) {
 		warning("b_ilk: expected a symbol for second arg");
 	} else {
@@ -3011,12 +3024,15 @@ void LB::b_ilk(int nargs) {
 		// A special case is #list, which is the equivalent of checking the item type is one of #linearlist,
 		// #proplist, #point and #rect.
 		if (typeCopy.equalsIgnoreCase("list")) {
-			res.u.i = item.type == ARRAY ? 1 : 0;
-			res.u.i |= item.type == PARRAY ? 1 : 0;
-			res.u.i |= item.type == POINT ? 1 : 0;
-			res.u.i |= item.type == RECT ? 1 : 0;
+			res.u.i = item.type == ARRAY || item.type == PARRAY || item.type == POINT || item.type == RECT;
+		} else if (isObject && typeCopy.equalsIgnoreCase("object")) {
+			// Every kind of object is an #object too
+			res.u.i = 1;
+		} else if (isObject && version < 700) {
+			// Before D7 they are only known as #object here (checked in D4.0, D5.0 and D6.0)
+			res.u.i = 0;
 		} else {
-			res.u.i = typeCopy.equalsIgnoreCase(item.type2str(true)) ? 1 : 0;
+			res.u.i = typeCopy.equalsIgnoreCase(name) ? 1 : 0;
 		}
 	}
 	g_lingo->push(res);

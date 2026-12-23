@@ -1562,6 +1562,28 @@ bool Datum::isNumeric() const {
 	return (type == INT || type == FLOAT);
 }
 
+// What ilk() calls an object from D5 on (checked in D5.0, D6.0, D7.0.2 and D8.0)
+static const char *ilkObjectName(const AbstractObject *obj) {
+	switch (obj->getObjType()) {
+	case kWindowObj:
+		return "window";
+	case kCastMemberObj:
+		return "member";
+	case kScriptObj:
+		return obj->getInheritanceLevel() > 1 ? "instance" : "script";
+	case kXtraObj:
+		// sound(n) is an Xtra instance from D8 on
+		if (obj->getName() == "SoundChannel")
+			return g_director->getVersion() >= 800 ? "instance" : "sound";
+		// Checked in D8.0 and D8.5
+		if (obj->getName() == "timeout")
+			return "timeout";
+		return obj->getInheritanceLevel() > 1 ? "instance" : "xtra";
+	default:
+		return "object";
+	}
+}
+
 const char *Datum::type2str(bool ilk) const {
 	static char res[20];
 
@@ -1571,11 +1593,11 @@ const char *Datum::type2str(bool ilk) const {
 	case ARGCNORET:
 		return "ARGCNORET";
 	case ARRAY:
-		return ilk ? "linearlist" : "ARRAY";
+		return ilk ? "linearList" : "ARRAY";
 	case CASTREF:
-		return "CASTREF";
+		return ilk ? "member" : "CASTREF";
 	case CASTLIBREF:
-		return "CASTLIBREF";
+		return ilk ? "castLib" : "CASTLIBREF";
 	case CHUNKREF:
 		return "CHUNKREF";
 	case COLORREF:
@@ -1595,9 +1617,9 @@ const char *Datum::type2str(bool ilk) const {
 	case MEDIA:
 		return ilk ? "media" : "MEDIA";
 	case OBJECT:
-		return ilk ? "object" : "OBJECT";
+		return ilk ? ilkObjectName(u.obj) : "OBJECT";
 	case PARRAY:
-		return ilk ? "proplist" : "PARRAY";
+		return ilk ? "propList" : "PARRAY";
 	case PICTUREREF:
 		if (ilk && u.picture->_isImage)
 			return u.picture->_isMask ? "mask" : "image";
