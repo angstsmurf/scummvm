@@ -77,6 +77,13 @@ public:
 	void load() override;
 	Graphics::MacWidget *createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) override;
 	bool hasOwnColors() override { return true; }
+	// These inks leave out the background of the movie, the others draw it
+	// all as with Copy. Measured in Director 8.0 for Windows.
+	static bool drawsTransparent(InkType ink) {
+		return ink == kInkTypeTransparent || ink == kInkTypeBackgndTrans || ink == kInkTypeBlend;
+	}
+	InkType getDrawnInk(InkType ink) override { return drawsTransparent(ink) ? kInkTypeBackgndTrans : kInkTypeCopy; }
+	const Graphics::Surface *getSpriteAlpha(Channel *channel) override;
 	Common::Point getRegistrationOffset() override { return _regPoint; }
 	Common::Point getRegistrationOffset(int16 currentWidth, int16 currentHeight) override;
 	Common::Point getRegPoint() override { return _regPoint; }

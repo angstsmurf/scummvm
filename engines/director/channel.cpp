@@ -225,6 +225,8 @@ DirectorPlotData Channel::getPlotData() {
 	// Videos are rendered as an overlay, ink doesn't affect them.
 	if (_sprite->_cast && _sprite->_cast->_type == kCastDigitalVideo) {
 		pd.ink = kInkTypeCopy;
+	} else if (_sprite->_cast) {
+		pd.ink = _sprite->_cast->getDrawnInk(pd.ink);
 	}
 
 	if (!pd.srf && _sprite->getMemberType() != kBitmapSprite) {
@@ -268,15 +270,31 @@ DirectorPlotData Channel::getPlotData() {
 	if (needsSrcAlpha(pd.srf))
 		pd.srcAlpha = true;
 
+	// All inks but Copy draw only the letters of a #text member, and the
+	// inks that calculate with the stage colors ignore a sprite blend.
+	// Measured in Director 8.0 for Windows.
+	if (pd.srf && ink != kInkTypeCopy && _sprite->_cast && _sprite->_cast->drawsOnlyText()) {
+		pd.skipBackColor = true;
+		switch (ink) {
+		case kInkTypeMatte:
+		case kInkTypeMask:
+		case kInkTypeBlend:
+		case kInkTypeBackgndTrans:
+			break;
+		default:
+			pd.alpha = 0;
+			pd.blendMode = false;
+			break;
+		}
+	}
+
 	// A 32-bit bitmap that follows its alpha channel draws through it with
-	// the inks that copy the image, or its inverse. F13 relies on both:
-	// Murder and Mayhem's FOR SALE sign is copy ink, and Evil Genius's
-	// monitor glare is a black image with the glare in its alpha, drawn
-	// notCopy so it comes out white. Other inks are unverified.
+	// any ink. F13 relies on two: Murder and Mayhem's FOR SALE sign is copy
+	// ink, and Evil Genius's monitor glare is a black image with the glare in
+	// its alpha, drawn notCopy so it comes out white. The Westwood press kit
+	// has white images with Lightest ink.
 	if (pd.srf && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
-			((BitmapCastMember *)_sprite->_cast)->hasAlpha() &&
-			(_sprite->_ink == kInkTypeCopy || _sprite->_ink == kInkTypeNotCopy || _sprite->_ink == kInkTypeMatte ||
-			 _sprite->_ink == kInkTypeBackgndTrans || _sprite->_ink == kInkTypeBlend || _sprite->_ink == kInkTypeMask)) {
+			((BitmapCastMember *)_sprite->_cast)->hasAlpha()) {
 		// With an alpha channel, Mask ink ignores the mask member: the
 		// sprite looks the same as with Copy (measured in Director 8.5 and
 		// MX 2004)
@@ -287,6 +305,9 @@ DirectorPlotData Channel::getPlotData() {
 		else
 			pd.alphaMask = ((BitmapCastMember *)_sprite->_cast)->getAlphaMask(getBbox());
 	}
+
+	if (pd.srf && !warped && !pd.alphaMask && _sprite->_cast)
+		pd.alphaMask = _sprite->_cast->getSpriteAlpha(this);
 
 	if (_sprite->_cast && _sprite->_cast->_type == kCastBitmap && ((BitmapCastMember *)_sprite->_cast)->_bitsPerPixel == 8) {
 		Common::Rect bbox(getBbox());

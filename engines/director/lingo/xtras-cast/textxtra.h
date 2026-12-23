@@ -47,6 +47,7 @@ struct StyleRun {
 	Common::String fontName;
 	uint16 fontSize = 12;
 	byte slant = 0;			// Mac style bits: bold 1, italic 2, underline 4...
+	int16 charSpacing = 0;	// pixels added to the width of each character
 	uint16 r = 0, g = 0, b = 0;	// 16-bit components
 	uint16 bkR = 0xffff, bkG = 0xffff, bkB = 0xffff;
 	Common::String link;	// HREF of a hyperlink, empty elsewhere
@@ -107,8 +108,12 @@ public:
 	// D7 never scales text: resizing a text sprite resizes the member's box
 	bool neverStretches() override { return true; }
 	int getScrollBarWidth() override;
+	void scrollByLine(int count) override;
+	void scrollByPage(int count) override;
 	CollisionTest isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) override;
 	bool getOwnBackColor(uint32 &color) override;
+	// The scroll bar is part of the picture
+	bool drawsOnlyText() override { return !getScrollBarWidth(); }
 
 	bool isEditable() override { return _editable; }
 	void updateFromWidget(Graphics::MacWidget *widget, bool spriteEditable) override;
@@ -137,6 +142,7 @@ public:
 	// The HREF of the hyperlink under a point of a sprite showing the member
 	Common::String getHyperlinkAt(Channel *channel, Common::Point pos) override;
 	bool getCharLoc(int charNum, Common::Point &loc) override;
+	int getFullHeight(Graphics::MacText *layout) const;
 
 	Common::U32String _text;
 	Common::Array<TextXtra::StyleRun> _runs;	// sorted by offset, first at 0
@@ -146,6 +152,7 @@ public:
 	bool _useHypertextStyles = false;
 	bool _editable = false;
 	int _fixedLineSpace = 0;
+	int _scrollTop = 0;
 	Common::String _html;	// the HTML of a member linked to an .htm file
 
 private:
@@ -161,6 +168,11 @@ private:
 	void setHtml(const Common::String &html);
 	Common::String toHtml();
 	void fitHeight();
+	bool isAdjusting() const;
+	void setScrollTop(int pos);
+	int getLineDistance(Graphics::MacText *text, int pos, bool atBottom, bool half) const;
+	void scrollByUnits(int count, bool byPage);
+	int getMaxScroll(Graphics::MacText *layout) const;
 	Common::Array<byte> encode();
 
 	Common::Array<byte> _xtraData;	// as stored; only its box is updated

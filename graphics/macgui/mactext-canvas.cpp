@@ -563,6 +563,17 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 					break;
 					}
 
+				case 'k': { // \016kSSSS -- character spacing in pixels, signed; the next format ends it
+					s++;
+
+					uint16 spacing;
+					s = readHex(&spacing, s, 4);
+					chunk.charSpacing = (int16)spacing;
+
+					D(9, "** splitString[k]: %d", chunk.charSpacing);
+					break;
+					}
+
 				case 'T': { // \016T -- table
 					s++;
 
@@ -629,6 +640,7 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 
 					chunk.setValues(_wm, fontId, textSlant, fontSize, palinfo1, palinfo2, palinfo3);
 					chunk.tabWidth = 0;
+					chunk.charSpacing = 0;
 
 					D(9, "** splitString: fontId: %d, textSlant: %d, fontSize: %d, fg: %04x (from %04x %04x %04x)",
 							fontId, textSlant, fontSize, chunk.fgcolor, palinfo1, palinfo2, palinfo3);

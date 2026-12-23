@@ -133,9 +133,9 @@ public:
 
 	uint16 getSpriteIDOfActiveWidget();
 	uint16 getSpriteIDFromPos(Common::Point pos, bool includeInvisible = false);
-	uint16 getMouseSpriteIDFromPos(Common::Point pos);
+	uint16 getMouseSpriteIDFromPos(Common::Point pos, bool flashResponds = false);
 	uint16 getActiveSpriteIDFromPos(Common::Point pos);
-	uint16 getRolloverSpriteIDFromPos(Common::Point pos);
+	uint16 getRolloverSpriteIDFromPos(Common::Point pos, bool flashResponds = false);
 	bool checkSpriteRollOver(uint16 spriteId, Common::Point pos);
 	uint16 getRollOverSpriteIDFromPos(Common::Point pos);
 

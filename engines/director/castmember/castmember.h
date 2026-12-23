@@ -82,6 +82,13 @@ public:
 	// Background colour a member draws itself on, which Background
 	// Transparent ink keys out instead of the sprite's back colour
 	virtual bool getOwnBackColor(uint32 &color) { return false; }
+	// True when all inks but Copy leave out the member's own back color
+	virtual bool drawsOnlyText() { return false; }
+	// The ink a sprite of the member is drawn with
+	virtual InkType getDrawnInk(InkType ink) { return ink; }
+	// The alpha of the sprite's surface, 8 bits per pixel, when the member
+	// draws through one
+	virtual const Graphics::Surface *getSpriteAlpha(Channel *channel) { return nullptr; }
 	// Whether the rotation, skew, flips and quad of a D7 sprite apply to it
 	virtual bool canTransform() const { return _type == kCastBitmap; }
 
@@ -94,6 +101,9 @@ public:
 	virtual bool colorsLiveOnSprite() { return false; }
 	// Sprites always show the member at its own size, whatever their rect
 	virtual bool neverStretches() { return false; }
+	// scrollByLine() and scrollByPage(), of members with text
+	virtual void scrollByLine(int count) {}
+	virtual void scrollByPage(int count) {}
 	// Sprites are this much wider than the member, for its scroll bar
 	virtual int getScrollBarWidth() { return 0; }
 	// The hyperlink of the text at a stage point, empty if none

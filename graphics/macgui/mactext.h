@@ -268,6 +268,11 @@ public:
 	void setSelRange(int selStart, int selEnd);
 
 	void scroll(int delta);
+	/** Shows the text from this many pixels below its top */
+	void setScrollPos(int pos);
+	int getScrollPos() const { return _scrollPos; }
+	/** The top of a line, in pixels from the top of the text */
+	int getLineTop(int line) const { return _canvas._text[line].y; }
 
 	// Markdown
 public:

@@ -194,6 +194,50 @@ MacFontManager::~MacFontManager() {
 		delete it._value;
 	for (auto &it: _fontFamilies)
 		delete it;
+	for (auto &it: _spacedFonts)
+		delete it.spaced;
+}
+
+namespace {
+
+// Another font with its characters further apart or closer together
+class SpacedFont : public Font {
+public:
+	SpacedFont(const Font *font, int spacing) : _font(font), _spacing(spacing) {}
+
+	int getFontHeight() const override { return _font->getFontHeight(); }
+	Common::String getFontName() const override { return _font->getFontName(); }
+	int getFontAscent() const override { return _font->getFontAscent(); }
+	int getFontDescent() const override { return _font->getFontDescent(); }
+	int getFontLeading() const override { return _font->getFontLeading(); }
+	int getMaxCharWidth() const override { return MAX(0, _font->getMaxCharWidth() + _spacing); }
+	int getCharWidth(uint32 chr) const override {
+		const int width = _font->getCharWidth(chr);
+		return width ? MAX(0, width + _spacing) : 0;
+	}
+	int getKerningOffset(uint32 left, uint32 right) const override { return _font->getKerningOffset(left, right); }
+	Common::Rect getBoundingBox(uint32 chr) const override { return _font->getBoundingBox(chr); }
+	void drawChar(Surface *dst, uint32 chr, int x, int y, uint32 color) const override { _font->drawChar(dst, chr, x, y, color); }
+	void drawChar(ManagedSurface *dst, uint32 chr, int x, int y, uint32 color) const override { _font->drawChar(dst, chr, x, y, color); }
+	void drawAlphaChar(Surface *dst, uint32 chr, int x, int y, uint32 color) const override { _font->drawAlphaChar(dst, chr, x, y, color); }
+	void drawAlphaChar(ManagedSurface *dst, uint32 chr, int x, int y, uint32 color) const override { _font->drawAlphaChar(dst, chr, x, y, color); }
+
+private:
+	const Font *_font;
+	int _spacing;
+};
+
+} // End of anonymous namespace
+
+const Font *MacFontManager::getSpacedFont(const Font *font, int spacing) {
+	if (!font || !spacing)
+		return font;
+	for (auto &it : _spacedFonts)
+		if (it.font == font && it.spacing == spacing)
+			return it.spaced;
+	SpacedFontEntry entry = { font, spacing, new SpacedFont(font, spacing) };
+	_spacedFonts.push_back(entry);
+	return entry.spaced;
 }
 
 void MacFontManager::setLocalizedFonts() {

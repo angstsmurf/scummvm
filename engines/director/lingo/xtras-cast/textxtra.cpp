@@ -224,6 +224,7 @@ struct PaigeStyle {
 	uint16 bkR = 0xffff, bkG = 0xffff, bkB = 0xffff;
 	uint16 point = 12;
 	byte slant = 0;
+	int16 charSpacing = 0;
 };
 
 // Font names are FONT_SIZE (64) byte buffers holding a Pascal string
@@ -326,7 +327,8 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 				}
 				// font_index, char_bytes, max_chars, ascent, descent, leading,
 				// shift_verb, class_bits, style_sheet_id, fg_color(4),
-				// bk_color(4), char_width, point (16.16), 11 longs, time_stamp,
+				// bk_color(4), char_width, point (16.16), left/right_overhang,
+				// top/bot_extra, space_extra, char_extra (16.16), 5 longs, time_stamp,
 				// refcon, used_ctr, future[8], styles[32]
 				PaigeStyle st;
 				if (fields.size() > 45) {
@@ -338,6 +340,7 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 					st.bkG = fields[14];
 					st.bkB = fields[15];
 					st.point = (uint16)(fields[18] >> 16);
+					st.charSpacing = (int16)(fields[24] >> 16);
 					// styles[]: bold, italic, underline, outline, shadow,
 					// condense, extend, as the Mac style bits
 					for (int s = 0; s < 7; s++)
@@ -457,6 +460,7 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 			if (st.point)
 				run.fontSize = st.point;
 			run.slant = st.slant;
+			run.charSpacing = st.charSpacing;
 			run.r = st.r;
 			run.g = st.g;
 			run.b = st.b;
@@ -557,7 +561,9 @@ Common::Array<byte> encodeXMED(const XMEDDocument &doc) {
 		styles.num(0);
 		styles.num(0);	// char_width
 		styles.num(run.fontSize << 16);
-		styles.nums(0, 20);
+		styles.nums(0, 4);
+		styles.nums((int32)run.charSpacing * 0x10000, 2);
+		styles.nums(0, 14);
 		for (int s = 0; s < 32; s++)
 			styles.num(s < 7 && (run.slant & (1 << s)) ? -1 : 0);
 
@@ -622,6 +628,8 @@ public:
 			uint32 fgColor, uint32 bgColor, int maxWidth, Graphics::TextAlign align, int fixedLineSpace) :
 		MacText(parent, bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, text, font, fgColor, bgColor, maxWidth, align, fixedLineSpace) {}
 
+	TextXtraCastMember *_member = nullptr;	// that shows this and keeps its scrollTop
+
 	bool isTrackingClick() const override { return _part != kPartNone || MacText::isTrackingClick(); }
 	bool wheelNeedsFocus() const override { return false; }
 	bool needsRedraw() override;
@@ -633,7 +641,7 @@ private:
 	enum Part { kPartNone, kPartUp, kPartDown, kPartPageUp, kPartPageDown, kPartThumb };
 	enum { kButtonHeight = 17, kArrowStep = 4, kPageOverlap = 16, kWheelStep = 48, kRepeatDelay = 400, kRepeatInterval = 50 };
 
-	int maxScroll() { return MAX<int>(0, getTextHeight() - _dims.height()); }
+	int maxScroll() { return MAX<int>(0, (_member ? _member->getFullHeight(this) : getTextHeight()) - _dims.height()); }
 	int thumbRange() const { return _dims.height() - 3 * kButtonHeight; }
 	int thumbTop() { return kButtonHeight + (maxScroll() ? (int)((int64)_scrollPos * thumbRange() / maxScroll()) : 0); }
 	bool hasThumb() { return maxScroll() > 0 && thumbRange() > 0; }
@@ -649,13 +657,9 @@ private:
 };
 
 void ScrollingText::scrollTo(int pos) {
-	pos = CLIP<int>(pos, 0, maxScroll());
-	if (pos == _scrollPos)
-		return;
-	undrawCursor();
-	_cursorY -= pos - _scrollPos;
-	_scrollPos = pos;
-	_contentIsDirty = true;
+	setScrollPos(CLIP<int>(pos, 0, maxScroll()));
+	if (_member)
+		_member->_scrollTop = _scrollPos;
 }
 
 ScrollingText::Part ScrollingText::partAt(int y) {
@@ -965,6 +969,102 @@ int TextXtraCastMember::getScrollBarWidth() {
 	return TextXtra::getBoxType(_xtraData) == TextXtra::kBoxScroll ? TextXtra::ScrollingText::kBarWidth : 0;
 }
 
+bool TextXtraCastMember::isAdjusting() const {
+	return TextXtra::getBoxType(_xtraData) == TextXtra::kBoxAdjust;
+}
+
+// A line end at the end of the text starts one more line, which the layout
+// has no row for but Director 8 counts
+int TextXtraCastMember::getFullHeight(Graphics::MacText *layout) const {
+	int height = layout->getTextHeight();
+	if (!_text.empty() && (_text.lastChar() == '\r' || _text.lastChar() == '\n') && layout->getLineCount() > 0)
+		height += height - layout->getLineTop(layout->getLineCount() - 1);
+	return height;
+}
+
+int TextXtraCastMember::getMaxScroll(Graphics::MacText *layout) const {
+	return MAX<int>(0, getFullHeight(layout) - _initialRect.height());
+}
+
+// Scrolls every sprite that shows the member
+void TextXtraCastMember::setScrollTop(int pos) {
+	_scrollTop = pos;
+	Movie *movie = g_director->getCurrentMovie();
+	Score *score = movie ? movie->getScore() : nullptr;
+	if (!score || isAdjusting())
+		return;
+	for (auto &channel : score->_channels) {
+		if (!channel || !channel->_sprite || channel->_sprite->_cast != this)
+			continue;
+		if (Graphics::MacText *text = dynamic_cast<Graphics::MacText *>(channel->_widget)) {
+			text->setScrollPos(pos);
+			channel->setNeedsDraw();
+		}
+	}
+}
+
+// The distance from an edge of the box to the line that scrolling goes by, or
+// 0. This follows the text engine of the original (FUN_6a03d380 in the D8
+// TextXtra.x32): only lines that reach at most an eighth of the box height
+// inside it count. With half set, more than half of the line must be inside,
+// and the result is the part inside; otherwise it is the part outside.
+int TextXtraCastMember::getLineDistance(Graphics::MacText *text, int pos, bool atBottom, bool half) const {
+	const int page = _initialRect.height();
+	const int edge = atBottom ? pos + page : pos;
+	const int lines = text->getLineCount(), textHeight = text->getTextHeight(), fullHeight = getFullHeight(text);
+	int best = 0;
+
+	for (int i = 0; i <= lines; i++) {
+		// Text that ends in a Return has one more, empty line
+		if (i == lines && fullHeight <= textHeight)
+			break;
+		const int top = i < lines ? text->getLineTop(i) : textHeight;
+		const int bottom = i == lines ? fullHeight : i + 1 < lines ? text->getLineTop(i + 1) : textHeight;
+
+		if (atBottom ? top < edge - page / 8 : bottom > edge + page / 8)
+			continue;
+		const int found = atBottom == half ? edge - top : bottom - edge;
+		if (found > (half ? (bottom - top) / 2 : 0) && (!best || found < best))
+			best = found;
+	}
+	return best;
+}
+
+// Down, the next line that is not all in the box comes to its bottom; up, the
+// line before comes to its top (measured in Director 8.0 for Windows)
+void TextXtraCastMember::scrollByUnits(int count, bool byPage) {
+	load();
+	if (isAdjusting()) {
+		_scrollTop = 0;
+		return;
+	}
+
+	Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
+	const int last = getMaxScroll(text), step = count < 0 ? -1 : 1;
+	int pos = _scrollTop;
+	for (; count; count -= step) {
+		int distance = getLineDistance(text, pos, step > 0, byPage);
+		if (byPage)
+			distance = _initialRect.height() - distance;
+		else if (!distance)
+			distance = 16;
+		const int next = CLIP(pos + step * distance, 0, last);
+		if (next == pos)
+			break;
+		pos = next;
+	}
+	delete text;
+	setScrollTop(pos);
+}
+
+void TextXtraCastMember::scrollByLine(int count) {
+	scrollByUnits(count, false);
+}
+
+void TextXtraCastMember::scrollByPage(int count) {
+	scrollByUnits(count, true);
+}
+
 CollisionTest TextXtraCastMember::isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) {
 	if (!bbox.contains(pos))
 		return kCollisionNo;
@@ -1052,10 +1152,14 @@ Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 			slant |= 4;
 		}
 		const uint16 fontId = fontIdForName(_cast, run.fontName);
-		const Common::U32String format(Common::String::format("\001\016%04x%02x%04x%04x%04x%04x",
+		Common::String format8(Common::String::format("\001\016%04x%02x%04x%04x%04x%04x",
 			fontId, slant, run.fontSize, r, g, b));
+		if (run.charSpacing)
+			format8 += Common::String::format("\001\016k%04x", (uint16)run.charSpacing);
+		const Common::U32String format(format8);
 		result += format;
 		Graphics::MacFontRun fontRun(g_director->_wm, fontId, slant, run.fontSize, r, g, b);
+		fontRun.charSpacing = run.charSpacing;
 		// MacText carries a link on to the next chunks until another one
 		Common::String link = run.link.substr(0, 255);
 		if (!link.empty() || (i > 0 && !_runs[i - 1].link.empty()))
@@ -1112,14 +1216,22 @@ Graphics::MacWidget *TextXtraCastMember::createWidget(Common::Rect &bbox, Channe
 	const TextXtra::StyleRun &run = firstRun();
 	Graphics::MacFont macFont(fontIdForName(_cast, run.fontName), run.fontSize, run.slant);
 	Graphics::MacText *widget;
+	TextXtra::ScrollingText *scrolling = nullptr;
 	if (getScrollBarWidth())
-		widget = new TextXtra::ScrollingText(g_director->getCurrentWindow()->getMacWindow(), bbox, text, &macFont,
+		widget = scrolling = new TextXtra::ScrollingText(g_director->getCurrentWindow()->getMacWindow(), bbox, text, &macFont,
 			fgColor, bgColor, _initialRect.width(), getAlign(), _fixedLineSpace);
 	else
 		widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(),
 			bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, text, &macFont,
 			fgColor, bgColor, _initialRect.width(), getAlign(), _fixedLineSpace);
 	widget->setWrapAfterHyphens(true);
+	if (scrolling)
+		scrolling->_member = this;
+	if (!isAdjusting() && _scrollTop) {
+		// Shorter text leaves less to scroll
+		_scrollTop = CLIP(_scrollTop, 0, getMaxScroll(widget));
+		widget->setScrollPos(_scrollTop);
+	}
 	if (_editable || (channel && channel->_sprite && channel->_sprite->_editable)) {
 		widget->setEditable(true);
 		Graphics::MacWidget *activeWidget = g_director->_wm->getActiveWidget();
@@ -1154,9 +1266,12 @@ void TextXtraCastMember::updateFromWidget(Graphics::MacWidget *widget, bool spri
 
 bool TextXtraCastMember::hasField(int field) {
 	switch (field) {
+	case kTheBoxType:
 	case kTheColor:
 	case kTheEditable:
 	case kTheForeColor:
+	case kThePageHeight:
+	case kTheScrollTop:
 	case kTheText:
 	case kTheTextFont:
 	case kTheTextSize:
@@ -1171,6 +1286,10 @@ bool TextXtraCastMember::hasField(int field) {
 static const char *const kSlantNames[] = {
 	"bold", "italic", "underline", "outline", "shadow", "condense", "extend"
 };
+
+// In the order of TextXtra::BoxType. A #text member has no #limit: setting
+// it is a script error in Director 8.
+static const char *const kBoxTypeNames[] = { "adjust", "scroll", "fixed" };
 
 static Datum slantToList(byte slant) {
 	// D7 text members answer a list of symbols, [#plain] when unstyled
@@ -1201,6 +1320,13 @@ Datum TextXtraCastMember::getField(int field) {
 		d = Common::String("text");
 		d.type = SYMBOL;
 		break;
+	case kTheBoxType: {
+		load();
+		const int type = TextXtra::getBoxType(_xtraData);
+		d = Common::String(kBoxTypeNames[type >= 0 && type < ARRAYSIZE(kBoxTypeNames) ? type : 0]);
+		d.type = SYMBOL;
+		break;
+	}
 	case kTheColor:
 		if (_color.type == COLORREF) {
 			d = _color.clone();
@@ -1211,6 +1337,25 @@ Datum TextXtraCastMember::getField(int field) {
 		break;
 	case kTheEditable:
 		d = Datum(_editable ? 1 : 0);
+		break;
+	case kTheHeight:
+	case kTheRect: {
+		// Those of all the text, also when the box shows a part of it
+		load();
+		Common::Rect rect(_initialRect);
+		if (!isAdjusting() && rect.width() > 0) {
+			Graphics::MacText *text = layOut(rect.width(), g_director->_wm->_colorBlack);
+			rect.setHeight(getFullHeight(text));
+			delete text;
+		}
+		d = field == kTheRect ? Datum(rect) : Datum((int)rect.height());
+		break;
+	}
+	case kThePageHeight:
+		d = _initialRect.height();
+		break;
+	case kTheScrollTop:
+		d = _scrollTop;
 		break;
 	case kTheText:
 		load();
@@ -1267,6 +1412,19 @@ static byte parseSlant(const Datum &d) {
 
 void TextXtraCastMember::setField(int field, const Datum &d) {
 	switch (field) {
+	case kTheBoxType:
+		load();
+		for (int i = 0; i < ARRAYSIZE(kBoxTypeNames); i++) {
+			if (!d.asString().equalsIgnoreCase(kBoxTypeNames[i]))
+				continue;
+			if (_xtraData.size() < 44)
+				_xtraData.resize(76);
+			WRITE_BE_UINT32(&_xtraData[4], i);
+			setModified(true);
+			return;
+		}
+		warning("TextXtraCastMember::setField(): Unknown boxType %s", d.asString(true).c_str());
+		return;
 	case kTheColor:
 		if (d.type == COLORREF) {
 			_color = d.clone();
@@ -1282,6 +1440,38 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 		_html.clear();
 		setRunColor(Datum(ColorRef(CLIP(d.asInt(), 0, 255))), 0, _runs.size());
 		return;
+	case kTheWidth:
+		// The text wraps again and the height follows it
+		if (d.asInt() <= 0)
+			return;
+		load();
+		_initialRect.setWidth(d.asInt());
+		fitHeight();
+		setModified(true);
+		return;
+	case kTheHeight:
+		// Sets the box, not what the property reads. An adjusting member
+		// ignores it (Director 8.0 for Windows).
+		load();
+		if (isAdjusting() || d.asInt() <= 0)
+			return;
+		_initialRect.setHeight(d.asInt());
+		setModified(true);
+		return;
+	case kTheScrollTop: {
+		// The low 16 bits count, and an adjusting box takes any number
+		load();
+		const int pos = (int16)d.asInt();
+		if (isAdjusting()) {
+			_scrollTop = d.asInt();
+			return;
+		}
+		Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
+		const int last = getMaxScroll(text);
+		delete text;
+		setScrollTop(CLIP(pos, 0, last));
+		return;
+	}
 	case kTheEditable:
 		if (_editable != (d.asInt() != 0)) {
 			_editable = !_editable;
@@ -1296,6 +1486,7 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 		keepFirstParagraphRun();
 		_text = Common::U32String(d.asString(), Common::kUtf8);
 		_html.clear();
+		fitHeight();
 		setModified(true);
 		return;
 	}
@@ -1584,7 +1775,7 @@ static bool parseHtmlColor(const Common::String &value, uint16 &r, uint16 &g, ui
 static const uint16 kHtmlFontSizes[] = { 9, 10, 12, 14, 18, 24, 36 };
 
 static bool sameStyle(const TextXtra::StyleRun &a, const TextXtra::StyleRun &b) {
-	return a.fontName == b.fontName && a.fontSize == b.fontSize && a.slant == b.slant &&
+	return a.fontName == b.fontName && a.fontSize == b.fontSize && a.charSpacing == b.charSpacing && a.slant == b.slant &&
 		a.r == b.r && a.g == b.g && a.b == b.b && a.link == b.link;
 }
 
@@ -1864,11 +2055,21 @@ Common::String TextXtraCastMember::toHtml() {
 bool TextXtraCastMember::getCharLoc(int charNum, Common::Point &loc) {
 	load();
 	Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
+	// Director 8: 0 and numbers past the text give its end, negative ones its start
 	int index = charNum - 1;
-	if (index < 0 || index > (int)_text.size())
+	if (charNum < 0)
+		index = 0;
+	else if (charNum == 0 || index > (int)_text.size())
 		index = _text.size();
-	if (!text->getCharPos(index, loc))
-		loc = Common::Point(0, 0);
+	if (!text->getCharPos(index, loc)) {
+		// A line end at the end of the text starts one more line, which
+		// the layout has no row for
+		int row = text->getLineCount() - 1;
+		if (text->getCharPos(index - 1, loc))
+			loc = Common::Point(0, loc.y + text->getTextHeight() - text->getLineTop(row));
+		else
+			loc = Common::Point(0, 0);
+	}
 	delete text;
 	return true;
 }
@@ -1879,7 +2080,7 @@ void TextXtraCastMember::fitHeight() {
 	if (_initialRect.width() <= 0 || TextXtra::getBoxType(_xtraData) != TextXtra::kBoxAdjust)
 		return;
 	Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
-	int height = text->getTextHeight();
+	int height = getFullHeight(text);
 	delete text;
 	if (height <= 0 || height == _initialRect.height())
 		return;
@@ -1909,7 +2110,7 @@ Common::String TextXtraCastMember::getHyperlinkAt(Channel *channel, Common::Poin
 
 bool TextXtraCastMember::hasProp(const Common::String &propName) {
 	return propName.equalsIgnoreCase("html") || propName.equalsIgnoreCase("useHypertextStyles") ||
-		propName.equalsIgnoreCase("fixedLineSpace") || CastMember::hasProp(propName);
+		propName.equalsIgnoreCase("fixedLineSpace") || propName.equalsIgnoreCase("charSpacing") || propName.equalsIgnoreCase("bgColor") || CastMember::hasProp(propName);
 }
 
 Datum TextXtraCastMember::getProp(const Common::String &propName) {
@@ -1921,6 +2122,12 @@ Datum TextXtraCastMember::getProp(const Common::String &propName) {
 		return Datum(_useHypertextStyles ? 1 : 0);
 	if (propName.equalsIgnoreCase("fixedLineSpace"))
 		return Datum(_fixedLineSpace || _parRuns.empty() ? _fixedLineSpace : _parRuns[0].lineSpace);
+	if (propName.equalsIgnoreCase("charSpacing"))
+		return Datum((int)firstRun().charSpacing);
+	if (propName.equalsIgnoreCase("bgColor")) {
+		load();
+		return Datum(ColorRef(_bkR >> 8, _bkG >> 8, _bkB >> 8));
+	}
 	return CastMember::getProp(propName);
 }
 
@@ -1931,6 +2138,29 @@ void TextXtraCastMember::setProp(const Common::String &propName, const Datum &va
 	}
 	if (propName.equalsIgnoreCase("useHypertextStyles")) {
 		_useHypertextStyles = value.asInt() != 0;
+		setModified(true);
+		return;
+	}
+	if (propName.equalsIgnoreCase("bgColor")) {
+		if (value.type != COLORREF) {
+			setField(kTheBackColor, value);
+			return;
+		}
+		load();
+		byte r, g, b;
+		value.u.color->getRGB(r, g, b);
+		_bkR = r * 0x101;
+		_bkG = g * 0x101;
+		_bkB = b * 0x101;
+		setModified(true);
+		return;
+	}
+	if (propName.equalsIgnoreCase("charSpacing")) {
+		firstRun();
+		_html.clear();
+		for (auto &run : _runs)
+			run.charSpacing = value.asInt();
+		fitHeight();
 		setModified(true);
 		return;
 	}

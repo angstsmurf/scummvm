@@ -53,22 +53,24 @@ static MacText *cursorTimerOwner = nullptr;
 #endif
 
 const Font *MacFontRun::getFont() {
-	if (font)
-		return font;
+	if (!font) {
+		MacFont macFont = MacFont(fontId, fontSize, textSlant);
 
-	MacFont macFont = MacFont(fontId, fontSize, textSlant);
+		font = wm->_fontMan->getFont(macFont);
+	}
 
-	font = wm->_fontMan->getFont(macFont);
-
-	return font;
+	return charSpacing ? wm->_fontMan->getSpacedFont(font, charSpacing) : font;
 }
 
 const Common::String MacFontRun::toString() {
-	return Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", fontId, textSlant, fontSize, palinfo1, palinfo2, palinfo3);
+	Common::String result = Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", fontId, textSlant, fontSize, palinfo1, palinfo2, palinfo3);
+	if (charSpacing)
+		result += Common::String::format("\001\016k%04x", (uint16)charSpacing);
+	return result;
 }
 
 bool MacFontRun::equals(MacFontRun &to) {
-	return (tabWidth == to.tabWidth && fontId == to.fontId && textSlant == to.textSlant
+	return (tabWidth == to.tabWidth && charSpacing == to.charSpacing && fontId == to.fontId && textSlant == to.textSlant
 		&& fontSize == to.fontSize && palinfo1 == to.palinfo1
 		&& palinfo2 == to.palinfo2 && palinfo3 == to.palinfo3);
 }
@@ -77,7 +79,8 @@ Common::CodePage MacFontRun::getEncoding() {
 	// Resolve the actual font before choosing an encoding. A legacy font
 	// family can fall back to a Unicode TrueType font; encoding its text as
 	// Mac Roman would turn non-ASCII letters into unrelated glyphs.
-	const Font *resolvedFont = getFont();
+	getFont();
+	const Font *resolvedFont = font;
 	if ((wm->_mode & kWMModeWin95) || wm->_fontMan->isUnicodeFont(resolvedFont))
 		return Common::kUtf8;
 	return wm->_fontMan->getFontEncoding(fontId);
@@ -1918,6 +1921,15 @@ void MacText::scroll(int delta) {
 	_contentIsDirty = true;
 }
 
+void MacText::setScrollPos(int pos) {
+	if (pos == _scrollPos)
+		return;
+	undrawCursor();
+	_cursorY -= pos - _scrollPos;
+	_scrollPos = pos;
+	_contentIsDirty = true;
+}
+
 void MacText::startMarking(int x, int y) {
 	if (_canvas._text.size() == 0)
 		return;
@@ -2316,8 +2328,11 @@ bool MacText::getCharPos(int index, Common::Point &pos, bool aligned) {
 	for (uint row = 0; row < _canvas._text.size(); row++) {
 		MacTextLine &line = _canvas._text[row];
 		int n = _canvas.getLineCharWidth(row);
-		// The place after a wrapped line's last character is the next line's start
-		if (index < n || (index == n && (line.paragraphEnd || row == _canvas._text.size() - 1))) {
+		// Wrapping between words takes the space there out of the line
+		bool separator = line.paragraphEnd || !line.wordContinuation;
+		// The place after the last character of a line that was wrapped inside
+		// a word is the next line's start
+		if (index < n || (index == n && (separator || row == _canvas._text.size() - 1))) {
 			int ascent = 0;
 			for (auto &chunk : line.chunks) {
 				const Font *font = chunk.getFont();
@@ -2328,7 +2343,7 @@ bool MacText::getCharPos(int index, Common::Point &pos, bool aligned) {
 			pos.y = line.y + ascent;
 			return true;
 		}
-		index -= n + (line.paragraphEnd ? 1 : 0);
+		index -= n + (separator ? 1 : 0);
 	}
 	return false;
 }

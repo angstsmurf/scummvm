@@ -52,6 +52,7 @@ public:
 	bool hasAlpha() const { return _picture && _picture->_alpha && (_updateFlags & kFlagFollowAlpha); }
 	bool getUseAlpha() const { return (_updateFlags & kFlagFollowAlpha) != 0; }
 	void setUseAlpha(bool useAlpha);
+	void freeMatte();
 	void imageChanged();	// _picture was changed in place
 
 	bool hasField(int field) override;

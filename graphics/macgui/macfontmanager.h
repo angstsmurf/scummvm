@@ -183,6 +183,14 @@ public:
 	Common::Language getFontLanguage(uint16 id);
 	Common::CodePage getFontEncoding(uint16 id);
 	bool isUnicodeFont(const Font *font) const;
+
+	/**
+	 * Get a font whose characters are some pixels further apart, or closer
+	 * together. The manager owns it.
+	 * @param font the font to draw with, one of this manager's
+	 * @param spacing the pixels to add to the width of each character
+	 */
+	const Font *getSpacedFont(const Font *font, int spacing);
 	int getFontAliasForId(uint16 id);
 	Common::String getFontName(uint16 id);
 
@@ -292,6 +300,13 @@ private:
 	Common::HashMap<Common::String, Graphics::Font *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _winFontRegistry; // Windows ignores the case of font names
 	Common::HashMap<Common::String, MacFont *> _fontRegistry;
 	Common::Array<MacFontFamily *> _fontFamilies;
+
+	struct SpacedFontEntry {
+		const Font *font;
+		int spacing;
+		Font *spaced;
+	};
+	Common::Array<SpacedFontEntry> _spacedFonts;
 
 	Common::HashMap<int, FontInfo *> _fontInfo;
 	Common::HashMap<Common::String, int> _fontIds;

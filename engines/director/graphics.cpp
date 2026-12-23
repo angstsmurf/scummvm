@@ -2263,6 +2263,15 @@ void DirectorPlotData::inkBlitSurface(Common::Rect &srcRect, const Graphics::Sur
 		// A bitmap with an alpha channel: blend each pixel by its own
 		// alpha, scaled down by any sprite blend
 		const Graphics::PixelFormat &fmt = d->_wm->_pixelformat;
+		// The ink works on the image as if it had no alpha, and the result
+		// is mixed with the stage. A sprite blend replaces the ink. Measured
+		// in Director 8.0 for Windows.
+		const int blend = alpha;
+		const bool plainInk = blend || ink == kInkTypeCopy || ink == kInkTypeMatte || ink == kInkTypeMask ||
+			ink == kInkTypeBackgndTrans || ink == kInkTypeBlend;
+		Graphics::Primitives *inkPrimitives = d->getInkPrimitives();
+		alpha = 0;
+		applyColor = false;
 		srcPoint.y = abs(srcRect.top - destRect.top);
 		for (int i = 0; i < destRect.height(); i++, srcPoint.y++) {
 			srcPoint.x = abs(srcRect.left - destRect.left);
@@ -2274,16 +2283,20 @@ void DirectorPlotData::inkBlitSurface(Common::Rect &srcRect, const Graphics::Sur
 				int a = 255;
 				if (srcPoint.x < alphaMask->w && srcPoint.y < alphaMask->h)
 					a = *(const byte *)alphaMask->getBasePtr(srcPoint.x, srcPoint.y);
-				if (alpha)
-					a = a * (255 - alpha) / 255;
+				if (blend)
+					a = a * (255 - blend) / 255;
 				if (a == 0)
 					continue;
 				uint32 srcColor = srf->getPixel(srcPoint.x, srcPoint.y);
-				if (a == 255 && ink != kInkTypeNotCopy) {
+				const uint32 dstColor = dst->getPixel(destRect.left + j, destRect.top + i);
+				if (!plainInk) {
+					inkPrimitives->drawPoint(destRect.left + j, destRect.top + i, srcColor, this);
+					srcColor = dst->getPixel(destRect.left + j, destRect.top + i);
+				}
+				if (a == 255) {
 					dst->setPixel(destRect.left + j, destRect.top + i, srcColor);
 					continue;
 				}
-				uint32 dstColor = dst->getPixel(destRect.left + j, destRect.top + i);
 				byte rS, gS, bS, rD, gD, bD;
 				if (fmt.bytesPerPixel == 1) {
 					d->_wm->getPaletteEntry(srcColor, rS, gS, bS);
@@ -2292,15 +2305,11 @@ void DirectorPlotData::inkBlitSurface(Common::Rect &srcRect, const Graphics::Sur
 					fmt.colorToRGB(srcColor, rS, gS, bS);
 					fmt.colorToRGB(dstColor, rD, gD, bD);
 				}
-				if (ink == kInkTypeNotCopy) {
-					rS = ~rS;
-					gS = ~gS;
-					bS = ~bS;
-				}
 				dst->setPixel(destRect.left + j, destRect.top + i,
 					d->findBlendColor(lerpByte(rD, rS, a, 255), lerpByte(gD, gS, a, 255), lerpByte(bD, bS, a, 255)));
 			}
 		}
+		alpha = blend;
 		if (failedBoundsCheck)
 			warning("DirectorPlotData::inkBlitSurface: Out of bounds in alpha mask blit");
 		return;
@@ -2383,6 +2392,9 @@ void DirectorPlotData::inkBlitSurface(Common::Rect &srcRect, const Graphics::Sur
 				failedBoundsCheck = true;
 				continue;
 			}
+
+			if (skipBackColor && srf->getPixel(srcPoint.x, srcPoint.y) == backColor)
+				continue;
 
 			// Do not try render beyond the mask bounds
 			if (srfMask && (srcPoint.x >= srfMask->w))

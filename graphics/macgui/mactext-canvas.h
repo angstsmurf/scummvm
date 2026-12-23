@@ -44,6 +44,7 @@ struct MacFontRun {
 	MacWindowManager *wm;
 	Common::String link;  // Substitute to return when hover or click
 	uint16 tabWidth = 0;  // width in pixels of a run that is just a tab
+	int16 charSpacing = 0;  // pixels added to the width of each character
 
 	MacFontRun() {
 		wm = nullptr;
@@ -105,6 +106,7 @@ struct MacFontRun {
 				palinfo2  == y->palinfo2 &&
 				palinfo3  == y->palinfo3 &&
 				tabWidth  == y->tabWidth &&
+				charSpacing == y->charSpacing &&
 				fgcolor   == y->fgcolor);
 	}
 

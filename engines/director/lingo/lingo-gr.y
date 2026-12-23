@@ -218,7 +218,7 @@ static void checkEnd(Common::String *token, Common::String *expect, bool require
 %type<node> the theobj menu thedatetime thenumberof
 %type<node> writablethe writabletheobj
 %type<node> list proppair
-%type<node> chunk object call dotted dotobj stmtdotobj
+%type<node> chunk object spriteref call dotted dotobj stmtdotobj
 %type<nodelist> refargs proplist exprlist nonemptyexprlist
 
 %left tAND tOR
@@ -840,6 +840,7 @@ chunktype: tCHAR				{ $$ = kChunkChar; }
 
 object: tSCRIPT refargs		{ $$ = new FuncNode(new Common::String("script"), $refargs); }
 	| tWINDOW refargs		{ $$ = new FuncNode(new Common::String("window"), $refargs); }
+	| spriteref
 	;
 
 refargs: simpleexpr								{
@@ -1017,6 +1018,11 @@ expr_noeq: simpleexpr
 
 sprite: tSPRITE expr tINTERSECTS simpleexpr	{ $$ = new IntersectsNode($expr, $simpleexpr); }
 	| tSPRITE expr tWITHIN simpleexpr		{ $$ = new WithinNode($expr, $simpleexpr); }
+	;
+
+// A sprite as a value, e.g. value("sprite 5"). This has to come after the
+// other rules with tSPRITE, which are the ones to use when both match.
+spriteref: tSPRITE simpleexpr				{ $$ = new FuncNode(new Common::String("sprite"), singleArg($simpleexpr)); }
 	;
 
 exprlist: /* empty */						{ $$ = new NodeList; }

@@ -434,11 +434,12 @@ Datum Lingo::findVarV4(int varType, const Datum &id, bool noCastLib, bool plainI
 }
 
 // Dot syntax that changes a chunk of a variable, e.g. delete vText.char[1],
-// pushes the variable itself and not its value
+// pushes the variable itself and not its value. D7 and D8 number locals and
+// arguments plainly here.
 void LC::cb_v4varrefpush() {
 	int varType = g_lingo->readInt();
 	Datum varID = g_lingo->pop();
-	g_lingo->push(g_lingo->findVarV4(varType, varID));
+	g_lingo->push(g_lingo->findVarV4(varType, varID, false, true));
 }
 
 void LC::cb_unk() {

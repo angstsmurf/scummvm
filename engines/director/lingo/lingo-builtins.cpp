@@ -5902,6 +5902,10 @@ void LB::b_scrollByLine(int nargs) {
 	if (!cast) {
 		g_lingo->lingoError("b_scrollByLine: Could not resolve cast member %s", id.asString().c_str());
 	} else if (cast->_type != kCastText) {
+		if (cast->hasField(kTheScrollTop)) {
+			cast->scrollByLine(count.asInt());
+			return;
+		}
 		g_lingo->lingoError("b_scrollByLine: Expected cast member %s to be text, got %s", id.asString().c_str(), castType2str(cast->_type));
 	} else {
 		((TextCastMember *)cast)->scrollByLine(count.asInt());
@@ -5910,7 +5914,14 @@ void LB::b_scrollByLine(int nargs) {
 }
 
 void LB::b_scrollByPage(int nargs) {
-	g_lingo->printSTUBWithArglist("b_scrollByPage", nargs);
+	ARGNUMCHECK(2);
+	const CastMemberID id = g_lingo->peek(1).asMemberID();
+	CastMember *cast = g_director->getCurrentMovie()->getCastMember(id);
+	if (cast && cast->_type != kCastText && cast->hasField(kTheScrollTop)) {
+		cast->scrollByPage(g_lingo->peek(0).asInt());
+	} else {
+		g_lingo->printSTUBWithArglist("b_scrollByPage", nargs);
+	}
 	g_lingo->dropStack(nargs);
 }
 

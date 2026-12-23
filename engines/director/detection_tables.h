@@ -11044,8 +11044,8 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	WINGAME1_l("wdw", "", "WdW-Adventure-Game.exe", "t:c6a66b525e828ff946c3a12b026ff61b", 2440173, Common::DE_DEU, 800),
 
-	MACGAME1("westwood", "", "WW DPK", "4ea5fc09f79eee6dded94dc40f303779", 194863, 800),
-	WINGAME1("westwood", "", "WW_DPK.exe", "e24d4bab978b1a5c2326d2c56cf4d781", 2351418, 800),
+	MACGAME1f("westwood", "", "WW DPK", "4ea5fc09f79eee6dded94dc40f303779", 194607, 800, GF_TRUECOLOR),
+	WINGAME1f("westwood", "", "WW_DPK.exe", "e24d4bab978b1a5c2326d2c56cf4d781", 2351418, 800, GF_TRUECOLOR),
 
 	// Freeware adventure made with "LASSIE Engine", with runs on Director
 	WINGAME1("wmyt", "", "WMYT_win.exe", "t:cc61a01762a3a9f3556ef3c6118dd836", 3776071, 800),

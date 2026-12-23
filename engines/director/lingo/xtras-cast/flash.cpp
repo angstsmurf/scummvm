@@ -77,6 +77,9 @@ struct FlashInstance {
 	Audio::SoundHandle sound;
 	uint32 lastTick = 0;
 	int w = 0, h = 0;
+	// The alpha of the last picture, when the ink leaves out the background
+	bool transparent = false;
+	Graphics::ManagedSurface alpha;
 	bool seen = true;
 	// Sprite settings that are stored but change nothing (static, quality)
 	Common::HashMap<Common::String, Datum, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> settings;
@@ -296,7 +299,12 @@ void processMouseEvent(Score *score, const Common::Event &event) {
 		return nullptr;
 	};
 
-	uint16 spriteId = score->getSpriteIDFromPos(event.mouse);
+	// The mouse goes through sprites without a handler for it, clicks and moves
+	// apart, as it does for scripts (Dirapi 8.5 0x68068e6d): the tabs of the
+	// Westwood press kit lie under a bitmap as large as the stage
+	uint16 spriteId = event.type == Common::EVENT_MOUSEMOVE ?
+		score->getRolloverSpriteIDFromPos(event.mouse, true) :
+		score->getMouseSpriteIDFromPos(event.mouse, true);
 	Channel *channel = spriteId ? score->_channels[spriteId] : nullptr;
 	FlashCastMember *flash = channel && channel->_sprite ? asFlash(channel->_sprite->_cast) : nullptr;
 	if (!flash)
@@ -593,7 +601,8 @@ bool FlashCastMember::tick(Score *score, Channel *channel) {
 		ruffle_player_set_size(inst->player, inst->w, inst->h);
 	}
 
-	if (!ruffle_player_needs_render(inst->player))
+	const bool inkChanged = inst->transparent != drawsTransparent(channel->_sprite->_ink);
+	if (!ruffle_player_needs_render(inst->player) && !inkChanged)
 		return false;
 
 	Graphics::ManagedSurface *surf = channel->_widget ? channel->_widget->getSurface() : nullptr;
@@ -608,8 +617,22 @@ bool FlashCastMember::tick(Score *score, Channel *channel) {
 void FlashCastMember::render(FlashInstance *inst, Graphics::ManagedSurface *surf) {
 	int w = MIN<int>(inst->w, surf->w), h = MIN<int>(inst->h, surf->h);
 	Common::Array<byte> rgba(inst->w * inst->h * 4);
+	inst->transparent = drawsTransparent(inst->channel->_sprite->_ink);
+	ruffle_player_set_transparent(inst->player, inst->transparent);
 	if (!ruffle_player_render(inst->player, rgba.data(), inst->w * 4))
 		return;
+
+	// The stage format may have no alpha, so it goes into its own surface
+	if (inst->transparent) {
+		if (inst->alpha.w != inst->w || inst->alpha.h != inst->h)
+			inst->alpha.create(inst->w, inst->h, Graphics::PixelFormat::createFormatCLUT8());
+		for (int y = 0; y < inst->h; y++) {
+			const byte *src = &rgba[y * inst->w * 4 + 3];
+			byte *dst = (byte *)inst->alpha.getBasePtr(0, y);
+			for (int x = 0; x < inst->w; x++, src += 4)
+				*dst++ = *src;
+		}
+	}
 
 	const Graphics::PixelFormat &fmt = surf->format;
 	if (fmt.bytesPerPixel == 1) {
@@ -637,6 +660,11 @@ void FlashCastMember::render(FlashInstance *inst, Graphics::ManagedSurface *surf
 				*(uint16 *)surf->getBasePtr(x, y) = color;
 		}
 	}
+}
+
+const Graphics::Surface *FlashCastMember::getSpriteAlpha(Channel *channel) {
+	FlashInstance *inst = getInstance(channel, false);
+	return inst && inst->transparent && inst->alpha.w > 0 ? &inst->alpha.rawSurface() : nullptr;
 }
 
 Graphics::MacWidget *FlashCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {

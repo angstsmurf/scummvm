@@ -367,11 +367,16 @@ BitmapCastMember::~BitmapCastMember() {
 		_ditheredImg = nullptr;
 	}
 
+	freeMatte();
+}
+
+void BitmapCastMember::freeMatte() {
 	if (_matte) {
 		_matte->free();
 		delete _matte;
 		_matte = nullptr;
 	}
+	_noMatte = false;
 }
 
 void BitmapCastMember::freeAlpha() {
@@ -684,6 +689,25 @@ void BitmapCastMember::createMatte(const Common::Rect &bbox) {
 		}
 	} else {
 		whiteColor = tmp.format.RGBToColor(0xff, 0xff, 0xff);
+		colorFound = true;
+	}
+
+	// D7+: the pixels whose alpha is below the alphaThreshold count as white
+	// too (Iml32 8.5 0x690226c0)
+	const Graphics::Surface *alpha = hasAlpha() && _alphaThreshold ? getAlphaMask(bbox) : nullptr;
+	if (alpha) {
+		Graphics::Surface key;
+		key.create(tmp.w, tmp.h, Graphics::PixelFormat::createFormatCLUT8());
+		for (int y = 0; y < tmp.h; y++) {
+			for (int x = 0; x < tmp.w; x++) {
+				bool white = (colorFound && tmp.getPixel(x, y) == whiteColor) ||
+					*(const byte *)alpha->getBasePtr(x, y) < _alphaThreshold;
+				key.setPixel(x, y, white ? 1 : 0);
+			}
+		}
+		tmp.free();
+		tmp = key;
+		whiteColor = 1;
 		colorFound = true;
 	}
 
@@ -1122,12 +1146,7 @@ void BitmapCastMember::imageChanged() {
 		delete _ditheredImg;
 		_ditheredImg = nullptr;
 	}
-	if (_matte) {
-		_matte->free();
-		delete _matte;
-		_matte = nullptr;
-	}
-	_noMatte = false;
+	freeMatte();
 	setModified(true);
 }
 
@@ -1407,7 +1426,12 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 		}
 		return;
 	case kTheAlphaThreshold:
-		_alphaThreshold = CLIP(d.asInt(), 0, 255);
+		if (_alphaThreshold != CLIP(d.asInt(), 0, 255)) {
+			_alphaThreshold = CLIP(d.asInt(), 0, 255);
+			freeMatte();
+			setModified(true);
+			redrawSprites();
+		}
 		return;
 	case kThePaletteRef:
 		{

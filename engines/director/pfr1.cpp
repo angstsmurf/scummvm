@@ -247,6 +247,20 @@ bool PFR1Decoder::parse() {
 		_chars.push_back(c);
 	}
 
+	// A fixed-width font can still store a width for each character, since
+	// the ones it lacks have another. The letters and digits tell.
+	int letterWidth = -1, numLetters = 0;
+	bool sameWidth = true;
+	for (auto &c : _chars) {
+		if (c.code >= 128 || !Common::isAlnum(c.code))
+			continue;
+		if (numLetters++ == 0)
+			letterWidth = c.width;
+		sameWidth = sameWidth && c.width == letterWidth;
+	}
+	if (sameWidth && numLetters > 1)
+		_fixedPitch = true;
+
 	if (p > phys + physSize)
 		_error = true;
 

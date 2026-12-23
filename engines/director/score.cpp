@@ -2739,7 +2739,15 @@ static bool instancesTakeClicks(Channel *channel) {
 	return false;
 }
 
-uint16 Score::getMouseSpriteIDFromPos(Common::Point pos) {
+static bool isFlashSprite(Channel *channel) {
+#ifdef USE_RUFFLE
+	return channel->_sprite && dynamic_cast<FlashCastMember *>(channel->_sprite->_cast);
+#else
+	return false;
+#endif
+}
+
+uint16 Score::getMouseSpriteIDFromPos(Common::Point pos, bool flashResponds) {
 	// A sprite that is being dragged keeps the mouse, also when it is
 	// dragged under a sprite in a higher channel
 	Channel *dragged = _movie->getDraggedChannel();
@@ -2759,7 +2767,7 @@ uint16 Score::getMouseSpriteIDFromPos(Common::Point pos) {
 		CollisionTest test = _channels[i]->isMouseIn(pos);
 		// D6+: script instances added by Lingo (add(the scriptInstanceList
 		// of sprite n, ...)) make the sprite respond like score behaviors
-		bool responds = _channels[i]->_sprite->respondsToMouse() ||
+		bool responds = (flashResponds && isFlashSprite(_channels[i])) || _channels[i]->_sprite->respondsToMouse() ||
 			(g_director->getVersion() >= 600 && instancesTakeClicks(_channels[i]));
 		if (test == kCollisionYes && responds)
 			return i;
@@ -2771,7 +2779,7 @@ uint16 Score::getMouseSpriteIDFromPos(Common::Point pos) {
 }
 
 // D7: the sprite that gets mouseEnter, mouseLeave and mouseWithin
-uint16 Score::getRolloverSpriteIDFromPos(Common::Point pos) {
+uint16 Score::getRolloverSpriteIDFromPos(Common::Point pos, bool flashResponds) {
 	Common::Array<uint> order = getLayerOrder();
 	for (int n = (int)order.size() - 1; n >= 0; n--) {
 		int i = order[n];
@@ -2780,7 +2788,8 @@ uint16 Score::getRolloverSpriteIDFromPos(Common::Point pos) {
 			break;
 		if (test != kCollisionYes)
 			continue;
-		if (_channels[i]->_scriptsTakeMouse || _channels[i]->_sprite->respondsToRollover())
+		if (_channels[i]->_scriptsTakeMouse || (flashResponds && isFlashSprite(_channels[i])) ||
+				_channels[i]->_sprite->respondsToRollover())
 			return i;
 		for (auto &instance : _channels[i]->scriptInstances()) {
 			if (instance.type == OBJECT && instance.u.obj->getObjType() == kScriptObj &&
