@@ -2575,7 +2575,14 @@ bool Cast::importFileInto(int castId, const Common::Path &path) {
 		// fileName reads empty and it cannot be relinked (T_FILE01)
 		if (!(member->_type == kCastBitmap && _version < kFileVer500))
 			info->fileName = path.toString(g_director->_dirSeparator);
+		// The member is named after the file, without its extension
+		// (checked in D7.0.2 and D8.0)
+		info->name = path.baseName();
+		size_t dot = info->name.findLastOf('.');
+		if (dot != Common::String::npos && dot > 0)
+			info->name.erase(dot);
 		_castsInfo[castId] = info;
+		rebuildCastNameCache();
 		return true;
 	}
 
