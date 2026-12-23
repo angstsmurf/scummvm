@@ -300,6 +300,7 @@ public:
 	Common::SeekableReadStream *createReadStreamForMember(const Common::Path &path) const override;
 	bool isLoaded() { return _isLoaded; }
 	const Common::StringArray &getXtraNames() const { return _xtraNames; }
+	const Common::String &getMovieName() const { return _movieName; }
 private:
 	Common::SeekableReadStream *createBufferedReadStream();
 	bool loadArchive(Common::SeekableReadStream *stream);
@@ -312,6 +313,7 @@ private:
 	FileMap _files;
 	Common::Path _path;
 	Common::StringArray _xtraNames; // embedded Xtras ('RIFF' blocks)
+	Common::String _movieName; // the first embedded movie
 
 	bool _isLoaded;
 };

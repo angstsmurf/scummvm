@@ -87,11 +87,19 @@ Common::Error Window::loadInitialMovie() {
 	probeResources(mainArchive.get());
 
 	// Load multiple-resources based executable file (Projector)
+	Common::String embeddedMovieName;
 	Common::String rawEXE = _vm->getRawEXEName();
 	ProjectorArchive *multiArchive = new ProjectorArchive(findPath(rawEXE));
 	if (multiArchive->isLoaded()) {
 		// A valid projector archive, add to SearchMan
 		SearchMan.add(_vm->getRawEXEName(), multiArchive);
+
+		// The movie inside a projector goes by its own name, not the
+		// projector's (measured in D7.0.2, D8.0 and D8.5). Winnie the Pooh
+		// Preschool looks it up in its settings.
+		// TODO: Check D4 to D6
+		if (g_director->getVersion() >= 700 && findPath(rawEXE) == path)
+			embeddedMovieName = multiArchive->getMovieName();
 
 		// Xtras bundled into the projector are loaded like those in the
 		// Xtras folder (Bad Milk carries QuickTime Asset this way)
@@ -137,6 +145,8 @@ Common::Error Window::loadInitialMovie() {
 	}
 
 	_currentMovie->setArchive(mainArchive);
+	if (!embeddedMovieName.empty())
+		_currentMovie->setMacName(embeddedMovieName);
 	_currentMovie->getScore()->_skipTransition = true;
 	// XLibs are usually loaded in the initial movie.
 	// These may not be present if a --start-movie is specified, so
@@ -947,6 +957,8 @@ bool ProjectorArchive::loadArchive(Common::SeekableReadStream *stream) {
 		_files[path] = entry;
 		if (tag == MKTAG('R', 'I', 'F', 'F'))
 			_xtraNames.push_back(path.toString());
+		else if (_movieName.empty())
+			_movieName = path.toString();
 
 		// Align size for the next seek.
 		size += (size % 2);
