@@ -43,6 +43,7 @@ struct MacFontRun {
 	const Font *font;
 	MacWindowManager *wm;
 	Common::String link;  // Substitute to return when hover or click
+	uint16 tabWidth = 0;  // width in pixels of a run that is just a tab
 
 	MacFontRun() {
 		wm = nullptr;
@@ -103,6 +104,7 @@ struct MacFontRun {
 				palinfo1  == y->palinfo1 &&
 				palinfo2  == y->palinfo2 &&
 				palinfo3  == y->palinfo3 &&
+				tabWidth  == y->tabWidth &&
 				fgcolor   == y->fgcolor);
 	}
 
@@ -122,6 +124,7 @@ public:
 	TextAlign _textAlignment = kTextAlignLeft;
 	int _interLinear = 0;
 	int _fixedLineHeight = 0; // the step from line to line when set, whatever the fonts
+	bool _wrapAfterHyphens = false;
 	bool _windowsLayout = false; // see MacText::setWindowsLayout()
 	int _textShadow = 0;
 	MacWindowManager *_wm = nullptr;
@@ -140,6 +143,11 @@ public:
 	void render(int from, int to);
 	void render(int from, int to, ManagedSurface *targeet, uint32 fillColor = 0, bool bboxesOnly = false);
 	int getAlignOffset(int row);
+	/**
+	 * The space that full justification adds to a line, in front of a column
+	 * or, without one, in the whole line. 0 for a line that isn't justified.
+	 */
+	int getJustifyWidth(int row, int col = -1);
 
 	/**
 	 * Returns line width in pixels. This takes into account chunks.
@@ -195,6 +203,11 @@ struct MacTextLine {
 	bool wordContinuation = false;
 	int indent = 0; // in units
 	int firstLineIndent = 0; // in pixels
+	int align = -1; // TextAlign of the paragraph, -1 for that of the whole text
+	int pitch = 0; // fixed distance to the next line, 0 for that of the fonts
+	int spaceBefore = 0, spaceAfter = 0; // around the paragraph
+	int extraAbove = 0; // what the fixed distance and spaceBefore add above the text
+	bool justify = false; // both edges are straight, but for the last line of the paragraph
 	Common::Path picfname;
 	Common::U32String picalt, pictitle, picext;
 	uint16 picpercent = 50;

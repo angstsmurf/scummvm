@@ -691,6 +691,10 @@ Common::U32String stripFormat(const Common::U32String &str) {
 					s = readHex(&len, s, 2); // title
 					s = readHex(&len, s, 2); // ext
 					s += len;
+				} else if (*s == 'j') { // alignment
+					s += 14;
+				} else if (*s == 'w') { // tab width
+					s += 5;
 				} else if (*s == 't') { // font
 					s += 5;
 				} else if (*s == 'l') { // link

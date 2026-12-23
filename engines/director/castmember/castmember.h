@@ -92,6 +92,8 @@ public:
 	virtual bool colorsLiveOnSprite() { return false; }
 	// Sprites always show the member at its own size, whatever their rect
 	virtual bool neverStretches() { return false; }
+	// Sprites are this much wider than the member, for its scroll bar
+	virtual int getScrollBarWidth() { return 0; }
 	// The hyperlink of the text at a stage point, empty if none
 	virtual Common::String getHyperlinkAt(Channel *channel, Common::Point pos) { return Common::String(); }
 	// charPosToLoc: where character charNum (from 1) of a text member sits

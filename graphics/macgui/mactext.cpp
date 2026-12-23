@@ -68,7 +68,7 @@ const Common::String MacFontRun::toString() {
 }
 
 bool MacFontRun::equals(MacFontRun &to) {
-	return (fontId == to.fontId && textSlant == to.textSlant
+	return (tabWidth == to.tabWidth && fontId == to.fontId && textSlant == to.textSlant
 		&& fontSize == to.fontSize && palinfo1 == to.palinfo1
 		&& palinfo2 == to.palinfo2 && palinfo3 == to.palinfo3);
 }
@@ -402,9 +402,9 @@ MacFontRun MacText::getFgColor() {
 // thus, if we are passing the str, meaning we are using plainByteMode. And when we calculate the string width. we need to convert it to it's original state first;
 int getStringWidth(MacFontRun &format, const Common::U32String &str) {
 	if (format.plainByteMode())
-		return format.getFont()->getStringWidth(Common::convertFromU32String(str, format.getEncoding()));
+		return (str.empty() ? 0 : format.tabWidth) + format.getFont()->getStringWidth(Common::convertFromU32String(str, format.getEncoding()));
 	else
-		return format.getFont()->getStringWidth(str);
+		return (str.empty() ? 0 : format.tabWidth) + format.getFont()->getStringWidth(str);
 }
 
 void MacText::setMaxWidth(int maxWidth) {
@@ -806,6 +806,18 @@ void MacText::setFixedLineHeight(int height) {
 	recalcDims();
 	_fullRefresh = true;
 	render();
+	_contentIsDirty = true;
+}
+
+void MacText::setWrapAfterHyphens(bool wrap) {
+	if (_canvas._wrapAfterHyphens == wrap)
+		return;
+
+	_canvas._wrapAfterHyphens = wrap;
+	_canvas.reflow();
+	recalcDims();
+
+	_fullRefresh = true;
 	_contentIsDirty = true;
 }
 

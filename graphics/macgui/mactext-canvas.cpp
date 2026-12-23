@@ -81,6 +81,10 @@ void MacTextCanvas::chopChunk(const Common::U32String &str, int *curLinePtr, int
 	Common::Array<Common::U32String> text;
 	Common::Array<bool> lineContinuations;
 
+	uint32 wrapMode = kWordWrapOnExplicitNewLines;
+	if (_wrapAfterHyphens)
+		wrapMode |= kWordWrapAfterHyphens;
+
 	int w = getLineWidth(curLine, true);
 	D(9, "** chopChunk before wrap \"%s\"", Common::toPrintable(str.encode()).c_str());
 
@@ -90,11 +94,11 @@ void MacTextCanvas::chopChunk(const Common::U32String &str, int *curLinePtr, int
 		// measured with the missing glyph width.
 		Common::CodePage encoding = chunk->getEncoding();
 		Common::Array<Common::String> encodedText;
-		chunk->getFont()->wordWrapText(Common::convertFromU32String(str, encoding), maxWidth, encodedText, lineContinuations, w);
+		chunk->getFont()->wordWrapText(Common::convertFromU32String(str, encoding), maxWidth, encodedText, lineContinuations, w, wrapMode);
 		for (auto &line : encodedText)
 			text.push_back(Common::U32String(line, encoding));
 	} else {
-		chunk->getFont()->wordWrapText(str, maxWidth, text, lineContinuations, w);
+		chunk->getFont()->wordWrapText(str, maxWidth, text, lineContinuations, w, wrapMode);
 	}
 
 	for (int i = 0; i < (int)text.size(); i++) {
@@ -143,6 +147,11 @@ void MacTextCanvas::chopChunk(const Common::U32String &str, int *curLinePtr, int
 		_text[curLine].chunks.push_back(newchunk);
 		_text[curLine].indent = indent;
 		_text[curLine].firstLineIndent = 0;
+		_text[curLine].align = _text[curLine - 1].align;
+		_text[curLine].justify = _text[curLine - 1].justify;
+		_text[curLine].pitch = _text[curLine - 1].pitch;
+		_text[curLine].spaceBefore = _text[curLine - 1].spaceBefore;
+		_text[curLine].spaceAfter = _text[curLine - 1].spaceAfter;
 		_text[curLine].wordContinuation = lineContinuations[i];
 
 		D(9, "** chopChunk, added line (firstIndent: %d): \"%s\"", _text[curLine].firstLineIndent, toPrintable(text[i].encode()).c_str());
@@ -526,6 +535,34 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 					break;
 					}
 
+				case 'j': { // \016jXPPPPBBBBAAAA -- alignment of the paragraph: 0 left, 1 center, 2 right, 3 full; line pitch or 0; space before and after
+					s++;
+
+					uint16 justification, pitch, before, after;
+
+					s = readHex(&justification, s, 1);
+					s = readHex(&pitch, s, 4);
+					s = readHex(&before, s, 4);
+					s = readHex(&after, s, 4);
+					curTextLine->pitch = pitch;
+					curTextLine->spaceBefore = before;
+					curTextLine->spaceAfter = after;
+					curTextLine->align = justification == 1 ? kTextAlignCenter : justification == 2 ? kTextAlignRight : kTextAlignLeft;
+					curTextLine->justify = justification == 3;
+
+					D(9, "** splitString[j]: %d pitch: %d", justification, pitch);
+					break;
+					}
+
+				case 'w': { // \016wWWWW -- the run is a tab this wide; the next format ends it
+					s++;
+
+					s = readHex(&chunk.tabWidth, s, 4);
+
+					D(9, "** splitString[w]: %d", chunk.tabWidth);
+					break;
+					}
+
 				case 'T': { // \016T -- table
 					s++;
 
@@ -591,6 +628,7 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 					s = readHex(&palinfo3, s, 4);
 
 					chunk.setValues(_wm, fontId, textSlant, fontSize, palinfo1, palinfo2, palinfo3);
+					chunk.tabWidth = 0;
 
 					D(9, "** splitString: fontId: %d, textSlant: %d, fontSize: %d, fg: %04x (from %04x %04x %04x)",
 							fontId, textSlant, fontSize, chunk.fgcolor, palinfo1, palinfo2, palinfo3);
@@ -635,6 +673,11 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 
 			_text.insert_at(curLine, MacTextLine());
 			_text[curLine].chunks.push_back(chunk);
+			_text[curLine].align = _text[curLine - 1].align;
+			_text[curLine].justify = _text[curLine - 1].justify;
+			_text[curLine].pitch = _text[curLine - 1].pitch;
+			_text[curLine].spaceBefore = _text[curLine - 1].spaceBefore;
+			_text[curLine].spaceAfter = _text[curLine - 1].spaceAfter;
 
 			curTextLine = &_text[curLine];
 
@@ -735,9 +778,31 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 		if (!_windowsLayout)
 			xOffset++;
 
-		int start = 0, end = _text[i].chunks.size();
+		// The words of a justified line are drawn one by one, with the space
+		// left over spread between them
+		Common::Array<MacFontRun> words;
+		Common::Array<int> gaps;
+		if (getJustifyWidth(i)) {
+			int col = 0;
+			for (auto &chunk : _text[i].chunks) {
+				uint from_ = 0;
+				for (uint k = 0; k < chunk.text.size(); k++) {
+					if (chunk.text[k] != ' ' && k + 1 < chunk.text.size())
+						continue;
+					MacFontRun word = chunk;
+					word.text = chunk.text.substr(from_, k + 1 - from_);
+					words.push_back(word);
+					gaps.push_back(getJustifyWidth(i, col + k + 1) - getJustifyWidth(i, col + from_));
+					from_ = k + 1;
+				}
+				col += chunk.text.size();
+			}
+		}
+		Common::Array<MacFontRun> &chunks = words.empty() ? _text[i].chunks : words;
+
+		int start = 0, end = chunks.size();
 		if (_wm->_language == Common::HE_ISR) {
-			start = _text[i].chunks.size() - 1;
+			start = chunks.size() - 1;
 			end = -1;
 		}
 
@@ -747,7 +812,7 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 		// would push the text out of its row
 		int maxAscentForRow = 0;
 		for (int j = start; j != end; j += delta) {
-			const MacFontRun &chunk = _text[i].chunks[j];
+			const MacFontRun &chunk = chunks[j];
 			if (chunk.text.empty())
 				continue;
 			int ascent = _wm->_fontMan->getLineAscent(chunk.fontId, chunk.fontSize, chunk.textSlant);
@@ -762,8 +827,8 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 		// in Director 4 for Windows with Matte ink)
 		int lastInk = -1;
 		if (bboxesOnly) {
-			for (int j = 0; j < (int)_text[i].chunks.size(); j++) {
-				const Common::U32String &t = _text[i].chunks[j].text;
+			for (int j = 0; j < (int)chunks.size(); j++) {
+				const Common::U32String &t = chunks[j].text;
 				for (uint k = 0; k < t.size(); k++) {
 					if (!Common::isSpace(t[k])) {
 						lastInk = j;
@@ -776,61 +841,67 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 		// TODO: _canvas._textMaxWidth, when -1, was not rendering ANY text.
 		for (int j = start; j != end; j += delta) {
 			D(9, "MacTextCanvas::render: line %d[%d] h:%d at %d,%d (%s) fontid: %d fontsize: %d on %dx%d, fgcolor: %08x bgcolor: %08x",
-				  i, j, _text[i].height, xOffset, _text[i].y, _text[i].chunks[j].text.encode().c_str(),
-				  _text[i].chunks[j].fontId, _text[i].chunks[j].fontSize, _surface->w, _surface->h, _text[i].chunks[j].fgcolor, _tbgcolor);
+				  i, j, _text[i].height, xOffset, _text[i].y, chunks[j].text.encode().c_str(),
+				  chunks[j].fontId, chunks[j].fontSize, _surface->w, _surface->h, chunks[j].fgcolor, _tbgcolor);
 
-			if (_text[i].chunks[j].text.empty())
+			if (chunks[j].text.empty())
 				continue;
 
-			int yOffset = 0;
-			if (_text[i].chunks[j].font->getFontAscent() < maxAscentForRow) {
-				yOffset = maxAscentForRow - _text[i].chunks[j].font->getFontAscent();
+			int yOffset = _text[i].extraAbove;
+			if (chunks[j].font->getFontAscent() < maxAscentForRow) {
+				yOffset += maxAscentForRow - chunks[j].font->getFontAscent();
 			}
 
 			int x1 = xOffset;
 
-			if (_text[i].chunks[j].plainByteMode()) {
-				Common::String str = _text[i].chunks[j].getEncodedText();
+			// The surface clips the text. An italic letter at the end can lean
+			// over the width of the line and would be left out otherwise
+
+			if (chunks[j].plainByteMode()) {
+				Common::String str = chunks[j].getEncodedText();
 
 				if (!bboxesOnly)
-					_text[i].chunks[j].getFont()->drawString(surface, str, xOffset, _text[i].y + yOffset, w, target ? fillColor : _text[i].chunks[j].fgcolor, kTextAlignLeft, 0, true);
+					chunks[j].getFont()->drawString(surface, str, xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, true, true);
 
-				xOffset += _text[i].chunks[j].getFont()->getStringWidth(str);
+				xOffset += chunks[j].getFont()->getStringWidth(str);
 			} else {
 				if (!bboxesOnly) {
 					if (_wm->_language == Common::HE_ISR)
-						_text[i].chunks[j].getFont()->drawString(surface, convertBiDiU32String(_text[i].chunks[j].text, Common::BIDI_PAR_RTL), xOffset, _text[i].y + yOffset, w, target ? fillColor : _text[i].chunks[j].fgcolor, kTextAlignLeft, 0, true);
+						chunks[j].getFont()->drawString(surface, convertBiDiU32String(chunks[j].text, Common::BIDI_PAR_RTL), xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, true, true);
 					else
-						_text[i].chunks[j].getFont()->drawString(surface, convertBiDiU32String(_text[i].chunks[j].text), xOffset, _text[i].y + yOffset, w, target ? fillColor : _text[i].chunks[j].fgcolor, kTextAlignLeft, 0, true);
+						chunks[j].getFont()->drawString(surface, convertBiDiU32String(chunks[j].text), xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, true, true);
 				}
-				xOffset += _text[i].chunks[j].getFont()->getStringWidth(_text[i].chunks[j].text);
+				xOffset += chunks[j].getFont()->getStringWidth(chunks[j].text);
 			}
+			xOffset += chunks[j].tabWidth;
+			if (!gaps.empty())
+				xOffset += gaps[j];
 
 			if (bboxesOnly && j <= lastInk) {
 				int x2 = xOffset;
 				if (j == lastInk) {
-					if (_text[i].chunks[j].plainByteMode()) {
-						Common::String t = _text[i].chunks[j].getEncodedText();
+					if (chunks[j].plainByteMode()) {
+						Common::String t = chunks[j].getEncodedText();
 						uint len = t.size();
 						while (len > 0 && Common::isSpace(t[len - 1]))
 							len--;
-						x2 = x1 + _text[i].chunks[j].getFont()->getStringWidth(Common::String(t.c_str(), len));
+						x2 = x1 + chunks[j].getFont()->getStringWidth(Common::String(t.c_str(), len));
 					} else {
-						const Common::U32String &t = _text[i].chunks[j].text;
+						const Common::U32String &t = chunks[j].text;
 						uint len = t.size();
 						while (len > 0 && Common::isSpace(t[len - 1]))
 							len--;
-						x2 = x1 + _text[i].chunks[j].getFont()->getStringWidth(Common::U32String(t.c_str(), len));
+						x2 = x1 + chunks[j].getFont()->getStringWidth(Common::U32String(t.c_str(), len));
 					}
 				}
-				Common::Rect bbox(x1, _text[i].y + yOffset, x2, _text[i].y + yOffset + _text[i].chunks[j].font->getFontHeight());
+				Common::Rect bbox(x1, _text[i].y + yOffset, x2, _text[i].y + yOffset + chunks[j].font->getFontHeight());
 				// Windows fills the whole height of the line, and a pixel
 				// more at both ends (measured in Director 4)
 				if (_windowsLayout) {
 					bbox.left = MAX(0, x1 - 1);
 					bbox.right = x2 + 1;
 					bbox.top = _text[i].y;
-					bbox.bottom = _text[i].y + MAX<int>(_text[i].height, yOffset + _text[i].chunks[j].font->getFontHeight());
+					bbox.bottom = _text[i].y + MAX<int>(_text[i].height, yOffset + chunks[j].font->getFontHeight());
 				}
 				surface->fillRect(bbox, 0xff);
 			}
@@ -1054,6 +1125,7 @@ int MacTextCanvas::getLineWidth(int lineNum, bool enforce, int col) {
 	int height = 0;
 	int emptyHeight = 0; // of the runs with no text, for a line with none
 	int charwidth = 0;
+	const int column = col;
 	int minWidth = 0;
 	bool firstWord = true;
 
@@ -1069,7 +1141,7 @@ int MacTextCanvas::getLineWidth(int lineNum, bool enforce, int col) {
 
 				width += getStringWidth(line->chunks[i], tmp);
 
-				return width;
+				return width + getJustifyWidth(lineNum, column);
 			}
 		}
 
@@ -1104,9 +1176,16 @@ int MacTextCanvas::getLineWidth(int lineNum, bool enforce, int col) {
 	line->width = width;
 	line->minWidth = minWidth;
 	line->height = height ? height : emptyHeight;
+	line->extraAbove = line->pitch > 0 ? line->pitch - line->height : 0;
+	// Nothing goes in front of the first paragraph
+	if (lineNum > 0 && _text[lineNum - 1].paragraphEnd)
+		line->extraAbove += line->spaceBefore;
+	line->height += line->extraAbove;
+	if (line->paragraphEnd)
+		line->height += line->spaceAfter;
 	line->charwidth = charwidth;
 
-	return width;
+	return column < 0 ? width : width + getJustifyWidth(lineNum);
 }
 
 int MacTextCanvas::getLineCharWidth(int line, bool enforce) {
@@ -1166,11 +1245,46 @@ void MacTextCanvas::recalcDims() {
 	_textMaxHeight = y;
 }
 
+int MacTextCanvas::getJustifyWidth(int row, int col) {
+	if ((uint)row >= _text.size())
+		return 0;
+
+	MacTextLine &line = _text[row];
+	if (!line.justify || line.paragraphEnd || row == (int)_text.size() - 1 || _maxWidth <= 0)
+		return 0;
+
+	// One pixel stays free at the left, see render()
+	int extra = _maxWidth - getLineWidth(row) - 1;
+	int spaces = 0, spacesBefore = 0, pos = 0;
+	int trailing = 0, trailingBefore = 0, trailingWidth = 0;
+	for (auto &chunk : line.chunks) {
+		for (uint i = 0; i < chunk.text.size(); i++, pos++) {
+			if (chunk.text[i] == ' ') {
+				trailing++;
+				trailingWidth += getStringWidth(chunk, Common::U32String(" "));
+				if (pos < col)
+					trailingBefore++;
+			} else {
+				spaces += trailing;
+				spacesBefore += trailingBefore;
+				trailing = trailingBefore = trailingWidth = 0;
+			}
+		}
+	}
+	// Spaces at the end of the line hang over the edge
+	extra += trailingWidth;
+	if (extra <= 0 || !spaces)
+		return 0;
+
+	return col < 0 ? extra : extra * spacesBefore / spaces;
+}
+
 int MacTextCanvas::getAlignOffset(int row) {
 	int alignOffset = 0;
-	if (_textAlignment == kTextAlignRight)
+	const int align = _text[row].align == -1 ? (int)_textAlignment : _text[row].align;
+	if (align == kTextAlignRight)
 		alignOffset = MAX<int>(0, _maxWidth - getLineWidth(row) - 1);
-	else if (_textAlignment == kTextAlignCenter)
+	else if (align == kTextAlignCenter)
 		alignOffset = (_maxWidth / 2) - (getLineWidth(row) / 2);
 	return alignOffset;
 }
@@ -1376,6 +1490,11 @@ void MacTextCanvas::reshuffleParagraph(int *row, int *col, MacFontRun &defaultFo
 	int curLine = start;
 	int indent = _text[curLine].indent;
 	int firstLineIndent = _text[curLine].firstLineIndent;
+	const int align = _text[curLine].align;
+	const bool justify = _text[curLine].justify;
+	const int pitch = _text[curLine].pitch;
+	const int spaceBefore = _text[curLine].spaceBefore;
+	const int spaceAfter = _text[curLine].spaceAfter;
 
 	// Remove paragraph from the text
 	for (int i = start; i <= end; i++) {
@@ -1392,6 +1511,11 @@ void MacTextCanvas::reshuffleParagraph(int *row, int *col, MacFontRun &defaultFo
 	_text.insert_at(curLine, MacTextLine());
 	_text[curLine].indent = indent;
 	_text[curLine].firstLineIndent = firstLineIndent;
+	_text[curLine].align = align;
+	_text[curLine].justify = justify;
+	_text[curLine].pitch = pitch;
+	_text[curLine].spaceBefore = spaceBefore;
+	_text[curLine].spaceAfter = spaceAfter;
 
 	for (auto &ch : chunks) {
 		_text[curLine].chunks.push_back(ch);

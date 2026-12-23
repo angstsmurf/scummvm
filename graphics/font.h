@@ -59,7 +59,8 @@ enum WordWrapMode {
 	kWordWrapDefault				 = 0,		///< Default wrapping mode.
 	kWordWrapEvenWidthLines 		 = 1 << 0,	///< Make the resulting line segments close to the same width.
 	kWordWrapOnExplicitNewLines		 = 1 << 1,	///< Text is wrapped on new lines. Otherwise, treats them as single whitespace.
-	kWordWrapAllowTrailingWhitespace = 1 << 2 	///< Allow any amount of trailing whitespace before wrapping as it won't be drawn.
+	kWordWrapAllowTrailingWhitespace = 1 << 2,	///< Allow any amount of trailing whitespace before wrapping as it won't be drawn.
+	kWordWrapAfterHyphens			 = 1 << 3	///< A hyphen inside a word is a wrap point too. It stays at the end of its line.
 };
 
 /**

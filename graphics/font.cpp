@@ -309,6 +309,10 @@ int wordWrapTextImpl(const Font &font, const StringType &str, int maxWidth, Comm
 				// If line is empty, then we are looking at a word
 				// which exceeds the maximum line width.
 				if (lineWidth > 0) {
+					// The rest of a word wrapped after its hyphen follows
+					// without a space
+					if ((mode & kWordWrapAfterHyphens) && line.size() && line.lastChar() == '-' && !(tmpStr.size() && Common::isSpace(tmpStr[0])))
+						wordContinuation = true;
 					wrapper.add(line, wordContinuation, lineWidth);
 					// Trim left side
 					while (tmpStr.size() && Common::isSpace(tmpStr[0])) {
@@ -334,6 +338,15 @@ int wordWrapTextImpl(const Font &font, const StringType &str, int maxWidth, Comm
 
 			tmpWidth += w;
 			tmpStr += c;
+
+			// The part up to a hyphen can stay on this line when the rest of
+			// the word does not fit
+			if (c == '-' && (mode & kWordWrapAfterHyphens) && tmpStr.size() > 1 && !Common::isSpace(tmpStr[tmpStr.size() - 2]) && x + 1 != str.end() && Common::isAlpha(*(x + 1))) {
+				line += tmpStr;
+				lineWidth += tmpWidth;
+				tmpStr.clear();
+				tmpWidth = 0;
+			}
 		}
 
 		// If some text is left over, add it as the final line

@@ -31,6 +31,7 @@
 
 namespace Graphics {
 class MacText;
+struct MacFontRun;
 }
 
 namespace Director {
@@ -52,10 +53,28 @@ struct StyleRun {
 	bool ownColor = false;	// coloured by Lingo: black stays black
 };
 
+// The alignment of the paragraphs from offset up to the next run
+struct ParagraphRun {
+	uint32 offset = 0;
+	int justification = 0;	// Paige: left, center, right, full
+	int lineSpace = 0;		// fixed distance between lines, 0 for that of the fonts
+	int spaceBefore = 0;
+	int spaceAfter = 0;
+	Common::Array<int> tabs;	// where the text after each tab starts, in pixels
+	int defaultTab = 0;		// distance of the stops after those, 0 for none
+};
+
+// What the member does with text that does not fit its box
+enum BoxType {
+	kBoxAdjust = 0,
+	kBoxScroll = 1,
+	kBoxFixed = 2
+};
+
 struct XMEDDocument {
 	Common::String text;
 	Common::Array<StyleRun> runs;
-	int justification = 0;	// Paige: left, center, right, full
+	Common::Array<ParagraphRun> parRuns;	// sorted by offset, first at 0
 	uint16 bkR = 0xffff, bkG = 0xffff, bkB = 0xffff;	// member background
 };
 
@@ -65,6 +84,7 @@ CastMember *createEmptyCastMember(Cast *cast, uint16 castId);
 bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc);
 Common::Array<byte> encodeXMED(const XMEDDocument &doc);
 bool parseXtraData(const Common::Array<byte> &data, Common::Rect &rect);
+int getBoxType(const Common::Array<byte> &data);
 
 } // End of namespace TextXtra
 
@@ -86,6 +106,8 @@ public:
 	bool hasOwnColors() override { return true; }
 	// D7 never scales text: resizing a text sprite resizes the member's box
 	bool neverStretches() override { return true; }
+	int getScrollBarWidth() override;
+	CollisionTest isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) override;
 	bool getOwnBackColor(uint32 &color) override;
 
 	bool isEditable() override { return _editable; }
@@ -118,7 +140,7 @@ public:
 
 	Common::U32String _text;
 	Common::Array<TextXtra::StyleRun> _runs;	// sorted by offset, first at 0
-	int _justification = 0;
+	Common::Array<TextXtra::ParagraphRun> _parRuns;	// sorted by offset, first at 0; empty: all left
 	uint16 _bkR = 0xffff, _bkG = 0xffff, _bkB = 0xffff;
 	Datum _color;	// COLORREF set by Lingo, VOID until then
 	bool _useHypertextStyles = false;
@@ -131,6 +153,10 @@ private:
 	uint splitRunAt(uint32 offset);
 	void setRunColor(const Datum &color, uint from, uint to);
 	Common::U32String getFormattedText(uint32 spriteColor);
+	void appendTabbed(Common::U32String &result, uint32 start, uint32 end, int &x,
+		const TextXtra::ParagraphRun *paragraph, const Common::U32String &format, Graphics::MacFontRun &fontRun);
+	void keepFirstParagraphRun();
+	Graphics::TextAlign getAlign();
 	Graphics::MacText *layOut(int width, uint32 fgColor);
 	void setHtml(const Common::String &html);
 	Common::String toHtml();

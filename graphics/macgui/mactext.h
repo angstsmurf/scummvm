@@ -113,6 +113,8 @@ public:
 	// Lay the text out like Windows: it starts at the very edge of the box,
 	// and the character boxes are as high as the line
 	void setWindowsLayout(bool windows);
+	// Also break lines after a hyphen inside a word, as Director's Text Xtra does
+	void setWrapAfterHyphens(bool wrap);
 	void setMaxWidth(int maxWidth);
 	void setDefaultFormatting(uint16 fontId, byte textSlant, uint16 fontSize,
 														uint16 palinfo1, uint16 palinfo2, uint16 palinfo3);

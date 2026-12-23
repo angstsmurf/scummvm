@@ -811,16 +811,23 @@ bool MacWindow::processEvent(Common::Event &event) {
 		return result;
 
 	case Common::EVENT_WHEELUP:
-	case Common::EVENT_WHEELDOWN:
+	case Common::EVENT_WHEELDOWN: {
+		// Widgets are only looked up for the other mouse events
+		Common::Event moveEvent(event);
+		moveEvent.type = Common::EVENT_MOUSEMOVE;
+		MacWidget *hovered = findEventHandler(moveEvent, -_dims.left + _innerDims.left, -_dims.top + _innerDims.top);
 		event.mouse.x -= _dims.left;
 		event.mouse.y -= _dims.top;
 
 		if (_callback)
 			result = _callback(kBorderNone, event, _dataPtr);
 
+		if (hovered && hovered != this && !hovered->wheelNeedsFocus())
+			return hovered->processEvent(event) || result;
 		if (_wm->getActiveWidget() && _wm->getActiveWidget()->processEvent(event))
 			return true;
 		return result;
+	}
 
 	default:
 		// The callback gets mouse positions relative to the outer rect

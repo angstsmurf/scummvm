@@ -22,16 +22,20 @@
 #include "common/compression/dcl_installer.h"
 #include "common/compression/stuffit.h"
 #include "common/compression/vise.h"
+#include "common/config-manager.h"
 #include "common/file.h"
+#include "common/fs.h"
 #include "common/hashmap.h"
 #include "common/macresman.h"
 #include "common/memstream.h"
 #include "common/platform.h"
 #include "common/savefile.h"
+#include "common/system.h"
 #include "common/tokenizer.h"
 #include "director/director.h"
 #include "director/movie.h"
 #include "director/util.h"
+#include "director/window.h"
 #include "director/lingo/lingo-object.h"
 #include "director/lingo/xtras/s/smacker.h"
 
@@ -210,19 +214,82 @@ struct SaveFilePath {
 	{ nullptr, Common::kPlatformUnknown, nullptr },
 };
 
-static void quirkSmacker(const Common::String &whichDocument) {
+static bool quirkSmacker(const Common::String &whichDocument) {
 	Common::StringTokenizer tok(whichDocument);
 	Common::String videoFile = tok.nextToken();
 	SmackerXtra::playSmacker(videoFile, g_director->getCurrentMovie()->_movieRect, true);
+	return true;
+}
+
+// Show a document or a folder of the game in the program that the player's
+// system has for it. Anything that could run code is left alone
+static bool quirkOpenOutside(const Common::String &whichDocument) {
+	static const char *const extensions[] = { ".avi", ".bmp", ".doc", ".jpg", ".mov", ".mpg", ".pdf", ".rtf", ".tga", ".tif", ".txt", nullptr };
+
+	if (!g_system->hasFeature(OSystem::kFeatureOpenUrl))
+		return false;
+
+	Common::String document = whichDocument;
+	const Common::String root = g_director->getCurrentAbsolutePath();	// the moviePath
+	if (document.hasPrefixIgnoreCase(root))
+		document = document.substr(root.size());
+
+	// Only goes down from the game folder
+	Common::FSNode node(ConfMan.getPath("path"));
+	Common::StringTokenizer tok(document, "\\/");
+	while (!tok.empty()) {
+		const Common::String name = tok.nextToken();
+		if (name.empty())
+			continue;
+		Common::FSList children;
+		bool found = false;
+		if (!node.getChildren(children, Common::FSNode::kListAll, true))
+			return false;
+		for (auto &child : children) {
+			if (child.getName().equalsIgnoreCase(name)) {
+				node = child;
+				found = true;
+				break;
+			}
+		}
+		if (!found) {
+			warning("quirkOpenOutside: %s not found", whichDocument.c_str());
+			return false;
+		}
+	}
+
+	if (!node.isDirectory()) {
+		bool allowed = false;
+		for (const char *const *ext = extensions; *ext; ext++)
+			allowed |= node.getName().hasSuffixIgnoreCase(*ext);
+		if (!allowed)
+			return false;
+	}
+
+	Common::String url = "file://";
+	const Common::String path = node.getPath().toString('/');
+	if (!path.hasPrefix("/"))
+		url += '/';
+	for (uint i = 0; i < path.size(); i++) {
+		const byte c = path[i];
+		if (Common::isAlnum(c) || strchr("/-_.~:", c))
+			url += c;
+		else
+			url += Common::String::format("%%%02X", c);
+	}
+	debugC(1, kDebugEvents, "quirkOpenOutside: %s", url.c_str());
+	return g_system->openUrl(url);
 }
 
 struct LingoOpenWrapper {
 	const char *target;
 	Common::Platform platform;
 	const char *application;
-	void (*quirk)(const Common::String &whichDocument);
+	bool (*quirk)(const Common::String &whichDocument);	// false if it could not open it
 } const lingoOpenWrappers[] = {
 	{"noir", Common::kPlatformWindows, "C:\\SPLAY", quirkSmacker },
+	// The press kit shows its documents and folders in the Explorer
+	{"stalker", Common::kPlatformWindows, "explorer.exe", quirkOpenOutside },
 	{ nullptr, Common::kPlatformUnknown, nullptr, nullptr }
 };
 
@@ -230,9 +297,7 @@ bool DirectorEngine::lingoOpenWrapper(const char *target, Common::Platform platf
 	for (auto q = lingoOpenWrappers; q->target != nullptr; q++) {
 		if (q->platform == Common::kPlatformUnknown || q->platform == platform)
 			if (!strcmp(q->target, target) && whichApplication.equalsIgnoreCase(q->application)) {
-				q->quirk(whichDocument);
-				return true;
-				break;
+				return q->quirk(whichDocument);
 			}
 	}
 	return false;

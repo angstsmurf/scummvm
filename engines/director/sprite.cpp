@@ -705,7 +705,7 @@ int Sprite::getDrawnWidth() {
 		return 0;
 	if (isFixedField())
 		return ((TextCastMember *)_cast)->getFixedFieldSize().x;
-	return usesMemberSize() ? _cast->getInitialRect().width() : _width;
+	return usesMemberSize() ? _cast->getInitialRect().width() + _cast->getScrollBarWidth() : _width;
 }
 
 int Sprite::getDrawnHeight() {

@@ -76,6 +76,12 @@ public:
 	 */
 	virtual bool isTrackingClick() const { return false; }
 
+	/**
+	 * Whether only the active widget gets the mouse wheel. Otherwise it is
+	 * enough that the mouse is over the widget.
+	 */
+	virtual bool wheelNeedsFocus() const { return true; }
+
 	virtual void setColors(uint32 fg, uint32 bg);
 	virtual void setBorderColor(uint32 color) {
 		_borderColor = color;

@@ -251,7 +251,7 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 	Common::Array<Common::String> fonts;
 	Common::Array<uint32> runOffsets, runStyles;
 	Common::Array<uint32> parRunOffsets, parRunInfos;
-	Common::Array<int32> parJustifications;
+	Common::Array<ParagraphRun> parInfos;
 	bool hasText = false;
 
 	uint32 pos = 0;
@@ -299,7 +299,8 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 		}
 		case kPaigeTextKey:
 			if (w.next(value, itemSize, &ptr, &len) && ptr) {
-				doc.text = Common::String((const char *)ptr, len);
+				// A long text comes in blocks of a few KB, a record for each
+				doc.text += Common::String((const char *)ptr, len);
 				hasText = true;
 			}
 			break;
@@ -355,21 +356,52 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 			}
 			break;
 		case kPaigeParInfoKey: {
-			// Fixed-size par_info records whose first field is the
-			// justification; the paragraph runs say which one applies
-			// (Sly Cooper's centred minigame scores use the second)
+			// par_info records whose first field is the justification; the
+			// paragraph runs say which one applies (Sly Cooper's centred
+			// minigame scores use the second). Tab stops, four longs each,
+			// make a record longer (the S.T.A.L.K.E.R. press kit has some).
+			// Field 8 is the fixed line spacing, 10 and 11 the space before
+			// and after. Each tab stop has a type and a position, and the
+			// default distance follows the last. A table row, marked seven
+			// fields later, has the widths of its cells there instead
 			if (!elements)
 				break;
-			uint32 perPar = w.unpackedSize() / elements;
+			const uint32 kParInfoSize = 198, kLineSpaceField = 8, kSpaceBeforeField = 10, kSpaceAfterField = 11, kNumTabsField = 29, kTabSize = 16;
+			// Records of another size, like those encodeXMED writes, have
+			// no tab stops
+			const uint32 total = w.unpackedSize();
+			const bool hasTabs = total >= elements * kParInfoSize;
 			for (uint32 i = 0; i < elements && !w.atEnd(); i++) {
+				uint32 perPar = hasTabs ? kParInfoSize : total / elements;
 				uint32 acc = 0;
-				bool first = true;
-				while (acc < perPar && w.next(value, itemSize)) {
-					if (first)
-						parJustifications.push_back(value);
-					first = false;
+				ParagraphRun info;
+				uint32 numTabs = 0;
+				bool isRow = false;
+				for (uint32 field = 0; acc < perPar && w.next(value, itemSize); field++) {
+					if (field == 0)
+						info.justification = value;
+					else if (field == kLineSpaceField)
+						info.lineSpace = CLIP<int32>(value, 0, 0x7fff);
+					else if (field == kSpaceBeforeField)
+						info.spaceBefore = CLIP<int32>(value, 0, 0x7fff);
+					else if (field == kSpaceAfterField)
+						info.spaceAfter = CLIP<int32>(value, 0, 0x7fff);
+					else if (hasTabs && field > kNumTabsField && field <= kNumTabsField + numTabs * 4) {
+						if ((field - kNumTabsField) % 4 == 2)
+							info.tabs.push_back(CLIP<int32>(value, 0, 0x7fff));
+					} else if (hasTabs && field == kNumTabsField + numTabs * 4 + 1)
+						info.defaultTab = CLIP<int32>(value, 0, 0x7fff);
+					else if (hasTabs && field == kNumTabsField + numTabs * 4 + 8)
+						isRow = value != 0;
+					if (hasTabs && field == kNumTabsField) {
+						numTabs = CLIP<int32>(value, 0, 32);
+						perPar += numTabs * kTabSize;
+					}
 					acc += itemSize;
 				}
+				for (uint32 t = 1; isRow && t < info.tabs.size(); t++)
+					info.tabs[t] += info.tabs[t - 1];
+				parInfos.push_back(info);
 			}
 			break;
 		}
@@ -398,11 +430,18 @@ bool decodeXMED(const Common::Array<byte> &data, XMEDDocument &doc) {
 	if (!hasText && styles.empty() && !findXMEDText(data, doc.text))
 		return false;
 
-	if (!parJustifications.empty()) {
-		uint32 parInfo = parRunInfos.empty() ? 0 : parRunInfos[0];
-		if (parInfo >= parJustifications.size())
-			parInfo = 0;
-		doc.justification = parJustifications[parInfo];
+	if (!parInfos.empty()) {
+		if (parRunInfos.empty()) {
+			parRunOffsets.push_back(0);
+			parRunInfos.push_back(0);
+		}
+		for (uint32 i = 0; i < parRunInfos.size(); i++) {
+			ParagraphRun run = parInfos[parRunInfos[i] < parInfos.size() ? parRunInfos[i] : 0];
+			run.offset = i ? parRunOffsets[i] : 0;
+			if (i && (run.offset >= doc.text.size() || run.offset <= doc.parRuns.back().offset))
+				break;
+			doc.parRuns.push_back(run);
+		}
 	}
 
 	doc.runs.clear();
@@ -528,11 +567,25 @@ Common::Array<byte> encodeXMED(const XMEDDocument &doc) {
 	styleRuns.writeRecord(res, kPaigeStyleRunKey, runs.size());
 
 	PackWriter parRuns, pars;
-	parRuns.nums(0, 2);
-	parRuns.writeRecord(res, kPaigeParRunKey, 1);
+	Common::Array<ParagraphRun> paragraphs = doc.parRuns;
+	if (paragraphs.empty())
+		paragraphs.push_back(ParagraphRun());
+	for (uint i = 0; i < paragraphs.size(); i++) {
+		parRuns.num(paragraphs[i].offset);
+		parRuns.num(i);
+	}
+	parRuns.writeRecord(res, kPaigeParRunKey, paragraphs.size());
 	styles.writeRecord(res, kPaigeStyleInfoKey, runs.size());
-	pars.num(doc.justification);
-	pars.writeRecord(res, kPaigeParInfoKey, 1);
+	for (auto &paragraph : paragraphs) {
+		pars.num(paragraph.justification);
+		for (int field = 1; field < 8; field++)
+			pars.num(0);
+		pars.num(paragraph.lineSpace);
+		pars.num(0);
+		pars.num(paragraph.spaceBefore);
+		pars.num(paragraph.spaceAfter);
+	}
+	pars.writeRecord(res, kPaigeParInfoKey, paragraphs.size());
 	fonts.writeRecord(res, kPaigeFontInfoKey, runs.size());
 
 	PackWriter().writeRecord(res, -2, 0);	// pg_eof_key
@@ -551,6 +604,192 @@ bool parseXtraData(const Common::Array<byte> &data, Common::Rect &rect) {
 		return false;
 
 	rect = Common::Rect((int16)w, (int16)h);
+	return true;
+}
+
+int getBoxType(const Common::Array<byte> &data) {
+	return data.size() < 44 ? (int)kBoxAdjust : (int)READ_BE_INT32(&data[4]);
+}
+
+// The scroll bar of a scrolling member as Windows draws it (the pixels are
+// those of the projector in Wine), with the text to its left. It scrolls by
+// a click on an arrow or the track, by dragging the thumb and by the wheel
+class ScrollingText : public Graphics::MacText {
+public:
+	static const int kBarWidth = 16;
+
+	ScrollingText(Graphics::MacWidget *parent, const Common::Rect &bbox, const Common::U32String &text, const Graphics::MacFont *font,
+			uint32 fgColor, uint32 bgColor, int maxWidth, Graphics::TextAlign align, int fixedLineSpace) :
+		MacText(parent, bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, text, font, fgColor, bgColor, maxWidth, align, fixedLineSpace) {}
+
+	bool isTrackingClick() const override { return _part != kPartNone || MacText::isTrackingClick(); }
+	bool wheelNeedsFocus() const override { return false; }
+	bool needsRedraw() override;
+	bool draw(bool forceRedraw = false) override;
+	bool draw(Graphics::ManagedSurface *g, bool forceRedraw = false) override { return MacText::draw(g, forceRedraw); }
+	bool processEvent(Common::Event &event) override;
+
+private:
+	enum Part { kPartNone, kPartUp, kPartDown, kPartPageUp, kPartPageDown, kPartThumb };
+	enum { kButtonHeight = 17, kArrowStep = 4, kPageOverlap = 16, kWheelStep = 48, kRepeatDelay = 400, kRepeatInterval = 50 };
+
+	int maxScroll() { return MAX<int>(0, getTextHeight() - _dims.height()); }
+	int thumbRange() const { return _dims.height() - 3 * kButtonHeight; }
+	int thumbTop() { return kButtonHeight + (maxScroll() ? (int)((int64)_scrollPos * thumbRange() / maxScroll()) : 0); }
+	bool hasThumb() { return maxScroll() > 0 && thumbRange() > 0; }
+	void scrollTo(int pos);
+	void scrollPart();
+	Part partAt(int y);
+	void drawButton(int y, int arrow);
+
+	Part _part = kPartNone;
+	int _mouseY = 0;	// relative to the widget
+	int _grabOffset = 0;	// of the mouse in the thumb
+	uint32 _nextRepeat = 0;
+};
+
+void ScrollingText::scrollTo(int pos) {
+	pos = CLIP<int>(pos, 0, maxScroll());
+	if (pos == _scrollPos)
+		return;
+	undrawCursor();
+	_cursorY -= pos - _scrollPos;
+	_scrollPos = pos;
+	_contentIsDirty = true;
+}
+
+ScrollingText::Part ScrollingText::partAt(int y) {
+	if (y < kButtonHeight)
+		return kPartUp;
+	if (y >= _dims.height() - kButtonHeight)
+		return kPartDown;
+	if (!hasThumb())
+		return kPartNone;
+	if (y < thumbTop())
+		return kPartPageUp;
+	return y < thumbTop() + kButtonHeight ? kPartThumb : kPartPageDown;
+}
+
+void ScrollingText::scrollPart() {
+	const int page = MAX<int>(kPageOverlap, _dims.height() - kPageOverlap);
+	switch (_part) {
+	case kPartUp:
+		scrollTo(_scrollPos - kArrowStep);
+		break;
+	case kPartDown:
+		scrollTo(_scrollPos + kArrowStep);
+		break;
+	case kPartPageUp:
+		scrollTo(_scrollPos - page);
+		break;
+	case kPartPageDown:
+		scrollTo(_scrollPos + page);
+		break;
+	default:
+		break;
+	}
+}
+
+// Asked for each frame, so this also repeats the scrolling while the button is held
+bool ScrollingText::needsRedraw() {
+	if (_part != kPartNone && _part != kPartThumb && g_system->getMillis() >= _nextRepeat) {
+		// The track stops once the thumb is under the mouse
+		if (partAt(_mouseY) == _part)
+			scrollPart();
+		_nextRepeat = g_system->getMillis() + kRepeatInterval;
+	}
+	return MacText::needsRedraw();
+}
+
+bool ScrollingText::processEvent(Common::Event &event) {
+	const int x = event.mouse.x - _dims.left, y = event.mouse.y - _dims.top;
+	switch (event.type) {
+	case Common::EVENT_WHEELUP:
+		scrollTo(_scrollPos - kWheelStep);
+		return true;
+	case Common::EVENT_WHEELDOWN:
+		scrollTo(_scrollPos + kWheelStep);
+		return true;
+	case Common::EVENT_LBUTTONDOWN:
+		if (x < _dims.width() - kBarWidth || x >= _dims.width() || y < 0 || y >= _dims.height())
+			break;
+		_part = partAt(y);
+		_mouseY = y;
+		_grabOffset = y - thumbTop();
+		_nextRepeat = g_system->getMillis() + kRepeatDelay;
+		scrollPart();
+		// The active widget gets the mouse until the release
+		if (_part != kPartNone)
+			_wm->setActiveWidget(this);
+		return true;
+	case Common::EVENT_MOUSEMOVE:
+		if (_part == kPartNone)
+			break;
+		_mouseY = y;
+		if (_part == kPartThumb && thumbRange() > 0)
+			scrollTo((int)(((int64)(y - _grabOffset - kButtonHeight) * maxScroll() + thumbRange() / 2) / thumbRange()));
+		return true;
+	case Common::EVENT_LBUTTONUP:
+		if (_part == kPartNone)
+			break;
+		_part = kPartNone;
+		if (!_editable && _wm->getActiveWidget() == this)
+			_wm->setActiveWidget(nullptr);
+		return true;
+	default:
+		break;
+	}
+	return MacText::processEvent(event);
+}
+
+// arrow: -1 up, 1 down, 0 none (the thumb)
+void ScrollingText::drawButton(int y, int arrow) {
+	// The grey levels of the top left corner; the others mirror it
+	static const byte corner[3][3] = { { 0xf4, 0xc2, 0xaf }, { 0xc2, 0xd7, 0xfc }, { 0xaf, 0xfc, 0xfe } };
+	static const byte chevron[5][11] = {
+		{ 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0x88, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe },
+		{ 0xfe, 0xfe, 0xfe, 0xf8, 0x5d, 0x46, 0x61, 0xf9, 0xfe, 0xfe, 0xfe },
+		{ 0xfe, 0xfe, 0xec, 0x49, 0xa3, 0xfe, 0x9e, 0x4a, 0xef, 0xfe, 0xfe },
+		{ 0xfe, 0xe2, 0x42, 0xbe, 0xfe, 0xfe, 0xfe, 0xba, 0x3e, 0xe0, 0xfe },
+		{ 0xfe, 0xe5, 0xd6, 0xfe, 0xfe, 0xfe, 0xfe, 0xfe, 0xd1, 0xe0, 0xfe }
+	};
+	const int left = _composeSurface->w - kBarWidth;
+	for (int j = 0; j < kButtonHeight; j++) {
+		for (int i = 0; i < kBarWidth; i++) {
+			const int cx = MIN<int>(i, kBarWidth - 1 - i), cy = MIN<int>(j, kButtonHeight - 1 - j);
+			byte grey = 0xfe;
+			if (cx < 3 && cy < 3)
+				grey = corner[cy][cx];
+			else if (!cx || !cy)
+				grey = 0xad;
+			const int row = arrow < 0 ? j - 6 : kButtonHeight - 1 - j - 6;
+			if (arrow && row >= 0 && row < 5 && i >= 2 && i < 13)
+				grey = chevron[row][i - 2];
+			if (y + j >= 0 && y + j < _composeSurface->h && left + i >= 0)
+				_composeSurface->setPixel(left + i, y + j, _wm->findBestColor(grey, grey, grey));
+		}
+	}
+}
+
+bool ScrollingText::draw(bool forceRedraw) {
+	if (!MacText::draw(forceRedraw))
+		return false;
+
+	Common::Rect bar(_composeSurface->w - kBarWidth, 0, _composeSurface->w, _composeSurface->h);
+	bar.clip(_composeSurface->getBounds());
+	const uint32 light = _wm->findBestColor(0xff, 0xff, 0xff), dark = _wm->findBestColor(0xf5, 0xf5, 0xf5);
+	for (int y = bar.top; y < bar.bottom; y++)
+		for (int x = bar.left; x < bar.right; x++)
+			_composeSurface->setPixel(x, y, ((x - bar.left + y) & 1) ? dark : light);
+	if (hasThumb())
+		drawButton(thumbTop(), 0);
+	drawButton(0, -1);
+	drawButton(_composeSurface->h - kButtonHeight, 1);
+
+	// It stays in the inks that leave out the background
+	for (Graphics::ManagedSurface *mask : { getGlyphMask(), getCharBoxMask() })
+		if (mask && mask->w == _composeSurface->w && mask->h == _composeSurface->h)
+			mask->fillRect(bar, kMaskFrame);
 	return true;
 }
 
@@ -594,7 +833,7 @@ TextXtraCastMember::TextXtraCastMember(Cast *cast, uint16 castId, TextXtraCastMe
 	_boundingRect = source._boundingRect;
 	_text = source._text;
 	_runs = source._runs;
-	_justification = source._justification;
+	_parRuns = source._parRuns;
 	_bkR = source._bkR;
 	_bkG = source._bkG;
 	_bkB = source._bkB;
@@ -632,7 +871,7 @@ void TextXtraCastMember::load() {
 			// release has Mac Roman titles ("Nasser’s", 0xD5)
 			_text = Common::U32String(doc.text, _cast->getFileEncoding());
 			_runs = doc.runs;
-			_justification = doc.justification;
+			_parRuns = doc.parRuns;
 			_bkR = doc.bkR;
 			_bkG = doc.bkG;
 			_bkB = doc.bkB;
@@ -683,11 +922,85 @@ static uint16 fontIdForName(Cast *cast, const Common::String &fontName) {
 	if (japaneseFont != -1)
 		return japaneseFont;
 	Common::String name = substituteFontMember(mapWindowsFont(cast, fontName));
+	if (g_director->getPlatform() == Common::kPlatformWindows && !fontName.hasSuffix(" *") && !name.hasSuffix(" *"))
+		return cast->getFontIdByName(fontName);
 	int id = fontMan->getFontIdByName(name);
 	// getFontIdByName answers 1 for unknown names too
 	if (id == 1 && !fontMan->getFontName(1).equalsIgnoreCase(name))
 		id = fontMan->registerFontName(name);
 	return id;
+}
+
+// New text takes the alignment of the first paragraph
+void TextXtraCastMember::keepFirstParagraphRun() {
+	if (_parRuns.size() > 1)
+		_parRuns.resize(1);
+}
+
+static int alignmentCode(int justification) {
+	switch (justification) {
+	case 1:		// center
+	case 2:		// right
+	case 3:		// full
+		return justification;
+	case 5:		// force right
+		return 2;
+	default:
+		return 0;
+	}
+}
+
+Graphics::TextAlign TextXtraCastMember::getAlign() {
+	switch (_parRuns.empty() ? 0 : alignmentCode(_parRuns[0].justification)) {
+	case 1:
+		return Graphics::kTextAlignCenter;
+	case 2:
+		return Graphics::kTextAlignRight;
+	default:
+		return Graphics::kTextAlignLeft;
+	}
+}
+
+int TextXtraCastMember::getScrollBarWidth() {
+	return TextXtra::getBoxType(_xtraData) == TextXtra::kBoxScroll ? TextXtra::ScrollingText::kBarWidth : 0;
+}
+
+CollisionTest TextXtraCastMember::isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) {
+	if (!bbox.contains(pos))
+		return kCollisionNo;
+	return pos.x >= bbox.right - getScrollBarWidth() ? kCollisionHole : kCollisionYes;
+}
+
+// Add a part of the text in one format, with the width of each tab in front
+// of it. x is where the text is in its line, from one call to the next
+void TextXtraCastMember::appendTabbed(Common::U32String &result, uint32 start, uint32 end, int &x,
+		const TextXtra::ParagraphRun *paragraph, const Common::U32String &format, Graphics::MacFontRun &fontRun) {
+	const bool hasTabs = paragraph && (paragraph->defaultTab || !paragraph->tabs.empty());
+	uint32 from = start;
+	for (uint32 i = start; hasTabs && i < end; i++) {
+		if (_text[i] == '\r' || _text[i] == '\n') {
+			result += Common::U32String(_text.begin() + from, _text.begin() + i + 1);
+			from = i + 1;
+			x = 0;
+		} else if (_text[i] == '\t') {
+			Common::U32String before(_text.begin() + from, _text.begin() + i);
+			result += before;
+			x += Graphics::getStringWidth(fontRun, before);
+			int stop = 0;
+			for (uint t = 0; t < paragraph->tabs.size() && stop <= x; t++)
+				stop = paragraph->tabs[t];
+			if (stop <= x)
+				stop = paragraph->defaultTab ? (x / paragraph->defaultTab + 1) * paragraph->defaultTab : x;
+			const int width = MAX<int>(0, stop - x - Graphics::getStringWidth(fontRun, Common::U32String("\t")));
+			result += Common::U32String(Common::String::format("\001\016w%04x\t", width)) + format;
+			from = i + 1;
+			x = stop;
+		}
+	}
+	Common::U32String rest(_text.begin() + from, _text.begin() + end);
+	result += rest;
+	if (hasTabs)
+		x += Graphics::getStringWidth(fontRun, rest);
 }
 
 // Text with MacText format codes, one per style run
@@ -699,6 +1012,13 @@ Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 		g_director->_wm->getPaletteEntry(spriteColor, sr, sg, sb);
 	else
 		g_director->_wm->_pixelformat.colorToRGB(spriteColor, sr, sg, sb);
+
+	// Paragraphs that differ, or that MacText can't align as a whole
+	const bool alignParagraphs = _parRuns.size() > 1 ||
+		(_parRuns.size() == 1 && (alignmentCode(_parRuns[0].justification) == 3 ||
+			_parRuns[0].lineSpace || _parRuns[0].spaceBefore || _parRuns[0].spaceAfter));
+	uint par = 0;
+	int x = 0;	// in the line, but for word wrap
 
 	Common::U32String result;
 	for (uint i = 0; i < _runs.size(); i++) {
@@ -731,14 +1051,27 @@ Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 			b = 0xffff;
 			slant |= 4;
 		}
-		result += Common::U32String(Common::String::format("\001\016%04x%02x%04x%04x%04x%04x",
-			fontIdForName(_cast, run.fontName), slant, run.fontSize, r, g, b));
+		const uint16 fontId = fontIdForName(_cast, run.fontName);
+		const Common::U32String format(Common::String::format("\001\016%04x%02x%04x%04x%04x%04x",
+			fontId, slant, run.fontSize, r, g, b));
+		result += format;
+		Graphics::MacFontRun fontRun(g_director->_wm, fontId, slant, run.fontSize, r, g, b);
 		// MacText carries a link on to the next chunks until another one
 		Common::String link = run.link.substr(0, 255);
 		if (!link.empty() || (i > 0 && !_runs[i - 1].link.empty()))
 			result += Common::U32String(Common::String::format("\001\016l%02x", link.size()) + link);
+		while (alignParagraphs && par < _parRuns.size() && _parRuns[par].offset < end) {
+			const uint32 offset = MAX<uint32>(start, _parRuns[par].offset);
+			appendTabbed(result, start, offset, x, par ? &_parRuns[par - 1] : nullptr, format, fontRun);
+			result += Common::U32String(Common::String::format("\001\016j%x%04x%04x%04x",
+				alignmentCode(_parRuns[par].justification), _parRuns[par].lineSpace, _parRuns[par].spaceBefore, _parRuns[par].spaceAfter));
+			if (offset == 0 || _text[offset - 1] == '\r' || _text[offset - 1] == '\n')
+				x = 0;
+			start = offset;
+			par++;
+		}
 		if (start < end)
-			result += Common::U32String(_text.begin() + start, _text.begin() + end);
+			appendTabbed(result, start, end, x, par ? &_parRuns[par - 1] : _parRuns.empty() ? nullptr : &_parRuns[0], format, fontRun);
 	}
 	return result;
 }
@@ -753,23 +1086,12 @@ Graphics::MacText *TextXtraCastMember::layOut(int width, uint32 fgColor) {
 	uint32 bgColor;
 	getOwnBackColor(bgColor);
 
-	Graphics::TextAlign align = Graphics::kTextAlignLeft;
-	switch (_justification) {
-	case 1:
-		align = Graphics::kTextAlignCenter;
-		break;
-	case 2:
-	case 5:
-		align = Graphics::kTextAlignRight;
-		break;
-	default:
-		break;
-	}
-
 	Common::U32String text = getFormattedText(fgColor);
 	const TextXtra::StyleRun &run = firstRun();
 	Graphics::MacFont macFont(fontIdForName(_cast, run.fontName), run.fontSize, run.slant);
-	return new Graphics::MacText(text, g_director->_wm, &macFont, fgColor, bgColor, width, align, _fixedLineSpace);
+	Graphics::MacText *layout = new Graphics::MacText(text, g_director->_wm, &macFont, fgColor, bgColor, width, getAlign(), _fixedLineSpace);
+	layout->setWrapAfterHyphens(true);
+	return layout;
 }
 
 Graphics::MacWidget *TextXtraCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {
@@ -786,25 +1108,18 @@ Graphics::MacWidget *TextXtraCastMember::createWidget(Common::Rect &bbox, Channe
 	if (channel && channel->_sprite)
 		fgColor = channel->_sprite->getForeColor();
 
-	Graphics::TextAlign align = Graphics::kTextAlignLeft;
-	switch (_justification) {
-	case 1:
-		align = Graphics::kTextAlignCenter;
-		break;
-	case 2:
-	case 5:
-		align = Graphics::kTextAlignRight;
-		break;
-	default:
-		break;
-	}
-
 	Common::U32String text = getFormattedText(fgColor);
 	const TextXtra::StyleRun &run = firstRun();
 	Graphics::MacFont macFont(fontIdForName(_cast, run.fontName), run.fontSize, run.slant);
-	Graphics::MacText *widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(),
+	Graphics::MacText *widget;
+	if (getScrollBarWidth())
+		widget = new TextXtra::ScrollingText(g_director->getCurrentWindow()->getMacWindow(), bbox, text, &macFont,
+			fgColor, bgColor, _initialRect.width(), getAlign(), _fixedLineSpace);
+	else
+		widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(),
 			bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, text, &macFont,
-			fgColor, bgColor, _initialRect.width(), align, _fixedLineSpace);
+			fgColor, bgColor, _initialRect.width(), getAlign(), _fixedLineSpace);
+	widget->setWrapAfterHyphens(true);
 	if (_editable || (channel && channel->_sprite && channel->_sprite->_editable)) {
 		widget->setEditable(true);
 		Graphics::MacWidget *activeWidget = g_director->_wm->getActiveWidget();
@@ -831,6 +1146,7 @@ void TextXtraCastMember::updateFromWidget(Graphics::MacWidget *widget, bool spri
 	TextXtra::StyleRun run = firstRun();
 	_runs.clear();
 	_runs.push_back(run);
+	keepFirstParagraphRun();
 	_text = content;
 	_html.clear();
 	_isChanged = true;
@@ -977,6 +1293,7 @@ void TextXtraCastMember::setField(int field, const Datum &d) {
 		TextXtra::StyleRun run = firstRun();
 		_runs.clear();
 		_runs.push_back(run);
+		keepFirstParagraphRun();
 		_text = Common::U32String(d.asString(), Common::kUtf8);
 		_html.clear();
 		setModified(true);
@@ -1463,6 +1780,7 @@ void TextXtraCastMember::setHtml(const Common::String &html) {
 
 	_text = text;
 	_runs = runs;
+	keepFirstParagraphRun();
 	_html = html;
 	fitHeight();
 	setModified(true);
@@ -1558,7 +1876,7 @@ bool TextXtraCastMember::getCharLoc(int charNum, Common::Point &loc) {
 // Imported text resizes the member to all its lines, like an adjusting
 // text box: Egypt pages a page through it 23 lines at a time
 void TextXtraCastMember::fitHeight() {
-	if (_initialRect.width() <= 0)
+	if (_initialRect.width() <= 0 || TextXtra::getBoxType(_xtraData) != TextXtra::kBoxAdjust)
 		return;
 	Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
 	int height = text->getTextHeight();
@@ -1602,7 +1920,7 @@ Datum TextXtraCastMember::getProp(const Common::String &propName) {
 	if (propName.equalsIgnoreCase("useHypertextStyles"))
 		return Datum(_useHypertextStyles ? 1 : 0);
 	if (propName.equalsIgnoreCase("fixedLineSpace"))
-		return Datum(_fixedLineSpace);
+		return Datum(_fixedLineSpace || _parRuns.empty() ? _fixedLineSpace : _parRuns[0].lineSpace);
 	return CastMember::getProp(propName);
 }
 
@@ -1618,6 +1936,8 @@ void TextXtraCastMember::setProp(const Common::String &propName, const Datum &va
 	}
 	if (propName.equalsIgnoreCase("fixedLineSpace")) {
 		_fixedLineSpace = MAX(0, value.asInt());
+		for (auto &paragraph : _parRuns)
+			paragraph.lineSpace = 0;
 		fitHeight();
 		setModified(true);
 		return;
@@ -1656,7 +1976,7 @@ Common::Array<byte> TextXtraCastMember::encode() {
 	TextXtra::XMEDDocument doc;
 	doc.text = _text.encode(_cast->getFileEncoding());
 	doc.runs = _runs;
-	doc.justification = _justification;
+	doc.parRuns = _parRuns;
 	doc.bkR = _bkR;
 	doc.bkG = _bkG;
 	doc.bkB = _bkB;

@@ -424,6 +424,14 @@ static bool loadWinStandIn(const Common::String &winFont, const Common::String &
 	if (loaded.contains(name))
 		return loaded.getVal(name);
 
+	// Don't remember a font without a stand-in of its own, such as Verdana:
+	// registerMissingWinFont gives that name the one for Arial afterwards
+	bool known = false;
+	for (const WinStandInFiles &files : winStandInFiles)
+		known = known || winFont.equalsIgnoreCase(files.winFont);
+	if (!known)
+		return false;
+
 	bool found = false;
 #ifdef USE_FREETYPE2
 	for (const WinStandInFiles &files : winStandInFiles) {
@@ -729,7 +737,16 @@ static int registerMissingWinFont(const Common::String &name, int preferredId = 
 // curly quotes came out as Ò and Ó
 Common::String substituteFontMember(const Common::String &name) {
 	Graphics::MacFontManager *fontMan = g_director->_wm->_fontMan;
-	if (!name.hasSuffix(" *") || fontMan->getFontFamilies().empty() || hasFontData(fontMan, name))
+	if (fontMan->getFontFamilies().empty())
+		return name;
+	if (!name.hasSuffix(" *")) {
+		// Text can also name the original font, which only its author had
+		// (Pistolgrip in the S.T.A.L.K.E.R. press kit)
+		if (!name.empty() && !hasFontData(fontMan, name) && hasFontData(fontMan, name + " *"))
+			return name + " *";
+		return name;
+	}
+	if (hasFontData(fontMan, name))
 		return name;
 	Common::String original(name.c_str(), name.size() - 2);
 	if (hasFontData(fontMan, original))
