@@ -202,6 +202,8 @@
 #include "director/lingo/xtras/d/directos.h"
 #include "director/lingo/xtras/d/directsound.h"
 #include "director/lingo/xtras/d/displayres.h"
+#include "director/lingo/xtras/d/divprint.h"
+#include "director/lingo/xtras/d/divsmack.h"
 #include "director/lingo/xtras/d/dmfade.h"
 #include "director/lingo/xtras/d/dmmwindow.h"
 #include "director/lingo/xtras/d/dmpack1.h"
@@ -239,6 +241,7 @@
 #include "director/lingo/xtras/s/setmouse.h"
 #include "director/lingo/xtras/s/systemtools.h"
 #include "director/lingo/xtras/t/table.h"
+#include "director/lingo/xtras/t/taskxtra.h"
 #include "director/lingo/xtras/t/timextra.h"
 #include "director/lingo/xtras/v/v12dbe.h"
 #include "director/lingo/xtras/v/v12table.h"
@@ -349,6 +352,8 @@ static const struct XLibProto {
 	XLIBDEF(DateTimeXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(DmFadeXtra,				kXtraObj,					500),	// D5
 	XLIBDEF(DateUtilXObj,		kXObj,			400),	// D4
+	XLIBDEF(DivPrintXtra,		kXtraObj,		500),	// D8
+	XLIBDEF(DIVSmackXtra,		kXtraObj,		500),	// D8
 	XLIBDEF(DmmWindowXtra,		kXtraObj,		500),	// D8
 	XLIBDEF(DmPack1Xtra,		kXtraObj,		800),	// D10
 	XLIBDEF(DeveloperStack,		kXObj,			300),	// D3
@@ -503,6 +508,7 @@ static const struct XLibProto {
 	XLIBDEF(TableXtra,			kXtraObj,					700),	// D7
 	XLIBDEF(TemnotaXObj,			kXObj,					400),	// D4
 	XLIBDEF(TenguXObj,			kXObj,			400),	// D4
+	XLIBDEF(TaskXtra,			kXtraObj,		500),	// D8
 	XLIBDEF(TimextraXtra,		kXtraObj,		500),	// D5
 	XLIBDEF(UnitTestXObj,		kXObj,			400),	// D4
 	XLIBDEF(V12dbeXtra,			kXtraObj,					500),	// D5

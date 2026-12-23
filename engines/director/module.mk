@@ -245,6 +245,8 @@ MODULE_OBJS = \
 	lingo/xtras/d/directos.o \
 	lingo/xtras/d/directsound.o \
 	lingo/xtras/d/displayres.o \
+	lingo/xtras/d/divprint.o \
+	lingo/xtras/d/divsmack.o \
 	lingo/xtras/d/dmfade.o \
 	lingo/xtras/d/dmmwindow.o \
 	lingo/xtras/d/dmpack1.o \
@@ -281,6 +283,7 @@ MODULE_OBJS = \
 	lingo/xtras/s/staytoonedtoon.o \
 	lingo/xtras/s/systemtools.o \
 	lingo/xtras/t/table.o \
+	lingo/xtras/t/taskxtra.o \
 	lingo/xtras/t/timextra.o \
 	lingo/xtras/v/v12dbe.o \
 	lingo/xtras/v/v12table.o \

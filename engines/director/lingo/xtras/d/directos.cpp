@@ -196,7 +196,7 @@ static const BuiltinProto xlibBuiltins[] = {
 	{ "dosIsSoundCardInstalled",	DirectOSXtra::m_dosIsSoundCardInstalled,	0, 0,	800,	HBLTIN },
 	{ "dosGetDisplay",	DirectOSXtra::m_dosGetDisplay,	0, 0,	800,	HBLTIN },
 	{ "dosGetDisplayMode",	DirectOSXtra::m_dosGetDisplayMode,	1, 1,	800,	HBLTIN },
-	{ "dosSetDisplay",	DirectOSXtra::m_dosSetDisplay,	5, 5,	800,	HBLTIN },
+	{ "dosSetDisplay",	DirectOSXtra::m_dosSetDisplay,	4, 5,	800,	HBLTIN },
 	{ "dosGetPrinter",	DirectOSXtra::m_dosGetPrinter,	1, 1,	800,	HBLTIN },
 	{ "dosExitSystem",	DirectOSXtra::m_dosExitSystem,	1, 1,	800,	HBLTIN },
 	{ "dosGetProcessorSpeed",	DirectOSXtra::m_dosGetProcessorSpeed,	0, 0,	800,	HBLTIN },
@@ -649,6 +649,26 @@ void DirectOSXtra::m_dosWriteINI(int nargs) {
 	pushResult(dosWriteIni(path, section, key, value));
 }
 
+// A list of the width, height and colour depth of the screen
+void DirectOSXtra::m_dosGetDisplay(int nargs) {
+	g_lingo->dropStack(nargs);
+	Datum display;
+	display.type = ARRAY;
+	display.u.farr = new FArray;
+	display.u.farr->arr.push_back(Datum(g_system->getWidth()));
+	display.u.farr->arr.push_back(Datum(g_system->getHeight()));
+	display.u.farr->arr.push_back(Datum((int)g_director->_colorDepth));
+	g_dosLastError = kDosErrorNone;
+	g_lingo->push(display);
+}
+
+// The screen is always as large as the movie needs, so every mode is accepted.
+// The refresh rate came after version 2.01.
+void DirectOSXtra::m_dosSetDisplay(int nargs) {
+	g_lingo->dropStack(nargs);
+	pushResult(kDosErrorNone);
+}
+
 void DirectOSXtra::m_dosGetDriveInfo(int nargs) {
 	ARGNUMCHECK(2);
 	Common::String info = g_lingo->pop().asString();
@@ -709,9 +729,7 @@ XOBJSTUB(DirectOSXtra::m_dosSetSystemTime, 0)
 XOBJSTUB(DirectOSXtra::m_dosGetSystemTimeZone, 0)
 XOBJSTUB(DirectOSXtra::m_dosSetSystemTimeZone, 0)
 XOBJSTUB(DirectOSXtra::m_dosIsSoundCardInstalled, 0)
-XOBJSTUB(DirectOSXtra::m_dosGetDisplay, 0)
 XOBJSTUB(DirectOSXtra::m_dosGetDisplayMode, 0)
-XOBJSTUB(DirectOSXtra::m_dosSetDisplay, 0)
 XOBJSTUB(DirectOSXtra::m_dosGetPrinter, 0)
 XOBJSTUB(DirectOSXtra::m_dosExitSystem, 0)
 XOBJSTUB(DirectOSXtra::m_dosGetProcessorSpeed, 0)
