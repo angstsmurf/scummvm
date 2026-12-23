@@ -53,7 +53,7 @@ void b_numToChar(int nargs);
 void b_offset(int nargs);
 void b_string(int nargs);
 
-void updateInstanceSpriteNums(const Datum &list);
+void scriptInstanceListChanged(const Datum &list);
 void b_add(int nargs);
 void b_addAt(int nargs);
 void b_addProp(int nargs);

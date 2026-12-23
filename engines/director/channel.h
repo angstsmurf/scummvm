@@ -188,6 +188,9 @@ public:
 	// add(the scriptInstanceList of sprite n, obj) to the live list
 	Datum _scriptInstanceList;
 	Common::Array<Datum> &scriptInstances() { return _scriptInstanceList.u.farr->arr; }
+	// D7+: Lingo has changed the scripts of the sprite, so it takes the clicks
+	// and rollovers whatever they handle, see Score::instancesTakeClicks()
+	bool _scriptsTakeMouse = false;
 
 private:
 	Graphics::MacText *mouseTextWidget(const char *query);

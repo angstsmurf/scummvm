@@ -2602,10 +2602,18 @@ uint16 Score::getSpriteIDFromPos(Common::Point pos, bool includeInvisible) {
 }
 
 // D7 asks the same of a sprite's instances as of its behaviors: one of
-// them must handle a click event (see Sprite::scriptTakesClicks)
+// them must handle a click event (see Sprite::scriptTakesClicks). Handlers
+// of an ancestor don't count, but setting the ancestor property of any object
+// while a script of the sprite runs makes the sprite take clicks and rollovers
+// alike, even when the ancestor has no mouse handler (T_EVNT55 in D7-unit;
+// Dirapi 8.5 FUN_68012ef9, 7.0.2 FUN_6801f442). Changing the scriptInstanceList
+// does the same. Winnie the Pooh Preschool's hotspots depend on it.
 static bool instancesTakeClicks(Channel *channel) {
 	if (g_director->getVersion() < 700)
 		return !channel->scriptInstances().empty();
+
+	if (channel->_scriptsTakeMouse)
+		return true;
 
 	for (auto &instance : channel->scriptInstances()) {
 		if (instance.type == OBJECT && instance.u.obj->getObjType() == kScriptObj &&
@@ -2656,7 +2664,7 @@ uint16 Score::getRolloverSpriteIDFromPos(Common::Point pos) {
 			break;
 		if (test != kCollisionYes)
 			continue;
-		if (_channels[i]->_sprite->respondsToRollover())
+		if (_channels[i]->_scriptsTakeMouse || _channels[i]->_sprite->respondsToRollover())
 			return i;
 		for (auto &instance : _channels[i]->scriptInstances()) {
 			if (instance.type == OBJECT && instance.u.obj->getObjType() == kScriptObj &&

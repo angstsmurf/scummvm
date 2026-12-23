@@ -889,6 +889,14 @@ void ScriptContext::setProp(const Common::String &propName, const Datum &value, 
 	}
 	if (_properties.contains(propName)) {
 		_properties[propName] = value;
+		if (!force && _objType == kScriptObj && g_director->getVersion() >= 700 && propName.equalsIgnoreCase("ancestor")) {
+			// The sprite whose script runs takes the mouse from now on,
+			// whichever object this is
+			Movie *movie = g_director->getCurrentMovie();
+			Channel *channel = movie && movie->_currentSpriteNum ? movie->getScore()->getChannelById(movie->_currentSpriteNum) : nullptr;
+			if (channel)
+				channel->_scriptsTakeMouse = true;
+		}
 		return;
 	}
 	if (force) {

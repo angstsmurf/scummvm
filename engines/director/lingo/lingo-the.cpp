@@ -2523,7 +2523,7 @@ void Lingo::setTheSprite(Datum &id1, int field, Datum &d) {
 			Common::Array<Datum> instances = d.u.farr->arr;
 			channel->scriptInstances() = instances;
 			channel->_scriptInstanceList.u.farr->_spriteNum = id;
-			LB::updateInstanceSpriteNums(channel->_scriptInstanceList);
+			LB::scriptInstanceListChanged(channel->_scriptInstanceList);
 		} else {
 			g_lingo->lingoError("Lingo::setTheSprite(): scriptInstanceList must be a list, not %s", d.type2str());
 		}

@@ -957,13 +957,23 @@ static bool getInstanceSpriteNum(ScriptContext *ctx, Datum &value) {
 	return false;
 }
 
-void LB::updateInstanceSpriteNums(const Datum &list) {
+void LB::scriptInstanceListChanged(const Datum &list) {
+	if (list.type != ARRAY || !list.u.farr->_spriteNum)
+		return;
+
+	// The sprite takes the mouse as long as the list isn't empty
+	if (g_director->getVersion() >= 700) {
+		Channel *channel = g_director->getCurrentMovie()->getScore()->getChannelById(list.u.farr->_spriteNum);
+		if (channel && channel->_scriptInstanceList.u.farr == list.u.farr)
+			channel->_scriptsTakeMouse = !list.u.farr->arr.empty();
+	}
+
 	// D8 and later give the objects in a sprite's scriptInstanceList a
 	// spriteNum whenever Lingo changes the list. This goes by the movie's
 	// format: in a D7 movie even the MX engine sets none. A number from
 	// another sprite stays, also after leaving the list. Checked against
 	// D8.5, routine 68012da5 in Dirapi.dll.
-	if (list.type != ARRAY || !list.u.farr->_spriteNum || g_director->getVersion() < 800)
+	if (g_director->getVersion() < 800)
 		return;
 
 	for (auto &it : list.u.farr->arr) {
@@ -1008,7 +1018,7 @@ void LB::b_add(int nargs) {
 		list.u.farr->_sorted = false;		// Drop the sorted flag
 	}
 
-	updateInstanceSpriteNums(list);
+	scriptInstanceListChanged(list);
 }
 
 void LB::b_addAt(int nargs) {
@@ -1027,7 +1037,7 @@ void LB::b_addAt(int nargs) {
 	}
 	list.u.farr->arr.insert_at(index - 1, value);
 
-	updateInstanceSpriteNums(list);
+	scriptInstanceListChanged(list);
 }
 
 void LB::b_addProp(int nargs) {
@@ -1066,7 +1076,7 @@ void LB::b_append(int nargs) {
 	list.u.farr->arr.push_back(value);
 	list.u.farr->_sorted = false;		// Drop the sorted flag
 
-	updateInstanceSpriteNums(list);
+	scriptInstanceListChanged(list);
 }
 
 void LB::b_count(int nargs) {
@@ -1150,7 +1160,7 @@ void LB::b_deleteAt(int nargs) {
 		break;
 	}
 
-	updateInstanceSpriteNums(list);
+	scriptInstanceListChanged(list);
 }
 
 void LB::b_deleteOne(int nargs) {
@@ -1181,7 +1191,7 @@ void LB::b_deleteOne(int nargs) {
 		TYPECHECK2(list, ARRAY, PARRAY);
 	}
 
-	updateInstanceSpriteNums(list);
+	scriptInstanceListChanged(list);
 }
 
 
@@ -1912,7 +1922,7 @@ void LB::b_setAt(int nargs) {
 		break;
 	}
 
-	updateInstanceSpriteNums(list);
+	scriptInstanceListChanged(list);
 }
 
 void LB::b_setProp(int nargs) {

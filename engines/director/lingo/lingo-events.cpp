@@ -1329,6 +1329,7 @@ void Score::killScriptInstances(int frameNum) {
 			_disableGoPlayUpdateStage = prevDis;
 
 			channel->scriptInstances().clear();
+			channel->_scriptsTakeMouse = false;
 			channel->_sprite->_behaviors.clear();
 			debugC(1, kDebugLingoExec, "Score::killScriptInstances(): Killed script instances for channel %d. frame %d [%d-%d]",
 					i + 1, frameNum, channel->_startFrame, channel->_endFrame);
@@ -1366,9 +1367,12 @@ Datum Score::createScriptInstance(BehaviorElement *behavior, int spriteNum) {
 	// Checked against D8.5, routine 6800b714 in Dirapi.dll.
 	if (ctx->_functionHandlers.contains("new")) {
 		int newDepth = g_lingo->_state->callstack.size();
+		uint prevSpriteNum = _movie->_currentSpriteNum;
+		_movie->_currentSpriteNum = spriteNum;
 		g_lingo->push(instance);
 		LC::call(ctx->getMethod("new"), 1, false);
 		g_lingo->execute(newDepth);
+		_movie->_currentSpriteNum = prevSpriteNum;
 	}
 
 	debugC(1, kDebugLingoExec, "   Instantiated behavior %s", behavior->toString().c_str());
