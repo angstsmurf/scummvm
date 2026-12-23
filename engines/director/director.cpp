@@ -300,7 +300,7 @@ void DirectorEngine::processAllQueuedInput() {
 	for (auto &it : windows) {
 		if (!isWindowRegistered(it) || !it->getCurrentMovie())
 			continue;
-		if (it->getCurrentMovie()->_inputEventQueue.empty())
+		if (!it->getCurrentMovie()->getScore()->hasQueuedInput())
 			continue;
 		setCurrentWindow(it);
 		g_lingo->switchStateFromWindow();

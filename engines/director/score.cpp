@@ -441,7 +441,25 @@ bool Score::canProcessInput() const {
 }
 
 // Send the clicks and keys that waited in the queue while Lingo ran.
+bool Score::hasQueuedInput() {
+	if (!_movie->_inputEventQueue.empty())
+		return true;
+	for (auto &id : _linkedMoviesPlaying) {
+		CastMember *member = _movie->getCastMember(id);
+		if (member && member->_type == kCastMovie && ((MovieCastMember *)member)->hasQueuedInput())
+			return true;
+	}
+	return false;
+}
+
 void Score::processQueuedInput() {
+	// The clicks that linked movies got while a handler ran
+	for (uint i = 0; i < _linkedMoviesPlaying.size() && canProcessInput(); i++) {
+		CastMember *member = _movie->getCastMember(_linkedMoviesPlaying[i]);
+		if (member && member->_type == kCastMovie)
+			((MovieCastMember *)member)->sendQueuedInput();
+	}
+
 	if (_movie->_inputEventQueue.empty() || !canProcessInput())
 		return;
 	_lingo->processEvents(_movie->_inputEventQueue, true);
@@ -1376,6 +1394,22 @@ void Score::incrementFilmLoops() {
 	bool filmLoopsFrozen = (_vm->getVersion() < 500 && _curFrameNumber == _filmLoopsLastFrame && _frameHeldByJump);
 	if (!filmLoopsFrozen)
 		_filmLoopsLastFrame = _curFrameNumber;
+
+	// A linked movie ends with stopMovie when its sprite is gone
+	Common::Array<CastMemberID> playing;
+	for (auto &it : _channels) {
+		if (it->_sprite->_cast && it->_sprite->_cast->_type == kCastMovie)
+			playing.push_back(it->_sprite->_castId);
+	}
+	for (auto &id : _linkedMoviesPlaying) {
+		bool found = false;
+		for (auto &it : playing)
+			found |= it == id;
+		CastMember *member = found ? nullptr : _movie->getCastMember(id);
+		if (member && member->_type == kCastMovie)
+			((MovieCastMember *)member)->stop();
+	}
+	_linkedMoviesPlaying = playing;
 
 	for (auto &it : _channels) {
 		if (!it->_sprite->_cast)

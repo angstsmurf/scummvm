@@ -46,10 +46,21 @@ public:
 	void setField(int field, const Datum &value) override;
 
 	void update();
+	// The sprite of the member left the stage
+	void stop();
+	bool isPlaying() const;
 
 	// Map a host-stage mouse position into the linked movie's space and
-	// queue the event for its scripts to handle on the next step.
-	void routeInputEvent(LEvent event, Common::Point hostPos, const Common::Rect &bbox);
+	// send the event to its scripts. False if the linked movie takes no events.
+	bool routeInputEvent(LEvent event, Common::Point hostPos, const Common::Rect &bbox, bool defer);
+
+	// The host movie was told to go to a frame from a handler of the linked movie
+	void hostWillGo();
+	bool isDispatchingInput() const { return _dispatchingInput; }
+	void runHostGo();
+	void sendQueuedInput();
+	Common::Point hostToLinked(Common::Point hostPos) const;
+	bool hasQueuedInput() const;
 
 	Common::String formatInfo() override;
 
@@ -60,6 +71,27 @@ public:
 	// while it steps to isolate its go()/freeze from the host.
 	LingoState *_embeddedLingoState = nullptr;
 	Common::Array<LingoState *> _embeddedFrozenStates;
+
+private:
+	// What the shared window holds for the host movie while the linked one runs
+	struct HostContext {
+		Movie *movie;
+		bool newMovieStarted;
+		bool skipFrameAdvance;
+	};
+	void enterLinkedMovie();
+	void leaveLinkedMovie();
+	void swapWindowFlags();
+	Common::Point mapOrigin(const Common::Rect &bbox) const;
+	Common::Point mapPoint(Common::Point hostPos, const Common::Rect &bbox) const;
+	bool isScaled(const Common::Rect &bbox) const;
+
+	Common::Array<HostContext> _hostContexts;
+	// The window flags of the linked movie while the host has the window
+	bool _linkedNewMovieStarted = true;
+	bool _linkedSkipFrameAdvance = false;
+	bool _dispatchingInput = false;
+	bool _inHostGo = false;
 };
 
 } // End of namespace Director

@@ -906,19 +906,31 @@ void Movie::flushInputEvents(uint16 eventMask) {
 }
 
 bool Movie::processInputEvent(LEvent event, int targetId, Common::Point pos) {
+	bool busy = _lingo->isHandlerRunning() || (_lingo->_currentInputEvent.type != VOIDSYM);
+
 	// Route a mouse event on a movie cast member into its linked movie so that
-	// movie's own scripts (mouseUp, the clickOn) handle it.
+	// movie's own scripts handle it. This movie gets nothing of it then: its
+	// movie script sees no mouseUp (T_LNKM02 in real Director 8.5).
 	if (event >= kEventMouseUp && event <= kEventMouseWithin) {
-		uint16 spriteId = _score->getMouseSpriteIDFromPos(pos);
-		if (spriteId) {
-			Channel *ch = _score->getChannelById(spriteId);
-			if (ch && ch->_sprite->_cast && ch->_sprite->_cast->_type == kCastMovie)
-				((MovieCastMember *)ch->_sprite->_cast)->routeInputEvent(event, pos, ch->getBbox());
+		// The linked movie gets the click also when its sprite has no script
+		// of its own in this movie
+		uint16 ids[2] = { _score->getMouseSpriteIDFromPos(pos), _score->getSpriteIDFromPos(pos) };
+		for (int i = 0; i < 2; i++) {
+			Channel *ch = ids[i] ? _score->getChannelById(ids[i]) : nullptr;
+			if (ch && ch->_sprite->_cast && ch->_sprite->_cast->_type == kCastMovie) {
+				// the clickOn is that of this movie, also in the linked
+				// one: 0 for a sprite without scripts
+				if (event == kEventMouseDown || event == kEventRightMouseDown)
+					_lastClickedSpriteId = ch->scriptInstances().size() || ch->_sprite->_scriptId.member ? ids[i] : 0;
+				if (((MovieCastMember *)ch->_sprite->_cast)->routeInputEvent(event, pos, ch->getBbox(), busy))
+					return true;
+				break;
+			}
 		}
 	}
 
 	queueInputEvent(event, targetId, pos);
-	if (_lingo->isHandlerRunning() || (_lingo->_currentInputEvent.type != VOIDSYM)) {
+	if (busy) {
 		// We're in the middle of executing something else, queue input event for later
 		return true;
 	}

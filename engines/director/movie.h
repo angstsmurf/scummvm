@@ -38,6 +38,7 @@ class Archive;
 class Cast;
 struct CastMemberInfo;
 class CastMember;
+class MovieCastMember;
 class DirectorEngine;
 class Lingo;
 struct LingoArchive;
@@ -261,6 +262,10 @@ public:
 	// For an embedded movie, the movie that hosts it. Its scripts share the
 	// host's handler scope, so getHandler() falls back to the parent.
 	Movie *_parentMovie = nullptr;
+	// The cast member a linked movie plays in
+	MovieCastMember *_linkedMember = nullptr;
+	// A point of the window in the coordinates of this movie
+	Common::Point fromHostPoint(Common::Point pos) const;
 
 private:
 	Window *_window;

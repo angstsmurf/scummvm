@@ -101,6 +101,7 @@ public:
 	void step();
 	bool canProcessInput() const;
 	void processQueuedInput();
+	bool hasQueuedInput();
 	void redrawActiveField();
 	void stopPlay();
 	void setDelay(uint32 ticks);
@@ -224,6 +225,7 @@ private:
 	bool perFrameHookDue() const;
 	void updateNextFrameTime();
 	void update();
+	friend class MovieCastMember;	// runs a go of the host for its linked movie
 	void playQueuedSound();
 
 	void screenShot();
@@ -298,6 +300,8 @@ public:
 
 	PlayState _playState;
 	uint32 _nextFrameTime;
+	// The linked movie members with a sprite in the last frame drawn
+	Common::Array<CastMemberID> _linkedMoviesPlaying;
 	uint32 _nextFrameDelay;
 	LingoState *_startMovieState; // startMovie handler frozen by a go
 	int _lastTempo;

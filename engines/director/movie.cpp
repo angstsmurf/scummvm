@@ -35,7 +35,9 @@
 #include "director/movie.h"
 #include "director/score.h"
 #include "director/window.h"
+#include "director/sprite.h"
 #include "director/castmember/castmember.h"
+#include "director/castmember/movie.h"
 
 namespace Director {
 
@@ -1016,6 +1018,10 @@ void InfoEntry::writeString(Common::String string, bool pascal) {
 	// Some C strings are stored with their terminator
 	if (!pascal && len > string.size())
 		data[string.size()] = 0;
+}
+
+Common::Point Movie::fromHostPoint(Common::Point pos) const {
+	return _linkedMember ? _linkedMember->hostToLinked(pos) : pos;
 }
 
 } // End of namespace Director

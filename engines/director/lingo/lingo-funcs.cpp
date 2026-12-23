@@ -33,6 +33,8 @@
 #include "director/score.h"
 #include "director/sound.h"
 #include "director/window.h"
+#include "director/sprite.h"
+#include "director/castmember/movie.h"
 
 #include "director/lingo/lingo-builtins.h"
 
@@ -40,15 +42,24 @@
 namespace Director {
 
 void Lingo::freezeForGo(Window *stage) {
-	stage->_skipFrameAdvance = true;
-
 	// A linked movie that tells its host to go: the handler belongs to the
-	// linked movie, which the host is stepping right now. It runs to its end,
-	// and the host goes after that.
+	// linked movie. From a mouse handler the host goes at once, see
+	// runLinkedTellGo(). In a handler that the host's step of the linked
+	// movie runs, the handler runs to its end, and the host goes after that
+	// (Director 7 and 8.5 crash there).
 	for (auto &frame : _state->callstack) {
-		if (frame->tellLinkedMovie)
+		if (frame->tellLinkedMovie) {
+			MovieCastMember *member = frame->tellLinkedMovie->_linkedMember;
+			if (member) {
+				member->hostWillGo();
+				if (member->isDispatchingInput())
+					_linkedTellGo = member;
+			}
 			return;
+		}
 	}
+
+	stage->_skipFrameAdvance = true;
 
 	// If there isn't already frozen Lingo (e.g. from a previous func_goto we haven't yet unfrozen),
 	// freeze this script context. We'll return to it after entering the next frame.
@@ -56,6 +67,13 @@ void Lingo::freezeForGo(Window *stage) {
 	// Returning from a script with "play done" does not freeze the state. Instead it obliterates it.
 	if (!_playDone && !_goDoesntFreeze)
 		_freezeState = true;
+}
+
+void Lingo::runLinkedTellGo() {
+	MovieCastMember *member = _linkedTellGo;
+	_linkedTellGo = nullptr;
+	if (member)
+		member->runHostGo();
 }
 
 void Lingo::func_goto(Datum &frame, Datum &movie, bool calledfromgo) {
@@ -143,6 +161,8 @@ void Lingo::func_goto(Datum &frame, Datum &movie, bool calledfromgo) {
 	_freezeState = false;
 	score->killScriptInstances(score->getNextFrame());
 	_freezeState = freeze;
+
+	runLinkedTellGo();
 }
 
 void Lingo::func_gotoloop() {

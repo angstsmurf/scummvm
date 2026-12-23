@@ -49,6 +49,7 @@ class ScriptContext;
 class DirectorEngine;
 class Frame;
 class Window;
+class MovieCastMember;
 class LingoCompiler;
 struct Breakpoint;
 
@@ -536,6 +537,8 @@ public:
 	void func_gotonext();
 	void func_gotoprevious();
 	void freezeForGo(Window *stage);
+	void runLinkedTellGo();
+	MovieCastMember *_linkedTellGo = nullptr;
 	void func_play(Datum &frame, Datum &movie);
 	void func_playdone();
 	void func_cursor(Datum cursorDatum);

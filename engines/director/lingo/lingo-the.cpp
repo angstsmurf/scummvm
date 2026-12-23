@@ -38,6 +38,7 @@
 #include "director/score.h"
 #include "director/window.h"
 #include "director/castmember/castmember.h"
+#include "director/castmember/movie.h"
 #include "director/castmember/digitalvideo.h"
 #include "director/castmember/text.h"
 #include "director/castmember/xtra.h"
@@ -596,6 +597,10 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			if (g_director->getVersion() >= 500) {
 				LB::b_castLib(1);
 				castLibID = (uint16)g_lingo->pop().u.i;
+				// "the number of members" without a castLib is compiled
+				// with castLib 0 and counts the first cast (real 8.5)
+				if (castLibID == 0)
+					castLibID = DEFAULT_CAST_LIB;
 			}
 			d = getMembersNum(castLibID);
 		}
@@ -615,13 +620,22 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 	case kTheClickLoc:
 		d.u.farr = new FArray;
 
-		d.u.farr->arr.push_back(movie->_lastClickPos.x);
-		d.u.farr->arr.push_back(movie->_lastClickPos.y);
+		if (movie->_linkedMember) {
+			// A linked movie keeps no click position of its own: real
+			// Director 8.5 gives the window origin in the linked movie's
+			// coordinates (T_LNKM03)
+			Common::Point pos = movie->_linkedMember->hostToLinked(movie->_lastClickPos);
+			d.u.farr->arr.push_back(pos.x);
+			d.u.farr->arr.push_back(pos.y);
+		} else {
+			d.u.farr->arr.push_back(movie->_lastClickPos.x);
+			d.u.farr->arr.push_back(movie->_lastClickPos.y);
+		}
 		d.type = POINT;
 		break;
 	case kTheClickOn:
 		// Even in D4, `the clickOn` uses the old "active" sprite instead of mouse sprite.
-		d = (int)movie->_lastClickedSpriteId;
+		d = (int)(movie->_parentMovie ? movie->_parentMovie : movie)->_lastClickedSpriteId;
 		break;
 	case kTheColorDepth:
 		// bpp. 1, 2, 4, 8, 32
@@ -957,10 +971,10 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			d.u.s = new Common::String();
 		break;
 	case kTheMouseH:
-		d = g_director->getCurrentWindow()->getMousePos().x;
+		d = movie->fromHostPoint(g_director->getCurrentWindow()->getMousePos()).x;
 		break;
 	case kTheMouseLoc:
-		d = Datum(g_director->getCurrentWindow()->getMousePos());
+		d = Datum(movie->fromHostPoint(g_director->getCurrentWindow()->getMousePos()));
 		break;
 	case kTheMouseItem:
 		{
@@ -1006,7 +1020,7 @@ Datum Lingo::getTheEntity(int entity, Datum &id, int field) {
 			d.u.s = new Common::String();
 		break;
 	case kTheMouseV:
-		d = g_director->getCurrentWindow()->getMousePos().y;
+		d = movie->fromHostPoint(g_director->getCurrentWindow()->getMousePos()).y;
 		break;
 	case kTheMouseWord:
 		{
