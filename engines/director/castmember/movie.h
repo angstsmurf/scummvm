@@ -64,6 +64,10 @@ public:
 
 	Common::String formatInfo() override;
 
+	// A linked movie has no score of its own in the file: its member data
+	// is all there is to write, and it is the same from D5 to D10
+	bool canWriteCastData() override;
+
 	bool _enableScripts;
 	Movie *_linkedMovie;
 
@@ -71,6 +75,9 @@ public:
 	// while it steps to isolate its go()/freeze from the host.
 	LingoState *_embeddedLingoState = nullptr;
 	Common::Array<LingoState *> _embeddedFrozenStates;
+
+protected:
+	uint32 savedFlags() const override;
 
 private:
 	// What the shared window holds for the host movie while the linked one runs

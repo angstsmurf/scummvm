@@ -1167,9 +1167,27 @@ static Common::String encodeInfoString(const Common::String &str) {
 	return movie->getCast()->encodeString(str.decode(Common::kUtf8));
 }
 
+// An info entry that holds only zeros is left empty, as in the files that
+// Director writes, where an unused entry has no bytes
+static bool infoBytesUsed(const byte *data, uint32 size) {
+	for (uint32 i = 0; i < size; i++) {
+		if (data[i])
+			return true;
+	}
+	return false;
+}
+
 static uint32 infoStringLength(const Common::String &str) {
 	// With the length byte of a Pascal string, or the terminator of a C string
 	return str.empty() ? 0 : encodeInfoString(str).size() + 1;
+}
+
+// The directory and the file name of a linked member are Pascal strings
+// that Director 5 and later (seen in Windows D5, D7 and 8.5 files) end with
+// a zero byte as well
+static uint32 infoPathLength(const Common::String &str, uint16 version) {
+	uint32 len = infoStringLength(str);
+	return (len && version >= kFileVer500) ? len + 1 : len;
 }
 
 void Cast::writeCastInfo(Common::SeekableWriteStream *writeStream, uint32 castId) {
@@ -1434,10 +1452,10 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		return infoStringLength(ci->name);		// pascal string
 
 	case 2:
-		return infoStringLength(ci->directory);		// pascal string
+		return infoPathLength(ci->directory, _version);
 
 	case 3:
-		return infoStringLength(ci->fileName);		// pascal string
+		return infoPathLength(ci->fileName, _version);
 
 	case 4:
 		if (_version < kFileVer500)
@@ -1474,7 +1492,7 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		return 0;
 
 	case 9:
-		return sizeof(ci->xtraGuid);
+		return infoBytesUsed(ci->xtraGuid, sizeof(ci->xtraGuid)) ? sizeof(ci->xtraGuid) : 0;
 
 	case 10:
 		return infoStringLength(ci->xtraDisplayName);		// C string with its terminator
@@ -1483,16 +1501,16 @@ uint32 Cast::getCastInfoStringLength(uint32 stringIndex, CastMemberInfo *ci) {
 		return ci->bpTable.size();
 
 	case 12:
-		return 16;
+		return (ci->xtraRect.left || ci->xtraRect.top || ci->xtraRect.right || ci->xtraRect.bottom) ? 16 : 0;
 
 	case 13:
-		return 8;
+		return (ci->scriptRect.left || ci->scriptRect.top || ci->scriptRect.right || ci->scriptRect.bottom) ? 8 : 0;
 
 	case 14:
 		return ci->dvWindowInfo.size();
 
 	case 15:
-		return sizeof(ci->guid);
+		return infoBytesUsed(ci->guid, sizeof(ci->guid)) ? sizeof(ci->guid) : 0;
 
 	case 16:
 		return infoStringLength(ci->mediaFormatName);		// pascal string

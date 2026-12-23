@@ -442,6 +442,7 @@ bool MovieCastMember::hasField(int field) {
 	switch (field) {
 	case kTheCenter:
 	case kTheCrop:
+	case kTheLoop:
 	case kTheScriptsEnabled:
 	case kTheSound:
 		return true;
@@ -461,6 +462,9 @@ Datum MovieCastMember::getField(int field) {
 	case kTheCrop:
 		d = Datum((int)_crop);
 		break;
+	case kTheLoop:
+		d = Datum((int)_looping);
+		break;
 	case kTheScriptsEnabled:
 		d = Datum(_enableScripts);
 		break;
@@ -479,21 +483,42 @@ void MovieCastMember::setField(int field, const Datum &d) {
 	switch (field) {
 	case kTheCenter:
 		_center = (bool)d.asInt();
+		setModified(true);
 		return;
 	case kTheCrop:
 		_crop = (bool)d.asInt();
+		setModified(true);
+		return;
+	case kTheLoop:
+		_looping = (bool)d.asInt();
+		setModified(true);
 		return;
 	case kTheScriptsEnabled:
 		_enableScripts = (bool)d.asInt();
+		setModified(true);
 		return;
 	case kTheSound:
 		_enableSound = (bool)d.asInt();
+		setModified(true);
 		return;
 	default:
 		break;
 	}
 
 	CastMember::setField(field, d);
+}
+
+bool MovieCastMember::canWriteCastData() {
+	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer1200;
+}
+
+// Real 8.5: 1 center, 2 not cropped, 8 sound, 0x10 scripts enabled,
+// 0x20 not looping
+uint32 MovieCastMember::savedFlags() const {
+	uint32 flags = FilmLoopCastMember::savedFlags() & ~(uint32)0x10;
+	if (_enableScripts)
+		flags |= 0x10;
+	return flags;
 }
 
 Common::String MovieCastMember::formatInfo() {

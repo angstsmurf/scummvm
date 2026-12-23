@@ -55,6 +55,7 @@ FilmLoopCastMember::FilmLoopCastMember(Cast *cast, uint16 castId, Common::Seekab
 		_initialRect = Movie::readRect(stream);
 		_flags = stream.readUint32BE();
 		uint16 unk1 = stream.readUint16BE();
+		_unk1 = unk1;
 		_looping = _flags & 32 ? 0 : 1;
 		_enableSound = _flags & 8 ? 1 : 0;
 		_crop = _flags & 2 ? 0 : 1;
@@ -363,13 +364,24 @@ bool FilmLoopCastMember::canWriteCastData() {
 	return _cast->_version >= kFileVer400 && _cast->_version < kFileVer700;
 }
 
+uint32 FilmLoopCastMember::savedFlags() const {
+	uint32 flags = _flags & ~(uint32)(32 | 8 | 2 | 1);
+	flags |= (_looping) ? 0 : 32;
+	flags |= (_enableSound) ? 8 : 0;
+	flags |= (_crop) ? 0 : 2;
+	flags |= (_center) ? 1 : 0;
+	return flags;
+}
+
 uint32 FilmLoopCastMember::getCastDataSize() {
 	// We're only reading the _initialRect and _vflags from the Cast Data
 	// _initialRect : 8 bytes + flags : 4 bytes + 2 bytes unk1 + 2 bytes (castType and _flags1 (see Cast::loadCastData() for Director 4 only)
 	if (_cast->_version >= kFileVer400 && _cast->_version < kFileVer500) {
 		// It has been observed that the FilmCastMember has _flags as 0x00
 		return 8 + 4 + 2 + 2;
-	} else if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer700) {
+	} else if (_cast->_version >= kFileVer500 && _cast->_version < kFileVer1200) {
+		// The same in D7 to D10, where only a linked movie is written
+		// (see MovieCastMember::canWriteCastData())
 		return 8 + 4 + 2;
 	}
 
@@ -380,16 +392,11 @@ uint32 FilmLoopCastMember::getCastDataSize() {
 void FilmLoopCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {
 	Movie::writeRect(writeStream, _initialRect);
 
-	uint32 flags = 0;
-	if (_cast->_version >= kFileVer400) {
-		flags |= (_looping) ? 0 : 32;
-		flags |= (_enableSound) ? 8 : 0;
-		flags |= (_crop) ? 0 : 2;
-		flags |= (_center) ? 1 : 0;
-	}
-
-	writeStream->writeUint32LE(flags);
-	writeStream->writeUint16LE(0);		// May need to save proper value in the future, currently ignored
+	// Big endian like the rest of the member data, as it is read. The bits
+	// with no known meaning (4 is set in every movie member that real 8.5
+	// writes) and the last word stay as they were read.
+	writeStream->writeUint32BE(savedFlags());
+	writeStream->writeUint16BE(_unk1);
 }
 
 void FilmLoopCastMember::writeSCVWResource(Common::SeekableWriteStream *writeStream, uint32 offset) {

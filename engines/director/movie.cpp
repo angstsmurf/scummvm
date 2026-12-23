@@ -1015,9 +1015,10 @@ void InfoEntry::writeString(Common::String string, bool pascal) {
 		data[0] = MIN<uint32>(string.size(), 255);
 	memcpy(data + start, string.c_str(), string.size());
 
-	// Some C strings are stored with their terminator
-	if (!pascal && len > string.size())
-		data[string.size()] = 0;
+	// Some C strings are stored with their terminator, and so are the
+	// Pascal strings of a linked member's path
+	if (len > string.size() + start)
+		data[string.size() + start] = 0;
 }
 
 Common::Point Movie::fromHostPoint(Common::Point pos) const {

@@ -71,6 +71,13 @@ public:
 
 	// raw CASt flag word; MovieCastMember reads its enableScripts bit (0x10)
 	uint32 _flags;
+	uint16 _unk1 = 0;
+
+protected:
+	// The flags as saved: those of the file with the Lingo properties put in
+	virtual uint32 savedFlags() const;
+
+public:
 	bool _enableSound;
 	bool _looping;
 	bool _crop;
