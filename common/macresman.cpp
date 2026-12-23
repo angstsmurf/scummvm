@@ -802,6 +802,11 @@ bool MacResManager::readAndValidateMacBinaryHeader(SeekableReadStream &stream, b
 		// Files produced by ISOBuster are not padded, thus, compare with the actual size
 		// uint32 rsrcSizePad = (((rsrcSize + 127) >> 7) << 7);
 
+		// Without a resource fork the data fork may be the last thing in the
+		// file and lack its padding too (Grand Prix 2006)
+		if (rsrcSize == 0)
+			dataSizePad = dataSize;
+
 		// Length check
 		if (MBI_INFOHDR + dataSizePad + rsrcSize <= (uint32)stream.size()) {
 			resForkOffset = MBI_INFOHDR + dataSizePad;
@@ -849,6 +854,10 @@ bool MacResManager::loadFromMacBinary(SeekableReadStream *stream) {
 		uint32 dataSizePad = (((dataSize + 127) >> 7) << 7);
 		// Files produced by ISOBuster are not padded, thus, compare with the actual size
 		//uint32 rsrcSizePad = (((rsrcSize + 127) >> 7) << 7);
+
+		// The padding can be missing when there is no resource fork
+		if (rsrcSize == 0)
+			dataSizePad = dataSize;
 
 		// Length check
 		if (MBI_INFOHDR + dataSizePad + rsrcSize <= (uint32)stream->size()) {
