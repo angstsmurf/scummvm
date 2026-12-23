@@ -276,7 +276,7 @@ static const BuiltinProto builtins[] = {
 	{ "mci",	 		LB::b_mci,			1, 1, 300, CBLTIN },	//		D3.1 c
 	{ "mciwait",		LB::b_mciwait,		1, 1, 300, CBLTIN },	//		D3.1 c
 	{ "keyPressed",		LB::b_keyPressed,	0, 1, 700, FBLTIN },	//							D7 f
-	{ "timeout",		LB::b_timeout,		0, 1, 700, FBLTIN },	//							D7 f
+	{ "timeout",		LB::b_timeout,		0, 1, 800, FBLTIN },	//							D8 f
 	{ "sound",			LB::b_sound,		1, 3, 300, HBLTIN },	//		D3 c, D7 f
 	{ "soundBusy",		LB::b_soundBusy,	1, 1, 300, FBLTIN },	//		D3 f
 	// Constants
@@ -4913,7 +4913,7 @@ void LB::b_mciwait(int nargs) {
 	g_lingo->func_mciwait(d.asString());
 }
 
-// timeout("name") in D7 and later: an object that calls a handler again
+// timeout("name") in D8 and later (7.0.2 does not know it): an object that calls a handler again
 // and again, every "period" milliseconds, until it is told to forget
 class TimeoutObject : public Object<TimeoutObject> {
 public:
@@ -4925,7 +4925,7 @@ public:
 	AbstractObject *clone() override { return this; }
 
 	Common::String asString() override {
-		return Common::String::format("timeout(\"%s\")", _timeoutName.c_str());
+		return Common::String::format("timeOut(\"%s\")", _timeoutName.c_str());
 	}
 
 	bool hasProp(const Common::String &propName) override {
@@ -4986,8 +4986,8 @@ public:
 };
 
 static MethodProto timeoutMethods[] = {
-	{ "new",		TimeoutObject::m_new,		2, 4, 700 },
-	{ "forget",		TimeoutObject::m_forget,	0, 0, 700 },
+	{ "new",		TimeoutObject::m_new,		2, 4, 800 },
+	{ "forget",		TimeoutObject::m_forget,	0, 0, 800 },
 	{ nullptr, nullptr, 0, 0, 0 }
 };
 

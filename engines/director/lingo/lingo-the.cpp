@@ -200,7 +200,7 @@ TheEntity entities[] = {					//	hasId  ver.	isFunction
 	{ kTheTimeoutKeyDown,	"timeoutKeyDown",	false, 200, false },// D2 p
 	{ kTheTimeoutLapsed,	"timeoutLapsed",	false, 200, false },// D2 p
 	{ kTheTimeoutLength,	"timeoutLength",	false, 200, false },// D2 p
-	{ kTheTimeoutList,		"timeoutList",		false, 700, false },//							D7 p
+	{ kTheTimeoutList,		"timeoutList",		false, 800, false },//							D8 p
 	{ kTheTimeoutMouse,		"timeoutMouse",		false, 200, false },// D2 p
 	{ kTheTimeoutPlay,		"timeoutPlay",		false, 200, false },// D2 p
 	{ kTheTimeoutScript,	"timeoutScript",	false, 200, false },// D2 p
