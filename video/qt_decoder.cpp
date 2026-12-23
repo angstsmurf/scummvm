@@ -934,7 +934,8 @@ uint32 QuickTimeDecoder::VideoTrackHandler::getCurEditTimeOffset() const {
 	// so this was found from samples. It doesn't help that this is really
 	// the only open source implementation of QuickTime edits.
 
-	uint32 mult = _parent->editList[_curEdit].timeOffset * _parent->timeScale;
+	// 64-bit, because both scales can be as high as 30000
+	uint64 mult = (uint64)_parent->editList[_curEdit].timeOffset * _parent->timeScale;
 	uint32 result = mult / _decoder->_timeScale;
 
 	if ((mult % _decoder->_timeScale) > (_decoder->_timeScale / 2))
@@ -945,7 +946,7 @@ uint32 QuickTimeDecoder::VideoTrackHandler::getCurEditTimeOffset() const {
 
 uint32 QuickTimeDecoder::VideoTrackHandler::getCurEditTrackDuration() const {
 	// convert from movie time scale to the track's media time scale
-	return _parent->editList[_curEdit].trackDuration * _parent->timeScale / _decoder->_timeScale;
+	return (uint64)_parent->editList[_curEdit].trackDuration * _parent->timeScale / _decoder->_timeScale;
 }
 
 bool QuickTimeDecoder::VideoTrackHandler::atLastEdit() const {
