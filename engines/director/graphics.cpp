@@ -1476,8 +1476,11 @@ void InkPrimitives<T>::drawPoint(int x, int y, uint32 src, void *data) {
 		break;
 	}
 	case kInkTypeNotCopy:
-		if (p->ms && sizeof(T) == 1 && p->d->hasWindowsD4Inks()) {
-			// Shapes come colourized: swap the two colours
+		if (p->ms && ((sizeof(T) == 1 && p->d->hasWindowsD4Inks()) ||
+				(p->d->getVersion() >= 800 && p->d->getPlatform() == Common::kPlatformWindows))) {
+			// Shapes come colourized: swap the two colours. Also measured
+			// in a Director 8 projector, in 32-bit (the holes in Winnie the
+			// Pooh Peek-a-Boo)
 			*dst = (src == p->ms->foreColor) ? p->ms->backColor : p->ms->foreColor;
 		} else if (p->applyColor) {
 			if (sizeof(T) == 1) {
