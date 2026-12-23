@@ -25,6 +25,7 @@
 // pel and third pel routines it uses
 
 #include "image/codecs/svq3.h"
+#include "image/codecs/svq3_crypt.h"
 
 #include "common/compression/deflate.h"
 #include "common/endian.h"
@@ -799,6 +800,7 @@ struct SVQ3Decoder::State {
 private:
 	int br(int mbXY) const { return 8 * (mbXY % (2 * _mbStride)); }
 
+	bool decryptSlice(uint32 sliceLength);
 	bool decodeSliceHeader();
 	bool decodeMB(uint mbType);
 	void hlDecodeMB();
@@ -819,6 +821,8 @@ private:
 
 	bool _halfPelFlag, _thirdPelFlag, _lowDelay, _hasWatermark;
 	uint32 _watermarkKey;
+	SVQ3Cipher *_cipher;
+	bool _warnedMediaKey;
 
 	int _pictType, _sliceType;
 	int _sliceNum, _qscale, _cbp;
@@ -851,6 +855,8 @@ SVQ3Decoder::State::State(uint16 w, uint16 h, Common::SeekableReadStream *extraD
 	_lowDelay = false;
 	_hasWatermark = false;
 	_watermarkKey = 0;
+	_cipher = nullptr;
+	_warnedMediaKey = false;
 	_packet = nullptr;
 	_packetSize = 0;
 	_sliceBuf = nullptr;
@@ -1045,6 +1051,7 @@ SVQ3Decoder::State::~State() {
 
 	delete[] _intra4x4PredMode;
 	delete[] _packet;
+	delete _cipher;
 	delete[] _sliceBuf;
 }
 
@@ -1613,6 +1620,47 @@ bool SVQ3Decoder::State::decodeMB(uint mbType) {
 	return true;
 }
 
+bool SVQ3Decoder::State::decryptSlice(uint32 sliceLength) {
+	// The whole blocks from the next byte on are encrypted. They start with
+	// three marker bytes that tell whether the key is the right one.
+	const uint32 start = (_gbSlice._pos + 7) / 8;
+
+	if (sliceLength < start + 16) {
+		warning("SVQ3: Encrypted slice is too short");
+		return false;
+	}
+
+	byte *data = _sliceBuf + start;
+	const uint32 size = sliceLength - start;
+
+	const Common::StringArray &keys = SVQ3AccessKeys::instance().getKeys();
+
+	// Try the key of the previous slice first
+	for (int i = _cipher ? -1 : 0; i < (int)keys.size(); i++) {
+		if (i >= 0) {
+			delete _cipher;
+			_cipher = new SVQ3Cipher(keys[i]);
+		}
+
+		byte block[16];
+		memcpy(block, data, 16);
+		_cipher->decrypt(block, 16);
+
+		if (block[0] == 0xCC && block[1] == 0xCC && block[2] == 0xCC) {
+			_cipher->decrypt(data, size);
+			_gbSlice.skip((start + 3) * 8 - _gbSlice._pos);
+			return true;
+		}
+	}
+
+	if (!_warnedMediaKey) {
+		warning("SVQ3: The video is encrypted, and no matching access key was registered");
+		_warnedMediaKey = true;
+	}
+
+	return false;
+}
+
 bool SVQ3Decoder::State::decodeSliceHeader() {
 	const int mbXY = _mbXY;
 	const uint header = _gb.getBits(8);
@@ -1671,8 +1719,8 @@ bool SVQ3Decoder::State::decodeSliceHeader() {
 		}
 		_gbSlice.getBits(bits);
 	} else if (_gbSlice.getBit()) {
-		warning("SVQ3: Media key encryption is not supported");
-		return false;
+		if (!decryptSlice(sliceLength))
+			return false;
 	}
 
 	_sliceNum      = _gbSlice.getBits(8);
