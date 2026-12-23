@@ -212,6 +212,49 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, TextCastMember &source
 	_endpalinfo3 = source._endpalinfo3;
 }
 
+// An empty field, as new(#field) makes it. Director 8.5 for Windows gives
+// it a white 200 pixel wide adjust-to-fit box without border or margin,
+// 12 point Arial, word wrap on and not editable (measured in real 8.5,
+// and the same in the 'CASt' data it saves).
+TextCastMember::TextCastMember(Cast *cast, uint16 castId)
+	: CastMember(cast, castId) {
+	_type = kCastText;
+	_loaded = true;
+
+	_borderSize = 0;
+	_gutterSize = 0;
+	_boxShadow = 0;
+	_buttonType = kTypeButton;
+	_editable = false;
+	_maxHeight = _textHeight = 0;
+
+	_bgcolor = 0;
+	_fgcolor = 0xff;
+	_bgColorSet = false;
+
+	_textFlags = 0;
+	_scroll = 0;
+	_fontSize = 12;
+	_textType = kTextTypeAdjustToFit;
+	_textAlign = kTextAlignLeft;
+	_textShadow = 0;
+	_textSlant = 0;
+	_height = _ascent = 0;
+	_bgpalinfo1 = _bgpalinfo2 = _bgpalinfo3 = 0xffff;
+	_fgpalinfo1 = _fgpalinfo2 = _fgpalinfo3 = 0;
+	_lineSpacing = g_director->getVersion() >= 400 ? 1 : 0;
+
+	_fontId = cast->getFontIdByName(cast->_platform == Common::kPlatformWindows ? "Arial" : "Geneva");
+	Graphics::MacFont macFont(_fontId, _fontSize, _textSlant);
+	g_director->_wm->_fontMan->getFont(&macFont);
+	_fontId = macFont.getId();
+	// The empty text still has its one style run, as one read from a file
+	_ftext = Common::String::format("\001\016%04x%02x%04x%04x%04x%04x", _fontId, _textSlant, _fontSize, _fgpalinfo1, _fgpalinfo2, _fgpalinfo3);
+
+	_initialRect = Common::Rect(0, 0, 200, 16);
+	_boundingRect = _initialRect;
+}
+
 // Every run of the text takes the new colour: the member's formatting is
 // where the field's widget reads it from when it is built again
 void TextCastMember::setTextRunsColor(uint32 color) {

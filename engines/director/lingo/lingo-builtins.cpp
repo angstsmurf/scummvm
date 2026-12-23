@@ -3309,8 +3309,12 @@ void LB::b_new(int nargs) {
 		id = *target.u.cast;
 	} else if (target.type == CASTLIBREF) {
 		id.castLib = target.u.i;
-	} else if (target.type == INT) {
-		id.member = target.u.i;
+	} else if (target.type != VOID) {
+		// Only a member or a castLib says where: real Director 8.5 stops
+		// with "Wrong type" for new(#field, 2)
+		g_lingo->lingoError("b_new(): wrong type %s for the place of the new member", target.type2str());
+		g_lingo->pushVoid();
+		return;
 	}
 	Cast *cast = movie->getCasts()->getValOrDefault(id.castLib, nullptr);
 	if (!cast) {
@@ -3339,6 +3343,10 @@ void LB::b_new(int nargs) {
 #endif
 	} else if (name.equalsIgnoreCase("text") && g_director->getVersion() >= 700) {
 		member = TextXtra::createEmptyCastMember(cast, id.member);
+	} else if (name.equalsIgnoreCase("field")) {
+		// Barbie as the Princess and the Pauper keeps the player's data in
+		// fields it makes in the saved "PLAYER" cast
+		member = new TextCastMember(cast, id.member);
 	} else if (name.equalsIgnoreCase("MMBigImg")) {
 		// Egypt's magnifier: set gBI to new(#MMBigImg)
 		member = new MMBigImgCastMember(cast, id.member);
