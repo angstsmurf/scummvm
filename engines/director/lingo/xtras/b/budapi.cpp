@@ -200,6 +200,7 @@ const XlibFileDesc BudAPIXtra::fileNames[] = {
 	{ "budapi32", nullptr },
 	{ "Buddy API Xtra", nullptr },	// Stephen King's F13 (Mac)
 	{ "Buddy API", nullptr },		// Rhem 4 (Mac OS X bundle)
+	{ "Buddy API OSX Xtra", nullptr },	// Grand Prix 2006 (Mac)
 	{ nullptr,        nullptr },
 };
 

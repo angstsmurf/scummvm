@@ -658,7 +658,8 @@ Archive *DirectorEngine::loadMac(const Common::Path &movie) {
 			}
 			if (!startOffset)
 				debugC(5, kDebugLoading, "DirectorEngine::loadMac(): No projector block in Mach-O binary '%s'", movie.toString().c_str());
-		} else if (SWAP_BYTES_32(tag) == MKTAG('P', 'J', '9', '3') || tag == MKTAG('P', 'J', '9', '5') || tag == MKTAG('P', 'J', '0', '0')) {
+		} else if (SWAP_BYTES_32(tag) == MKTAG('P', 'J', '9', '3') || tag == MKTAG('P', 'J', '9', '5') ||
+				tag == MKTAG('P', 'J', '0', '0') || tag == MKTAG('P', 'J', '0', '1')) {
 			// PPC: The RIFX shares the data fork with the binary
 			startOffset = dataFork->readUint32BE();
 		} else {
