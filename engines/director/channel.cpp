@@ -239,7 +239,7 @@ DirectorPlotData Channel::getPlotData() {
 	} else if (_sprite->_cast && _sprite->_cast->hasOwnColors()) {
 		pd.applyColor = false;
 		uint32 ownBack;
-		if (_sprite->_cast->getOwnBackColor(ownBack))
+		if (_sprite->_cast->getOwnBackColor(ownBack, this))
 			pd.backColor = ownBack;
 	} else {
 		pd.setApplyColor();
@@ -377,6 +377,37 @@ const Graphics::Surface *Channel::getMaskColor() {
 	if (_sprite->isWarped())
 		return _quadMaskColor ? &_quadMaskColor->rawSurface() : nullptr;
 	return _maskColor ? &_maskColor->rawSurface() : nullptr;
+}
+
+// With Mask ink, a bitmap that is drawn through its alpha channel does not use
+// the pixels of the mask member, but is still cut to the mask's rectangle.
+// Measured in Director 8.0 for Windows with masks of 1, 8 and 32 bits, and in
+// 7.0.2 with one of 32 bits; one of 16 bits is no mask at all.
+bool Channel::getAlphaMaskRect(Common::Rect &rect) {
+	if (g_director->getVersion() < 700 || _sprite->_ink != kInkTypeMask || _sprite->isWarped() ||
+			!_sprite->_cast || _sprite->_cast->_type != kCastBitmap || !((BitmapCastMember *)_sprite->_cast)->hasAlpha())
+		return false;
+
+	CastMember *member = getSpriteMovie()->getCastMember(CastMemberID(_sprite->_castId.member + 1, _sprite->_castId.castLib));
+	if (!member || member->_type != kCastBitmap)
+		return false;
+	BitmapCastMember *mask = (BitmapCastMember *)member;
+	if (!mask->_picture || mask->_bitsPerPixel == 16)
+		return false;
+
+	// The mask is stretched along with the sprite
+	const Common::Rect bbox = getBbox();
+	const Common::Rect own = _sprite->_cast->getBbox();
+	if (own.isEmpty())
+		return false;
+	rect = mask->getBbox();
+	rect.translate(-own.left, -own.top);
+	rect.left = (int)floor((double)rect.left * bbox.width() / own.width() + 0.5);
+	rect.right = (int)floor((double)rect.right * bbox.width() / own.width() + 0.5);
+	rect.top = (int)floor((double)rect.top * bbox.height() / own.height() + 0.5);
+	rect.bottom = (int)floor((double)rect.bottom * bbox.height() / own.height() + 0.5);
+	rect.translate(bbox.left, bbox.top);
+	return true;
 }
 
 // D7: rotation and skew in 1/100 degrees
@@ -594,6 +625,22 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 			return nullptr;
 		}
 	} else if (_sprite->_ink == kInkTypeMask) {
+		// The mask of a stretched bitmap is stretched with it: make it at the
+		// bitmap's own size first. Measured in Director 7.0 and 8.0 (the
+		// America Online logo in Unwrap the Magic); older versions are not
+		// checked.
+		const int drawnWidth = bbox.width(), drawnHeight = bbox.height();
+		bool scaleMask = false;
+		if (g_director->getVersion() >= 700 && _sprite->_cast->_type == kCastBitmap && !bbox.isEmpty()) {
+			Common::Rect own = _sprite->_cast->getBbox();
+			if (!own.isEmpty() && (own.width() != drawnWidth || own.height() != drawnHeight)) {
+				Common::Point pos = getPosition();
+				own.translate(pos.x, pos.y);
+				bbox = own;
+				scaleMask = true;
+			}
+		}
+
 		CastMemberID maskID(_sprite->_castId.member + 1, _sprite->_castId.castLib);
 		CastMember *member = getSpriteMovie()->getCastMember(maskID);
 
@@ -609,6 +656,12 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 			}
 			delete _maskColor;
 			_maskColor = nullptr;
+			// Director 7 and later cannot make a mask from a 16-bit bitmap
+			// and draw the whole sprite, as with Copy: the watch
+			// descriptions in Unwrap the Magic. Measured in Director 8.0
+			// for Windows; Iml32 of D7 to 8.5 leaves out that depth.
+			if (g_director->getVersion() >= 700 && bitmap->_bitsPerPixel == 16)
+				return nullptr;
 			if (bitmap->_picture) {
 				// D7 movies can use a 32-bit (JPEG) mask. Each colour
 				// component of a mask pixel is the share of the background
@@ -678,6 +731,16 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 				}
 				converted.free();
 				convertedColor.free();
+				if (scaleMask) {
+					Graphics::ManagedSurface *scaled = _mask->scale(drawnWidth, drawnHeight);
+					delete _mask;
+					_mask = scaled;
+					if (_maskColor) {
+						scaled = _maskColor->scale(drawnWidth, drawnHeight);
+						delete _maskColor;
+						_maskColor = scaled;
+					}
+				}
 				return &_mask->rawSurface();
 			} else {
 				warning("Channel::getMask(): Requested cast mask %s, but no picture found", maskID.asString().c_str());

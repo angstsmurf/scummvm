@@ -144,14 +144,10 @@ AIFFHeader *AIFFHeader::readAIFFHeader(Common::SeekableReadStream *stream, Dispo
 			}
 			break;
 		case MKTAG('w', 'a', 'v', 'e'):
-			warning("Found unhandled AIFF-C extra data chunk");
-
-			if (!aiffHeader->_dataStream && disposeAfterUse == DisposeAfterUse::YES)
-				delete stream;
-
-			delete aiffHeader->_dataStream;
-			delete aiffHeader;
-			return nullptr;
+			// QuickTime decompression parameters. Only codecs that are rejected
+			// in makeAIFFStream() need them; 'ima4' files can have them too.
+			debug(1, "Skipping AIFF-C extra data chunk");
+			break;
 		default:
 			debug(1, "Skipping AIFF '%s' chunk", tag2str(tag));
 			break;

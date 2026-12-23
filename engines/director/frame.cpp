@@ -1711,7 +1711,7 @@ void Frame::readChannelD7(Common::MemoryReadStreamEndian &stream, uint16 offset,
 	}
 
 	if (offset >= kMainChannelSizeD7) {
-		byte spritePosition = (offset - kMainChannelSizeD7) / kSprChannelSizeD7;
+		uint16 spritePosition = (offset - kMainChannelSizeD7) / kSprChannelSizeD7;
 		uint16 nextStart = (spritePosition + 1) * kSprChannelSizeD7 + kMainChannelSizeD7;
 
 		while (size > 0) {

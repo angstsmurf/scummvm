@@ -890,6 +890,14 @@ void TextXtraCastMember::load() {
 	}
 
 	_loaded = true;
+
+	// An adjusting text box gets the height of its text again when the member
+	// is loaded, as the fonts can differ from those of the authoring machine.
+	// Measured in Director 8.0: 126 for a stored 119 and 273 for 234 in
+	// Unwrap the Magic, whose last lines were cut off. No sprite has the
+	// member's old size yet, so there is no widget to replace.
+	if (g_director->getVersion() >= 800 && !_text.empty())
+		updateHeight();
 }
 
 TextXtra::StyleRun &TextXtraCastMember::firstRun() {
@@ -1103,15 +1111,38 @@ void TextXtraCastMember::appendTabbed(Common::U32String &result, uint32 start, u
 		x += Graphics::getStringWidth(fontRun, rest);
 }
 
+void TextXtraCastMember::getRunColor(const TextXtra::StyleRun &run, uint32 spriteColor, uint16 &r, uint16 &g, uint16 &b) const {
+	r = run.r;
+	g = run.g;
+	b = run.b;
+	if (!run.link.empty() && _useHypertextStyles) {
+		// Hypertext styles draw links blue and underlined
+		r = g = 0;
+		b = 0xffff;
+	} else if (_color.type == COLORREF) {
+		// the color of member, set from Lingo, colours the whole text
+		byte cr, cg, cb;
+		_color.u.color->getRGB(cr, cg, cb);
+		r = cr * 0x101;
+		g = cg * 0x101;
+		b = cb * 0x101;
+	} else if (!r && !g && !b && !run.ownColor) {
+		// Black text takes the sprite's foreground colour
+		// (Bad Milk's grey "skip intro")
+		byte sr, sg, sb;
+		if (g_director->_wm->_pixelformat.isCLUT8())
+			g_director->_wm->getPaletteEntry(spriteColor, sr, sg, sb);
+		else
+			g_director->_wm->_pixelformat.colorToRGB(spriteColor, sr, sg, sb);
+		r = sr * 0x101;
+		g = sg * 0x101;
+		b = sb * 0x101;
+	}
+}
+
 // Text with MacText format codes, one per style run
 Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 	firstRun();
-
-	byte sr, sg, sb;
-	if (g_director->_wm->_pixelformat.isCLUT8())
-		g_director->_wm->getPaletteEntry(spriteColor, sr, sg, sb);
-	else
-		g_director->_wm->_pixelformat.colorToRGB(spriteColor, sr, sg, sb);
 
 	// Paragraphs that differ, or that MacText can't align as a whole
 	const bool alignParagraphs = _parRuns.size() > 1 ||
@@ -1128,29 +1159,12 @@ Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 		if (i > 0 && start >= end)
 			continue;
 
-		uint16 r = run.r, g = run.g, b = run.b;
-		if (_color.type == COLORREF) {
-			// the color of member, set from Lingo, colours the whole text
-			byte cr, cg, cb;
-			_color.u.color->getRGB(cr, cg, cb);
-			r = cr * 0x101;
-			g = cg * 0x101;
-			b = cb * 0x101;
-		} else if (!r && !g && !b && !run.ownColor) {
-			// Black text takes the sprite's foreground colour
-			// (Bad Milk's grey "skip intro")
-			r = sr * 0x101;
-			g = sg * 0x101;
-			b = sb * 0x101;
-		}
+		uint16 r, g, b;
+		getRunColor(run, spriteColor, r, g, b);
 
 		byte slant = run.slant;
-		if (!run.link.empty() && _useHypertextStyles) {
-			// Hypertext styles draw links blue and underlined
-			r = g = 0;
-			b = 0xffff;
+		if (!run.link.empty() && _useHypertextStyles)
 			slant |= 4;
-		}
 		const uint16 fontId = fontIdForName(_cast, run.fontName);
 		Common::String format8(Common::String::format("\001\016%04x%02x%04x%04x%04x%04x",
 			fontId, slant, run.fontSize, r, g, b));
@@ -1180,10 +1194,37 @@ Common::U32String TextXtraCastMember::getFormattedText(uint32 spriteColor) {
 	return result;
 }
 
-bool TextXtraCastMember::getOwnBackColor(uint32 &color) {
+bool TextXtraCastMember::getOwnBackColor(uint32 &color, Channel *channel) {
 	load();
-	color = g_director->_wm->findBestColor(_bkR >> 8, _bkG >> 8, _bkB >> 8);
+	if (channel && channel->_widget && channel->_widgetCastId == channel->_sprite->_castId)
+		color = ((Graphics::MacText *)channel->_widget)->getBackgroundColor();	// see createWidget
+	else
+		color = g_director->_wm->findBestColor(_bkR >> 8, _bkG >> 8, _bkB >> 8);
 	return true;
+}
+
+// The colour itself, or a similar one if there is text in that colour
+uint32 TextXtraCastMember::getUnusedColor(uint32 color, uint32 spriteColor) {
+	firstRun();
+	Common::HashMap<uint32, bool> used;
+	for (auto &run : _runs) {
+		uint16 r, g, b;
+		getRunColor(run, spriteColor, r, g, b);
+		used[g_director->_wm->findBestColor(r >> 8, g >> 8, b >> 8)] = true;
+	}
+
+	const Graphics::PixelFormat &format = g_director->_wm->_pixelformat;
+	uint32 unused = color;
+	for (uint i = 0; i < 256 && used.contains(unused); i++) {
+		if (format.isCLUT8()) {
+			unused = 255 - i;
+		} else {
+			byte r, g, b;
+			format.colorToRGB(color, r, g, b);
+			unused = format.RGBToColor(r, g, b ^ i);
+		}
+	}
+	return unused;
 }
 
 Graphics::MacText *TextXtraCastMember::layOut(int width, uint32 fgColor) {
@@ -1211,6 +1252,10 @@ Graphics::MacWidget *TextXtraCastMember::createWidget(Common::Rect &bbox, Channe
 	getOwnBackColor(bgColor);
 	if (channel && channel->_sprite)
 		fgColor = channel->_sprite->getForeColor();
+	// Text in the colour of the background still shows when the ink leaves
+	// the background out (white on white in Unwrap the Magic)
+	if (channel && channel->_sprite && channel->_sprite->_ink != kInkTypeCopy)
+		bgColor = getUnusedColor(bgColor, fgColor);
 
 	Common::U32String text = getFormattedText(fgColor);
 	const TextXtra::StyleRun &run = firstRun();
@@ -2076,16 +2121,23 @@ bool TextXtraCastMember::getCharLoc(int charNum, Common::Point &loc) {
 
 // Imported text resizes the member to all its lines, like an adjusting
 // text box: Egypt pages a page through it 23 lines at a time
-void TextXtraCastMember::fitHeight() {
-	if (_initialRect.width() <= 0 || TextXtra::getBoxType(_xtraData) != TextXtra::kBoxAdjust)
-		return;
+// Returns whether the height changed
+bool TextXtraCastMember::updateHeight() {
+	if (_initialRect.width() <= 0 || !isAdjusting())
+		return false;
 	Graphics::MacText *text = layOut(_initialRect.width(), g_director->_wm->_colorBlack);
 	int height = getFullHeight(text);
 	delete text;
 	if (height <= 0 || height == _initialRect.height())
-		return;
+		return false;
+	debugC(3, kDebugText, "TextXtraCastMember::updateHeight(): member %d is %d high, was %d", _castId, height, _initialRect.height());
 	_initialRect.bottom = _initialRect.top + height;
-	debugC(3, kDebugText, "TextXtraCastMember::fitHeight(): member %d is %d high", _castId, height);
+	return true;
+}
+
+void TextXtraCastMember::fitHeight() {
+	if (!updateHeight())
+		return;
 	// The sprites showing the member grow with it, see Sprite::usesMemberSize
 	Movie *movie = g_director->getCurrentMovie();
 	Score *score = movie ? movie->getScore() : nullptr;

@@ -10974,12 +10974,12 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME1("spykids3d", "", "Spy Kids 3D.exe", "c163f36141579ee374f7b4b2bddee95a", 1314722, 850),
 
 	// Found on JCPenney Unwrap the Magic (2000)
-	MACGAME1("ss102dalmations", "", "102 Dalmations",	 "7bcc1b0cae920a784384bfcf7de895bf", 327494, 800),
+	MACGAME1("ss102dalmations", "", "102 Dalmations",	 "7bcc1b0cae920a784384bfcf7de895bf", 327238, 800),
 	WINGAME1("ss102dalmations", "",	"102dalmatians.exe", "e24d4bab978b1a5c2326d2c56cf4d781", 2918994, 800),
-	MACGAME1("sspeekaboo", "",		"Peek-a-boo Pooh",	 "7bcc1b0cae920a784384bfcf7de895bf", 327735, 800),
+	MACGAME1("sspeekaboo", "",		"Peek-a-boo Pooh",	 "7bcc1b0cae920a784384bfcf7de895bf", 327479, 800),
 	WINGAME2f("sspeekaboo", "",		"pooh.exe",			 "t:6e7dea40182aa157f1483a01f87ff600", 2485973,
 									"pooh.scr",			 "d:6bd4398d7515f51d715e3a8011a07174", 494384, 800, GF_TRUECOLOR),
-	MACGAME1("ssholidaymickey", "",	"Holiday Mickey",	 "7bcc1b0cae920a784384bfcf7de895bf", 327494, 800),
+	MACGAME1("ssholidaymickey", "",	"Holiday Mickey",	 "7bcc1b0cae920a784384bfcf7de895bf", 327238, 800),
 	WINGAME2("ssholidaymickey", "",	"mickey.exe",		 "t:f4ad4f02da54d1bcff341ed5fe07d110", 3200102,
 									"mickey.scr",		 "d:6bd4398d7515f51d715e3a8011a07174", 494384, 800),
 
@@ -11031,10 +11031,10 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	WINGAME1_l("unlimitedcl", "", "CD-ROMs Educativos.exe", "0c81c84ca4966313ad27d47daba44537", 2366839, Common::ES_ESP, 851),
 
-	MACGAME2("unwrap", "", "Start Here", "4ea5fc09f79eee6dded94dc40f303779", 194863,
-						   "unwrap.dxr", "4016e7c9c9782eb8533d68aa96898066", 50599511, 800),
-	WINGAME2("unwrap", "", "Start.exe",	 "e24d4bab978b1a5c2326d2c56cf4d781", 3631198,
-						   "unwrap.dxr", "69dd7f79e76af5b0eab89d5ae589f836", 50599487, 800),
+	MACGAME2f("unwrap", "", "Start Here", "4ea5fc09f79eee6dded94dc40f303779", 194607,
+						   "unwrap.dxr", "d:5468dcaac5ba161419a444f41432604a", 50599383, 800, GF_TRUECOLOR),
+	WINGAME2f("unwrap", "", "Start.exe",	 "e24d4bab978b1a5c2326d2c56cf4d781", 3631198,
+						   "unwrap.dxr", "69dd7f79e76af5b0eab89d5ae589f836", 50599487, 800, GF_TRUECOLOR),
 
 	WINGAME2("urubonus", "", "DEMO.EXE", "t:e1d0f97d43f0c5cd7a489100ba35f447", 2861430,
 							 "MOF.DXR",	 "f:cea5b508833dea38abe41b743b3676cd", 1416050, 850),

@@ -135,6 +135,7 @@ public:
 	// has changed, and set the background to its new match. Returns true if
 	// any of them changed.
 	bool refreshTextColors(uint32 bgcolor);
+	uint32 getBackgroundColor() const { return _canvas._tbgcolor; }
 
 	void appendText(const Common::U32String &str, int fontId = kMacFontSystem, int fontSize = 12, int fontSlant = kMacFontRegular, bool skipAdd = false);
 	void appendText(const Common::U32String &str, int fontId = kMacFontSystem, int fontSize = 12, int fontSlant = kMacFontRegular, uint16 r = 0, uint16 g = 0, uint16 b = 0, bool skipAdd = false);

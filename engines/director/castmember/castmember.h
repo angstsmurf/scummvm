@@ -81,7 +81,7 @@ public:
 	virtual bool hasOwnColors() { return false; }
 	// Background colour a member draws itself on, which Background
 	// Transparent ink keys out instead of the sprite's back colour
-	virtual bool getOwnBackColor(uint32 &color) { return false; }
+	virtual bool getOwnBackColor(uint32 &color, Channel *channel = nullptr) { return false; }
 	// True when all inks but Copy leave out the member's own back color
 	virtual bool drawsOnlyText() { return false; }
 	// The ink a sprite of the member is drawn with

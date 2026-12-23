@@ -295,8 +295,10 @@ void Window::renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blit
 }
 
 void Window::renderSubChannels(Channel *ch, Common::Rect clip, Graphics::ManagedSurface *blitTo, const SubChannelParent *parent) {
-	// A cropped film loop never draws outside its sprite.
-	if (ch->_sprite->_cast->_type == kCastFilmLoop && ((FilmLoopCastMember *)ch->_sprite->_cast)->_crop)
+	// A cropped film loop never draws outside its sprite, and neither does a
+	// linked movie (Melody's Daring Dive in Unwrap the Magic).
+	if (ch->_sprite->_cast->_type == kCastMovie ||
+			(ch->_sprite->_cast->_type == kCastFilmLoop && ((FilmLoopCastMember *)ch->_sprite->_cast)->_crop))
 		clip.clip(ch->getBbox());
 	if (clip.isEmpty())
 		return;
@@ -587,6 +589,12 @@ void Window::reset() {
 void Window::inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::ManagedSurface *blitTo) {
 	Common::Rect srcRect = channel->getBbox();
 	destRect.clip(srcRect);
+	Common::Rect maskRect;
+	if (channel->getAlphaMaskRect(maskRect)) {
+		destRect.clip(maskRect);
+		if (destRect.isEmpty())
+			return;
+	}
 
 	channel->matchTextColors();
 	DirectorPlotData pd = channel->getPlotData();

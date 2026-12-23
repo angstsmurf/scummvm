@@ -111,7 +111,7 @@ public:
 	void scrollByLine(int count) override;
 	void scrollByPage(int count) override;
 	CollisionTest isWithin(const Common::Rect &bbox, const Common::Point &pos, InkType ink) override;
-	bool getOwnBackColor(uint32 &color) override;
+	bool getOwnBackColor(uint32 &color, Channel *channel = nullptr) override;
 	// The scroll bar is part of the picture
 	bool drawsOnlyText() override { return !getScrollBarWidth(); }
 
@@ -160,6 +160,8 @@ private:
 	uint splitRunAt(uint32 offset);
 	void setRunColor(const Datum &color, uint from, uint to);
 	Common::U32String getFormattedText(uint32 spriteColor);
+	void getRunColor(const TextXtra::StyleRun &run, uint32 spriteColor, uint16 &r, uint16 &g, uint16 &b) const;
+	uint32 getUnusedColor(uint32 color, uint32 spriteColor);
 	void appendTabbed(Common::U32String &result, uint32 start, uint32 end, int &x,
 		const TextXtra::ParagraphRun *paragraph, const Common::U32String &format, Graphics::MacFontRun &fontRun);
 	void keepFirstParagraphRun();
@@ -167,6 +169,7 @@ private:
 	Graphics::MacText *layOut(int width, uint32 fgColor);
 	void setHtml(const Common::String &html);
 	Common::String toHtml();
+	bool updateHeight();
 	void fitHeight();
 	bool isAdjusting() const;
 	void setScrollTop(int pos);

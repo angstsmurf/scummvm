@@ -220,6 +220,9 @@ Common::Array<Channel> *FilmLoopCastMember::getSubChannels(Common::Rect &bbox, u
 }
 
 CastMemberID FilmLoopCastMember::getSubChannelSound1(uint frame) {
+	// The loop has not started yet
+	if (!frame)
+		return CastMemberID();
 	// _scoreCache is 0-indexed
 	frame--;
 	if (!_score || frame >= _score->_scoreCache.size()) {
@@ -231,6 +234,9 @@ CastMemberID FilmLoopCastMember::getSubChannelSound1(uint frame) {
 }
 
 CastMemberID FilmLoopCastMember::getSubChannelSound2(uint frame) {
+	// The loop has not started yet
+	if (!frame)
+		return CastMemberID();
 	// _scoreCache is 0-indexed
 	frame--;
 	if (!_score || frame >= _score->_scoreCache.size()) {

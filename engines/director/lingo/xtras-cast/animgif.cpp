@@ -452,7 +452,7 @@ void AnimGifCastMember::updateColors() {
 	_colorsValid = true;
 }
 
-bool AnimGifCastMember::getOwnBackColor(uint32 &color) {
+bool AnimGifCastMember::getOwnBackColor(uint32 &color, Channel *channel) {
 	if (!_colorsValid)
 		return false;
 	color = _keyColor;

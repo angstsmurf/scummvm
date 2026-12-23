@@ -56,6 +56,7 @@ public:
 	uint32 matchColorD5(uint32 color);
 	const Graphics::Surface *getMask(bool forceMatte = false);
 	const Graphics::Surface *getMaskColor();
+	bool getAlphaMaskRect(Common::Rect &rect);
 
 	// The stored size, which is not always the size drawn; see getBbox().
 	// A text or button widget may resize the sprite: Lingo reads the size

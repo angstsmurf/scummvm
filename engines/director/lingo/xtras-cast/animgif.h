@@ -78,7 +78,7 @@ public:
 	Graphics::MacWidget *createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) override;
 	bool hasOwnColors() override { return true; }
 	bool canTransform() const override { return true; }
-	bool getOwnBackColor(uint32 &color) override;
+	bool getOwnBackColor(uint32 &color, Channel *channel = nullptr) override;
 
 	Common::Point getRegistrationOffset() override { return getRegPoint(); }
 	Common::Point getRegistrationOffset(int16 currentWidth, int16 currentHeight) override;
