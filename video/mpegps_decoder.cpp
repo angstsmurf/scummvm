@@ -54,6 +54,7 @@ enum {
 
 MPEGPSDecoder::MPEGPSDecoder(double decibel) {
 	_decibel = decibel;
+	_atStart = true;
 	_demuxer = new MPEGPSDemuxer();
 }
 
@@ -86,6 +87,7 @@ void MPEGPSDecoder::close() {
 	VideoDecoder::close();
 	_demuxer->close();
 	_streamMap.clear();
+	_atStart = true;
 }
 
 MPEGPSDecoder::MPEGStream *MPEGPSDecoder::getStream(uint32 startCode, Common::SeekableReadStream *packet) {
@@ -170,7 +172,101 @@ MPEGPSDecoder::MPEGStream *MPEGPSDecoder::getStream(uint32 startCode, Common::Se
 	return stream;
 }
 
+bool MPEGPSDecoder::isSeekable() const {
+	if (!isVideoLoaded() || !_demuxer->canSeek())
+		return false;
+
+	for (const auto &it : _streamMap)
+		if (it._value && !it._value->canRestart())
+			return false;
+
+	return true;
+}
+
+bool MPEGPSDecoder::seekIntern(const Audio::Timestamp &time) {
+	uint32 msecs = MAX(0, time.msecs());
+
+	if (msecs == 0 && _atStart)
+		return true;
+
+	// Decoding can only begin at a sequence header, usually one or two of them
+	// in a second. Go further back if there was none.
+	for (uint32 lookback = 1000; ; lookback *= 4) {
+		bool fromStart = _demuxer->seekToTime(msecs > lookback ? msecs - lookback : 0);
+
+		for (auto &it : _streamMap)
+			if (it._value)
+				it._value->restart();
+
+		_atStart = (msecs == 0);
+		if (_atStart || decodeUntil(msecs, fromStart))
+			return true;
+	}
+}
+
+// Decode and drop everything before the time. Returns false if the video could
+// not be decoded from there.
+bool MPEGPSDecoder::decodeUntil(uint32 msecs, bool fromStart) {
+	bool foundFrame = false, foundAudio = false;
+
+	for (;;) {
+		int32 startCode;
+		uint32 pts, dts;
+		Common::SeekableReadStream *packet = _demuxer->getNextPacket(msecs, startCode, pts, dts);
+
+		if (!packet) {
+			if (!foundFrame && !fromStart)
+				return false;
+
+			for (TrackListIterator it = getTrackListBegin(); it != getTrackListEnd(); it++)
+				if ((*it)->getTrackType() == Track::kTrackTypeVideo)
+					((MPEGVideoTrack *)*it)->setEndOfTrack();
+			return true;
+		}
+
+		MPEGStream *stream = getStream(startCode, packet);
+		if (!stream) {
+			delete packet;
+			continue;
+		}
+		packet->seek(0);
+
+		if (stream->getStreamType() == MPEGStream::kStreamTypeAudio) {
+			if (pts != 0xFFFFFFFF && pts / 90 >= msecs)
+				foundAudio = true;
+			if (foundAudio)
+				stream->sendPacket(packet, pts, dts);
+			else
+				delete packet;
+			continue;
+		}
+
+		// No frame although the time has passed
+		if (!foundFrame && !fromStart && pts != 0xFFFFFFFF && pts / 90 > msecs + 500) {
+			delete packet;
+			return false;
+		}
+
+		if (!stream->sendPacket(packet, pts, dts))
+			continue;
+
+		MPEGVideoTrack *track = (MPEGVideoTrack *)stream;
+		uint32 frameTime = track->getNextFrameStartTime();
+		if (!foundFrame && !fromStart && frameTime > msecs)
+			return false;
+		foundFrame = true;
+
+		// The next frame is the one to show
+		if (frameTime + track->getFramePeriodMsecs() >= msecs) {
+			track->setCurFrameFromTime(frameTime);
+			return true;
+		}
+	}
+}
+
 void MPEGPSDecoder::readNextPacket() {
+	_atStart = false;
+
 	for (;;) {
 		int32 startCode;
 		uint32 pts, dts;
@@ -287,13 +383,59 @@ bool MPEGPSDecoder::MPEGPSDemuxer::loadStream(Common::SeekableReadStream *stream
 	}
 	
 	_stream = stream;
+	prebuffer();
 
+	return true;
+}
+
+void MPEGPSDecoder::MPEGPSDemuxer::prebuffer() {
 	int queuedPackets = 0;
 	while (queueNextPacket() && queuedPackets < _prebufferedPackets) {
 		queuedPackets++;
 	}
+}
 
-	return true;
+// The time stamp of the next video packet that has one, from the start of the
+// video
+uint32 MPEGPSDecoder::MPEGPSDemuxer::findNextVideoPts() {
+	for (;;) {
+		int32 startCode;
+		uint32 pts, dts;
+		int size = readNextPacketHeader(startCode, pts, dts);
+
+		if (size < 0)
+			return 0xFFFFFFFF;
+
+		if (startCode >= 0x1E0 && startCode <= 0x1EF && pts != 0xFFFFFFFF)
+			return pts >= _firstVideoPacketPts ? pts - _firstVideoPacketPts : 0;
+
+		_stream->skip(size);
+	}
+}
+
+bool MPEGPSDecoder::MPEGPSDemuxer::seekToTime(uint32 msecs) {
+	const int64 kPrecision = 32768;
+	int64 start = 0;
+
+	if (msecs > 0) {
+		int64 end = _stream->size();
+
+		while (end - start > kPrecision) {
+			int64 middle = start + (end - start) / 2;
+			_stream->seek(middle);
+			uint32 pts = findNextVideoPts();
+			if (pts != 0xFFFFFFFF && pts / 90 <= msecs)
+				start = middle;
+			else
+				end = middle;
+		}
+	}
+
+	clearQueues();
+	_stream->seek(start);
+	prebuffer();
+
+	return start == 0;
 }
 
 void MPEGPSDecoder::MPEGPSDemuxer::close() {
@@ -303,6 +445,10 @@ void MPEGPSDecoder::MPEGPSDemuxer::close() {
 	_firstAudioPacketPts = 0xFFFFFFFF;
 	_firstVideoPacketPts = 0xFFFFFFFF;
 
+	clearQueues();
+}
+
+void MPEGPSDecoder::MPEGPSDemuxer::clearQueues() {
 	while (!_audioQueue.empty()) {
 		Packet packet = _audioQueue.pop();
 		delete packet._stream;
@@ -467,12 +613,10 @@ int MPEGPSDecoder::MPEGPSDemuxer::readNextPacketHeader(int32 &startCode, uint32 
 			continue;
 
 		// Stuffing
-		byte c;
+		byte c = 0xFF;
 		for (;;) {
-			if (length < 1) {
-				_stream->seek(lastSync);
-				continue;
-			}
+			if (length < 1)
+				break;
 
 			c = _stream->readByte();
 			length--;
@@ -480,6 +624,12 @@ int MPEGPSDecoder::MPEGPSDemuxer::readNextPacketHeader(int32 &startCode, uint32 
 			// XXX: for mpeg1, should test only bit 7
 			if (c != 0xFF)
 				break;
+		}
+
+		if (c == 0xFF) {
+			// Not a packet
+			_stream->seek(lastSync);
+			continue;
 		}
 
 		if ((c & 0xC0) == 0x40) {
@@ -642,6 +792,7 @@ MPEGPSDecoder::MPEGVideoTrack::MPEGVideoTrack(Common::SeekableReadStream *firstP
 	_endOfTrack = false;
 	_curFrame = -1;
 	_framePts = 0xFFFFFFFF;
+	_framePeriod = 0;
 	_nextFrameStartTime = Audio::Timestamp(0, 27000000); // 27 MHz timer
 
 	findDimensions(firstPacket);
@@ -660,6 +811,23 @@ MPEGPSDecoder::MPEGVideoTrack::~MPEGVideoTrack() {
 		_surface->free();
 		delete _surface;
 	}
+}
+
+void MPEGPSDecoder::MPEGVideoTrack::restart() {
+	_endOfTrack = false;
+	_curFrame = -1;
+	_framePts = 0xFFFFFFFF;
+	_nextFrameStartTime = Audio::Timestamp(0, 27000000);
+
+#ifdef USE_MPEG2
+	delete _mpegDecoder;
+	_mpegDecoder = new Image::MPEGDecoder();
+#endif
+}
+
+void MPEGPSDecoder::MPEGVideoTrack::setCurFrameFromTime(uint32 msecs) {
+	if (_framePeriod)
+		_curFrame = (int)((uint64)msecs * 27000 / _framePeriod);
 }
 
 uint16 MPEGPSDecoder::MPEGVideoTrack::getWidth() const {
@@ -701,6 +869,7 @@ bool MPEGPSDecoder::MPEGVideoTrack::sendPacket(Common::SeekableReadStream *packe
 
 	if (foundFrame) {
 		_curFrame++;
+		_framePeriod = framePeriod;
 
 		// If there has been a timestamp since the previous frame, use that for
 		// syncing. Usually it will be the timestamp from the current packet,
@@ -759,6 +928,14 @@ MPEGPSDecoder::MPEGAudioTrack::MPEGAudioTrack(Common::SeekableReadStream &firstP
 
 MPEGPSDecoder::MPEGAudioTrack::~MPEGAudioTrack() {
 	delete _audStream;
+}
+
+void MPEGPSDecoder::MPEGAudioTrack::restart() {
+	// The base class has stopped the mixer from playing the old stream
+	uint channels = _audStream->isStereo() ? 2 : 1;
+	uint rate = _audStream->getRate();
+	delete _audStream;
+	_audStream = Audio::makePacketizedMP3Stream(channels, rate);
 }
 
 bool MPEGPSDecoder::MPEGAudioTrack::sendPacket(Common::SeekableReadStream *packet, uint32 pts, uint32 dts) {

@@ -60,6 +60,9 @@ public:
 	bool loadStream(Common::SeekableReadStream *stream) override;
 	void close() override;
 
+	// Only program streams with nothing but MPEG video and audio
+	bool isSeekable() const override;
+
 	// Set the number of prebuffered packets in demuxer
 	// Used only by qdEngine
 	void setPrebufferedPackets(int packets);
@@ -67,6 +70,7 @@ public:
 protected:
 	void readNextPacket() override;
 	bool useAudioSync() const override { return false; }
+	bool seekIntern(const Audio::Timestamp &time) override;
 
 private:
 	class MPEGPSDemuxer {
@@ -79,6 +83,12 @@ private:
 
 		Common::SeekableReadStream *getFirstVideoPacket(int32 &startCode, uint32 &pts, uint32 &dts);
 		Common::SeekableReadStream *getNextPacket(uint32 currentTime, int32 &startCode, uint32 &pts, uint32 &dts);
+
+		bool canSeek() const { return _stream && !_isESStream && _firstVideoPacketPts != 0xFFFFFFFF; }
+
+		// Continue from a place in the file where the video is not later
+		// than the time. Returns true if that is the start of the file.
+		bool seekToTime(uint32 msecs);
 
 		void setPrebufferedPackets(int packets) { _prebufferedPackets = packets; }
 
@@ -93,6 +103,9 @@ private:
 			uint32 _dts;
 		};
 		bool queueNextPacket();
+		void prebuffer();
+		void clearQueues();
+		uint32 findNextVideoPts();
 		bool fillQueues();
 		int readNextPacketHeader(int32 &startCode, uint32 &pts, uint32 &dts);
 		int findNextStartCode(uint32 &size);
@@ -123,6 +136,10 @@ private:
 
 		virtual bool sendPacket(Common::SeekableReadStream *packet, uint32 pts, uint32 dts) = 0;
 		virtual StreamType getStreamType() const = 0;
+
+		// Forget everything received, to continue from another place
+		virtual bool canRestart() const { return false; }
+		virtual void restart() {}
 	};
 
 	// An MPEG 1/2 video track
@@ -145,10 +162,16 @@ private:
 
 		void setEndOfTrack() { _endOfTrack = true; }
 
+		bool canRestart() const override { return true; }
+		void restart() override;
+		void setCurFrameFromTime(uint32 msecs);
+		uint32 getFramePeriodMsecs() const { return _framePeriod / 27000; }
+
 	private:
 		bool _endOfTrack;
 		int _curFrame;
 		uint32 _framePts;
+		uint32 _framePeriod;	// in 1/27000000 s
 		Audio::Timestamp _nextFrameStartTime;
 		Graphics::Surface *_surface;
 
@@ -169,6 +192,9 @@ private:
 	public:
 		MPEGAudioTrack(Common::SeekableReadStream &firstPacket, Audio::Mixer::SoundType soundType);
 		~MPEGAudioTrack();
+
+		bool canRestart() const override { return true; }
+		void restart() override;
 
 		bool sendPacket(Common::SeekableReadStream *packet, uint32 pts, uint32 dts) override;
 		StreamType getStreamType() const override { return kStreamTypeAudio; }
@@ -242,7 +268,10 @@ private:
 	bool addFirstVideoTrack();
 	MPEGStream *getStream(uint32 startCode, Common::SeekableReadStream *packet);
 
+	bool decodeUntil(uint32 msecs, bool fromStart);
+
 	MPEGPSDemuxer *_demuxer;
+	bool _atStart;	// nothing has been read since loading or rewinding
 
 	// A map from stream types to stream handlers
 	typedef Common::HashMap<int, MPEGStream *> StreamMap;
