@@ -282,9 +282,9 @@ public:
 	uint _frameDataOffset = 0;
 	Common::MemoryReadStreamEndian *_framesStream;
 
-	byte _currentFrameRate;
+	uint16 _currentFrameRate;
 	int _currentDigitalVideoTimeScale;
-	byte _puppetTempo;
+	byte _puppetTempo; // before D6
 
 	bool _puppetPalette;
 	CastMemberID _firstPalette;	// the first palette this movie was drawn in

@@ -138,6 +138,20 @@ Score::~Score() {
 }
 
 void Score::setPuppetTempo(int16 puppetTempo) {
+	if (_version >= kFileVer600) {
+		// Always a frame rate here, never one of the wait instructions of the
+		// tempo channel, and not limited to a byte. It lasts until a frame
+		// sets a rate of its own. Measured in Director 7.0.2 and 8.0, where
+		// 999 really runs at 1000 fps, and 0 or less gives 1 fps. In Director
+		// 6.0, a 0 did not change the rate.
+		if (puppetTempo <= 0 && _version < kFileVer700)
+			return;
+		_currentFrameRate = MAX<int16>(puppetTempo, 1);
+		if (_vm->_fpsLimit)
+			_currentFrameRate = MIN<uint16>(_vm->_fpsLimit, _currentFrameRate);
+		return;
+	}
+
 	_puppetTempo = puppetTempo;
 }
 
@@ -905,7 +919,7 @@ void Score::updateNextFrameTime() {
 				// FPS
 				_currentFrameRate = tempo;
 				if (_vm->_fpsLimit)
-					_currentFrameRate = MIN(_vm->_fpsLimit, _currentFrameRate);
+					_currentFrameRate = MIN<uint16>(_vm->_fpsLimit, _currentFrameRate);
 				_nextFrameTime = getFrameEndTime();
 				debugC(5, kDebugEvents, "Score::updateNextFrameTime(): setting _nextFrameTime to %d based on a framerate of %d", _nextFrameTime, _currentFrameRate);
 			} else {
@@ -974,7 +988,7 @@ void Score::updateNextFrameTime() {
 				// FPS
 				_currentFrameRate = tempoCuePoint;
 				if (_vm->_fpsLimit)
-					_currentFrameRate = MIN(_vm->_fpsLimit, _currentFrameRate);
+					_currentFrameRate = MIN<uint16>(_vm->_fpsLimit, _currentFrameRate);
 				_nextFrameTime = g_system->getMillis() + 1000.0 / (float)_currentFrameRate;
 				debugC(5, kDebugEvents, "Score::updateNextFrameTime(): setting _nextFrameTime to %d based on a framerate of %d", _nextFrameTime, _currentFrameRate);
 			} else {
