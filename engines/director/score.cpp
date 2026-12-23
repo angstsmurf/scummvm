@@ -71,6 +71,10 @@ Score::Score(Movie *movie, bool haveInteractivity) {
 	_soundManager = _window->getSoundManager();
 
 	_puppetTempo = 0;
+	_puppetRate = 0;
+	_puppetRateSet = false;
+	_puppetRateHeld = false;
+	_puppetRateSetBeforeDraw = false;
 	_puppetPalette = false;
 	_framePaletteHold = kNotHeld;
 	_recording = false;
@@ -138,21 +142,107 @@ Score::~Score() {
 }
 
 void Score::setPuppetTempo(int16 puppetTempo) {
-	if (_version >= kFileVer600) {
+	if (_version >= kFileVer700) {
 		// Always a frame rate here, never one of the wait instructions of the
 		// tempo channel, and not limited to a byte. It lasts until a frame
 		// sets a rate of its own. Measured in Director 7.0.2 and 8.0, where
-		// 999 really runs at 1000 fps, and 0 or less gives 1 fps. In Director
-		// 6.0, a 0 did not change the rate.
-		if (puppetTempo <= 0 && _version < kFileVer700)
-			return;
-		_currentFrameRate = MAX<int16>(puppetTempo, 1);
-		if (_vm->_fpsLimit)
-			_currentFrameRate = MIN<uint16>(_vm->_fpsLimit, _currentFrameRate);
+		// 999 really runs at 1000 fps, and 0 or less gives 1 fps.
+		setFrameRate(MAX<int16>(puppetTempo, 1));
+		return;
+	}
+
+	if (_version >= kFileVer600) {
+		// Director 6 also takes it as a frame rate, but writes it to the tempo
+		// channel, which is read with the next frame. See loadFrameTempo().
+		_puppetRate = puppetTempo;
+		_puppetRateSet = true;
+		_puppetRateHeld = puppetTempo != 0;
+		if (_frameLoadedNotDrawn)
+			_puppetRateSetBeforeDraw = true;
 		return;
 	}
 
 	_puppetTempo = puppetTempo;
+}
+
+void Score::setFrameRate(int16 frameRate) {
+	// A Director 6 movie can have a rate of 0 or less, which means no delay
+	_currentFrameRate = frameRate;
+	if (_vm->_fpsLimit && (frameRate <= 0 || frameRate > (int)_vm->_fpsLimit))
+		_currentFrameRate = _vm->_fpsLimit;
+}
+
+bool Score::hasD6PuppetTempo() const {
+	return _version >= kFileVer600 && _version < kFileVer700;
+}
+
+// Director 6 keeps the tempo channel of the score in a record that each frame
+// only changes where the score does. puppetTempo overwrites that record:
+// - The next frame to be read runs at the new rate, whatever its own tempo is.
+// - Once a frame is drawn, the record is cleared, but the rate stays. A tempo
+//   that started earlier in the score doesn't come back, only a new one does.
+// - A jump reads the record from the score again, and with it the last frame
+//   rate set at or before the target frame.
+// - 0 doesn't hold the channel: a jump or a new tempo in the score wins.
+// Checked in the disassembly of Director 6.0.2 and in the real projector
+// (T_TMPO50-52).
+void Score::loadFrameTempo(bool jumping) {
+	MainChannels &channels = _currentFrame->_mainChannels;
+
+	if (jumping && _curFrameNumber >= 1 && _curFrameNumber <= _scoreCache.size()) {
+		const MainChannels &score = _scoreCache[_curFrameNumber - 1]->_mainChannels;
+		channels.tempo = score.tempo;
+		channels.tempoCuePoint = score.tempoCuePoint;
+		channels.tempoSpriteListIdx = score.tempoSpriteListIdx;
+
+		for (int frame = _curFrameNumber; frame >= 1; frame--) {
+			const MainChannels &earlier = _scoreCache[frame - 1]->_mainChannels;
+			if (earlier.tempo == kTempoFrameRateD6) {
+				setFrameRate((int16)earlier.tempoCuePoint);
+				break;
+			}
+		}
+	}
+
+	if (_puppetRateHeld)
+		writePuppetTempo();
+	_puppetRateSet = false;
+	_puppetRateSetBeforeDraw = false;
+}
+
+void Score::writePuppetTempo() {
+	if (!_puppetRateSet)
+		return;
+	_currentFrame->_mainChannels.tempo = kTempoFrameRateD6;
+	_currentFrame->_mainChannels.tempoCuePoint = _puppetRate;
+}
+
+void Score::releasePuppetTempo() {
+	if (!_puppetRateHeld)
+		return;
+	_puppetRateHeld = false;
+	_puppetRateSet = false;
+	_currentFrame->_mainChannels.tempo = 0;
+	_currentFrame->_mainChannels.tempoCuePoint = 0;
+}
+
+// updateStage applies a puppetTempo at once
+void Score::updateStageTempo() {
+	if (!hasD6PuppetTempo())
+		return;
+
+	const MainChannels &channels = _currentFrame->_mainChannels;
+	if (!_frameLoadedNotDrawn) {
+		writePuppetTempo();
+		_puppetRateSet = false;
+	}
+	// Before the frame is drawn, e.g. in stepFrame, Director 6 uses the rate
+	// field the frame was read with instead of the new rate: 0 in a frame
+	// without a tempo.
+	if (channels.tempo == kTempoFrameRateD6 || (_frameLoadedNotDrawn && _puppetRateSetBeforeDraw))
+		setFrameRate((int16)channels.tempoCuePoint);
+	_puppetRateSetBeforeDraw = false;
+	releasePuppetTempo();
 }
 
 CastMemberID Score::getCurrentPalette() {
@@ -789,7 +879,11 @@ void Score::updateCurrentFrame() {
 		// Load the current sprite information into the _currentFrame data store.
 		// This copies in the frame data and updates _curFrameNumber.
 		const byte oldTempo = _currentFrame->_mainChannels.scoreCachedTempo;
+		if (hasD6PuppetTempo())
+			writePuppetTempo();
 		loadFrame(nextFrameNumberToLoad, true);
+		if (hasD6PuppetTempo())
+			loadFrameTempo(jumping);
 		if (jumping && isWindowsD3())
 			keepTempoAfterJump(oldTempo);
 
@@ -831,6 +925,8 @@ void Score::updateCurrentFrame() {
 	} else if (!_window->_playbackPaused) {
 		// Loading the same frame; e.g. "go to frame" in D6+.
 		// This is mostly a no-op.
+		if (jumping && hasD6PuppetTempo())
+			loadFrameTempo(true);
 
 		// If playback has been paused on a frame, the sprites aren't cleaned.
 		updateSprites(kRenderModeNormal, true);
@@ -863,6 +959,8 @@ uint32 Score::getFrameEndTime() const {
 			return MAX<uint32>(now, (uint32)ceil(ticks * kTick));
 		}
 	}
+	if (_currentFrameRate <= 0)
+		return now;
 	return now + 1000.0 / (float)_currentFrameRate;
 }
 
@@ -892,7 +990,9 @@ void Score::keepTempoAfterJump(byte oldTempo) {
 }
 
 void Score::updateNextFrameTime() {
-	byte tempo = _currentFrame->_mainChannels.tempo ? _currentFrame->_mainChannels.tempo : _currentFrame->_mainChannels.scoreCachedTempo;
+	byte tempo = _currentFrame->_mainChannels.tempo;
+	if (!tempo && !hasD6PuppetTempo())
+		tempo = _currentFrame->_mainChannels.scoreCachedTempo;
 	// puppetTempo is overridden by changes in score tempo
 	if (_currentFrame->_mainChannels.tempo || tempo != _lastTempo) {
 		_puppetTempo = 0;
@@ -984,12 +1084,10 @@ void Score::updateNextFrameTime() {
 				// Delay
 				_nextFrameTime = g_system->getMillis() + tempoCuePoint * 1000;
 				debugC(5, kDebugEvents, "Score::updateNextFrameTime(): setting _nextFrameTime to %d based on a delay of %d", _nextFrameTime, tempoCuePoint);
-			} else if (tempo == 246) {
+			} else if (tempo == kTempoFrameRateD6) {
 				// FPS
-				_currentFrameRate = tempoCuePoint;
-				if (_vm->_fpsLimit)
-					_currentFrameRate = MIN<uint16>(_vm->_fpsLimit, _currentFrameRate);
-				_nextFrameTime = g_system->getMillis() + 1000.0 / (float)_currentFrameRate;
+				setFrameRate(tempoCuePoint);
+				_nextFrameTime = getFrameEndTime();
 				debugC(5, kDebugEvents, "Score::updateNextFrameTime(): setting _nextFrameTime to %d based on a framerate of %d", _nextFrameTime, _currentFrameRate);
 			} else {
 				// Wait for a digital video in a channel to finish playing
@@ -1350,6 +1448,8 @@ void Score::renderFrame(uint16 frameId, RenderMode mode, bool sound1Changed, boo
 	}
 	_frameLoadedNotDrawn = false;
 	_perFrameHookSent = false;
+	if (hasD6PuppetTempo())
+		releasePuppetTempo();
 
 	uint32 end = g_system->getMillis(false);
 	debugC(5, kDebugEvents, "Score::renderFrame() finished in %d millis", end - start);

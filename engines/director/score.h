@@ -112,6 +112,8 @@ public:
 	uint16 getFramesNum() { return _numFrames; }
 
 	void setPuppetTempo(int16 puppetTempo);
+	void setFrameRate(int16 frameRate);
+	void updateStageTempo();
 
 	CastMemberID getCurrentPalette();
 	CastMemberID getFirstPalette();
@@ -216,6 +218,10 @@ private:
 	bool jumpRebuildsFrame() const { return _version < kFileVer600; }
 	bool isWindowsD3() const;
 	uint32 getFrameEndTime() const;
+	bool hasD6PuppetTempo() const;
+	void loadFrameTempo(bool jumping);
+	void writePuppetTempo();
+	void releasePuppetTempo();
 	void keepTempoAfterJump(byte oldTempo);
 	// D4+ stop nesting go at depth 2 (skipping stepMovie and enterFrame)
 	bool hasGoNestingLimit() const { return _version >= kFileVer400; }
@@ -282,9 +288,13 @@ public:
 	uint _frameDataOffset = 0;
 	Common::MemoryReadStreamEndian *_framesStream;
 
-	uint16 _currentFrameRate;
+	int16 _currentFrameRate; // 0 or less: no delay (D6)
 	int _currentDigitalVideoTimeScale;
 	byte _puppetTempo; // before D6
+	int16 _puppetRate; // D6
+	bool _puppetRateSet; // not in the tempo channel yet
+	bool _puppetRateHeld; // overrides the score until a frame is drawn
+	bool _puppetRateSetBeforeDraw; // set after a frame was read, before it was drawn
 
 	bool _puppetPalette;
 	CastMemberID _firstPalette;	// the first palette this movie was drawn in

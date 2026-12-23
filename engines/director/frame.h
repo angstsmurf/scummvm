@@ -99,6 +99,10 @@ struct PaletteInfo {
 	}
 };
 
+enum {
+	kTempoFrameRateD6 = 246 // tempo type for a frame rate, D6+
+};
+
 struct MainChannels {
 	CastMemberID actionId;
 	uint32 scriptSpriteListIdx; // D6+

@@ -4510,6 +4510,7 @@ void LB::b_updateStage(int nargs) {
 			if (it->_visible && it->_sprite && it->_sprite->_cast)
 				it->_sprite->_cast->setUnloaded(false);
 	}
+	score->updateStageTempo();
 	score->notifyVideosOfUpdate();
 	score->updateWidgets(movie->_videoPlayback);
 	// The sprites are drawn now: Lingo reads their new rects from here on
@@ -5618,7 +5619,7 @@ void LB::b_sound(int nargs) {
 			TYPECHECK2(secondArg, INT, FLOAT);
 			ticks = secondArg.asInt();
 		} else {
-			ticks = 15 * (60 / score->_currentFrameRate);
+			ticks = score->_currentFrameRate > 0 ? 15 * (60 / score->_currentFrameRate) : 0;
 		}
 
 		TYPECHECK(firstArg, INT);
@@ -5630,7 +5631,7 @@ void LB::b_sound(int nargs) {
 			TYPECHECK2(secondArg, INT, FLOAT);
 			ticks = secondArg.asInt();
 		} else {
-			ticks = 15 * (60 / score->_currentFrameRate);
+			ticks = score->_currentFrameRate > 0 ? 15 * (60 / score->_currentFrameRate) : 0;
 		}
 
 		TYPECHECK2(firstArg, INT, FLOAT);
