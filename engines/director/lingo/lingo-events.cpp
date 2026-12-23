@@ -1338,7 +1338,7 @@ void Score::killScriptInstances(int frameNum) {
 	}
 }
 
-Datum Score::createScriptInstance(BehaviorElement *behavior) {
+Datum Score::createScriptInstance(BehaviorElement *behavior, int spriteNum) {
 	// Instantiate the behavior
 	ScriptContext *scr = _movie->getScriptContext(kScoreScript, behavior->memberID);
 
@@ -1348,13 +1348,27 @@ Datum Score::createScriptInstance(BehaviorElement *behavior) {
 		return Datum();
 	}
 
-	g_lingo->push(scr);
-	LC::call("new", 1, true);
-	Datum instance = g_lingo->pop();
+	Datum instance(scr->clone());
+	ScriptContext *ctx = static_cast<ScriptContext *>(instance.u.obj);
+	if (spriteNum) {
+		ctx->_spriteNum = spriteNum;
+		// "property spriteNum" is filled in by Director
+		for (auto &name : ctx->getPropertyNames()) {
+			if (name.equalsIgnoreCase("spriteNum")) {
+				ctx->setProp(name, Datum(spriteNum));
+				break;
+			}
+		}
+	}
 
-	if (instance.type != OBJECT) {
-		warning("Score::createScriptInstance(): Could not instantiate behavior %s", behavior->toString().c_str());
-		return Datum();
+	// A "new" handler of the script runs once the spriteNum is there, and what
+	// it returns is ignored: the buttons of Grand Prix 2006 return nothing.
+	// Checked against D8.5, routine 6800b714 in Dirapi.dll.
+	if (ctx->_functionHandlers.contains("new")) {
+		int newDepth = g_lingo->_state->callstack.size();
+		g_lingo->push(instance);
+		LC::call(ctx->getMethod("new"), 1, false);
+		g_lingo->execute(newDepth);
 	}
 
 	debugC(1, kDebugLingoExec, "   Instantiated behavior %s", behavior->toString().c_str());
@@ -1465,25 +1479,13 @@ void Score::createScriptInstances(int frameNum) {
 			i + 1, sprite->_behaviors.size(), channel->_startFrame, channel->_endFrame);
 
 		for (uint j = 0; j < sprite->_behaviors.size(); j++) {
-			Datum instance = createScriptInstance(&sprite->_behaviors[j]);
+			Datum instance = createScriptInstance(&sprite->_behaviors[j], i);
 
 			if (instance.type != OBJECT) {
 				if (!instance.isVoid())
 					warning("Score::createScriptInstances(): Could not instantiate behavior %s", sprite->_behaviors[j].toString().c_str());
 
 				continue;
-			}
-
-			if (instance.u.obj->getObjType() == kScriptObj) {
-				ScriptContext *ctx = static_cast<ScriptContext *>(instance.u.obj);
-				ctx->_spriteNum = i;
-				// "property spriteNum" is filled in by Director
-				for (auto &name : ctx->getPropertyNames()) {
-					if (name.equalsIgnoreCase("spriteNum")) {
-						ctx->setProp(name, Datum(i));
-						break;
-					}
-				}
 			}
 
 			channel->scriptInstances().push_back(instance);

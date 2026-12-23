@@ -187,7 +187,7 @@ public:
 	void killScriptInstances(int frameNum);
 	void createScriptInstances(int frameNum);
 	void sendScriptChannelEvent(LEvent event);
-	Datum createScriptInstance(BehaviorElement *behavior);
+	Datum createScriptInstance(BehaviorElement *behavior, int spriteNum = 0);
 
 	// D4+: a key, or a click Lingo hasn't handled yet, ends a wait for a click
 	bool keyEndsClickWait() const { return _version >= kFileVer400; }
