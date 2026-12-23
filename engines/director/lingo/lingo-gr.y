@@ -178,6 +178,9 @@ static void checkEnd(Common::String *token, Common::String *expect, bool require
 %token tON tMETHOD tENDIF tENDREPEAT tENDTELL
 %token tASSERTERROR
 
+// D7
+%token tINDEX tRANGE
+
 // D5
 // %token tCASE tOTHERWISE
 
@@ -218,8 +221,8 @@ static void checkEnd(Common::String *token, Common::String *expect, bool require
 %type<node> the theobj menu thedatetime thenumberof
 %type<node> writablethe writabletheobj
 %type<node> list proppair
-%type<node> chunk object spriteref call dotted dotobj stmtdotobj
-%type<nodelist> refargs proplist exprlist nonemptyexprlist
+%type<node> chunk object spriteref call dotted dotobj parenobj index stmtdotobj stmtindex
+%type<nodelist> subscript refargs proplist exprlist nonemptyexprlist
 
 %left tAND tOR
 %left '<' tLE '>' tGE tEQ tNEQ tCONTAINS tSTARTS
@@ -485,6 +488,8 @@ proc: CMDID cmdargs '\n'				{ $$ = new CmdNode($CMDID, $cmdargs, g_lingo->_compi
 	| tRETURN error '\n'						{ TRIM_GARBAGE($$, new ReturnNode(nullptr)); }
 	| tRETURN expr '\n'					{ $$ = new ReturnNode($expr); }
 	| tRETURN expr error '\n'					{ TRIM_GARBAGE($$, new ReturnNode($expr)); }
+	| tDELETE index '\n'				{ $$ = new DeleteNode($index); }
+	| tHILITE index '\n'				{ $$ = new HiliteNode($index); }
 	| tDELETE chunk '\n'				{ $$ = new DeleteNode($chunk); }
 	| tDELETE chunk error '\n'				{ TRIM_GARBAGE($$, new DeleteNode($chunk)); }
 	| tHILITE chunk '\n'				{ $$ = new HiliteNode($chunk); }
@@ -601,6 +606,8 @@ asgn: tPUT expr tINTO varorchunk '\n'	{ $$ = new PutIntoNode($expr, $varorchunk)
 	| CMDID tEQ expr '\n'				{ $$ = new SetNode(new VarNode($CMDID), $expr); }
 	| CMDID tEQ expr error '\n'			{ TRIM_GARBAGE($$, new SetNode(new VarNode($CMDID), $expr)); }
 	| stmtdotobj tDOTID tEQ expr '\n'	{ $$ = new SetNode(new DotNode($stmtdotobj, $tDOTID, nullptr), $expr); }
+	| stmtindex tEQ expr '\n'			{ $$ = new SetNode($stmtindex, $expr); }
+	| stmtindex tEQ expr error '\n'		{ TRIM_GARBAGE($$, new SetNode($stmtindex, $expr)); }
 	| writablethe tEQ expr '\n'			{ $$ = new SetNode($writablethe, $expr); }
 	| writablethe tEQ expr error '\n'	{ TRIM_GARBAGE($$, new SetNode($writablethe, $expr)); }
 	;
@@ -736,6 +743,7 @@ simpleexpr_nounarymath:
 	| tNOT simpleexpr[arg]  %prec tUNARY	{ $$ = new UnaryOpNode(LC::c_not, $arg); }
 	| call
 	| dotted
+	| index
 	| ID '(' var[method] expr_nounarymath trailingcomma ')'	{
 		// This matches `obj(method arg)`
 		NodeList *args = new NodeList;
@@ -767,6 +775,9 @@ dotted: dotobj tDOTID				{ $$ = new DotNode($dotobj, $tDOTID, nullptr); }
 
 dotobj: call
 	| dotted
+	| index
+	| list
+	| parenobj
 	| tSPRITE '(' expr ')'			{ $$ = new FuncNode(new Common::String("sprite"), singleArg($expr)); }
 	| tMEMBER '(' expr ')'			{ $$ = new FuncNode(new Common::String("member"), singleArg($expr)); }
 	| tMEMBER '(' expr ',' nonemptyexprlist[args] trailingcomma ')'	{
@@ -778,23 +789,49 @@ dotobj: call
 	| tFIELD '(' expr ')'			{ $$ = new FuncNode(new Common::String("field"), singleArg($expr)); }
 	;
 
+// D7 brackets: vList[2], vList[#name], vObject.vList[2], vText.char[2..4].
+// The lexer tells them from the start of a list.
+index: ID subscript				{ $$ = new IndexNode(new VarNode($ID), $subscript); }
+	| tTHE ID subscript			{ $$ = new IndexNode(new TheNode($ID), $subscript); }
+	| dotobj subscript			{ $$ = new IndexNode($dotobj, $subscript); }
+	;
+
+subscript: tINDEX expr ']'		{ $$ = singleArg($expr); }
+	| tINDEX expr[start] tRANGE expr[end] ']'	{
+		$$ = singleArg($start);
+		$$->push_back($end); }
+	;
+
 // The same at the start of a statement, where a call looks like a command
 stmtdotobj: CMDID '(' ')'			{ $$ = new FuncNode($CMDID, new NodeList); }
 	| CMDID '(' expr ')'			{ $$ = new FuncNode($CMDID, singleArg($expr)); }
 	| CMDID '(' expr ',' nonemptyexprlist[args] trailingcomma ')'	{
 		$args->insert_at(0, $expr);
 		$$ = new FuncNode($CMDID, $args); }
+	| stmtindex
 	| stmtdotobj[obj] tDOTID '(' ')'	{ $$ = new DotNode($obj, $tDOTID, new NodeList); }
 	| stmtdotobj[obj] tDOTID '(' nonemptyexprlist[args] trailingcomma ')'	{ $$ = new DotNode($obj, $tDOTID, $args); }
 	;
 
+stmtindex: CMDID subscript			{ $$ = new IndexNode(new VarNode($CMDID), $subscript); }
+	| tTHE ID subscript				{ $$ = new IndexNode(new TheNode($ID), $subscript); }
+	| stmtdotobj[obj] subscript		{ $$ = new IndexNode($obj, $subscript); }
+	| stmtdotobj[obj] tDOTID subscript	{ $$ = new IndexNode(new DotNode($obj, $tDOTID, nullptr), $subscript); }
+	;
+
+// This has to come after the rules for calls and references, which are the
+// ones to use when both match
+parenobj: '(' expr ')'			{ $$ = $expr; } ;
+
 var: ID							{ $$ = new VarNode($ID); } ;
 
 varorchunk: var
+	| index
 	| chunk
 	;
 
 varorthe: var
+	| index
 	| writablethe
 	| dotobj tDOTID			{ $$ = new DotNode($dotobj, $tDOTID, nullptr); }
 	;

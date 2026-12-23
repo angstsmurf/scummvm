@@ -1,0 +1,4 @@
+-- The brackets of D7 need the version set before the script is compiled
+global save
+set save to the scummvmVersion
+set the scummvmVersion to 700

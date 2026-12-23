@@ -448,6 +448,46 @@ bool LingoCompiler::codeDotNodeObject(DotNode *node, Common::String &last) {
 	return true;
 }
 
+// Code what the brackets of an IndexNode are for, and the indices. For a
+// property that is the object and the name, since only then is it known
+// whether vText.line[2] is a chunk or an item of a list.
+bool LingoCompiler::codeIndexedObject(IndexNode *node, bool &isProp) {
+	Common::String prop;
+	isProp = true;
+	if (node->obj->type == kVarNode && isDottedName(*static_cast<VarNode *>(node->obj)->name)) {
+		const Common::String &name = *static_cast<VarNode *>(node->obj)->name;
+		if (_refMode && name.findFirstOf('.') == name.findLastOf('.')) {
+			// A chunk of the variable itself
+			codeVarRef(Common::String(name.c_str(), name.findFirstOf('.')));
+			prop = name.substr(name.findFirstOf('.') + 1);
+		} else {
+			prop = codeDottedObject(name);
+		}
+	} else if (node->obj->type == kDotNode && !static_cast<DotNode *>(node->obj)->args) {
+		DotNode *dot = static_cast<DotNode *>(node->obj);
+		if (_refMode && !dot->name->contains('.')) {
+			COMPILE_REF(dot->obj);
+			prop = *dot->name;
+		} else if (!codeDotNodeObject(dot, prop)) {
+			return false;
+		}
+	} else {
+		isProp = false;
+		if (node->indices->size() != 1) {
+			warning("LingoCompiler::codeIndexedObject: a range needs a chunk type");
+			return false;
+		}
+		COMPILE(node->obj);
+	}
+
+	if (isProp) {
+		code1(LC::c_symbolpush);
+		codeString(prop.c_str());
+	}
+	COMPILE_LIST(node->indices);
+	return true;
+}
+
 void LingoCompiler::registerMethodVar(const Common::String &name, VarType type) {
 	if (!_methodVars->contains(name)) {
 		if (_indef && type == kVarGeneric) {
@@ -740,6 +780,23 @@ bool LingoCompiler::visitSetNode(SetNode *node) {
 			return false;
 		code1(LC::c_objectpropassign);
 		codeString(prop.c_str());
+		return true;
+	}
+
+	if (node->var->type == kIndexNode) {
+		IndexNode *index = static_cast<IndexNode *>(node->var);
+		bool isProp;
+		if (index->indices->size() != 1) {
+			warning("LingoCompiler::visitSetNode: cannot set a range");
+			return false;
+		}
+		if (!codeIndexedObject(index, isProp))
+			return false;
+		COMPILE(node->val);
+		if (isProp)
+			codeCmd("setProp", 4);
+		else
+			codeCmd("setAt", 3);
 		return true;
 	}
 
@@ -1360,6 +1417,20 @@ bool LingoCompiler::visitDotNode(DotNode *node) {
 		codeCmd(last, node->args->size() + 1);
 	else
 		codeFunc(last, node->args->size() + 1);
+	return true;
+}
+
+/* IndexNode */
+
+bool LingoCompiler::visitIndexNode(IndexNode *node) {
+	NodeStore store(node);
+	bool isProp;
+	if (!codeIndexedObject(node, isProp))
+		return false;
+	if (!isProp)
+		codeFunc("getAt", 2);
+	else
+		codeFunc(_refMode ? "getPropRef" : "getProp", node->indices->size() + 2);
 	return true;
 }
 

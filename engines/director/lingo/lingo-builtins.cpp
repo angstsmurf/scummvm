@@ -1534,6 +1534,13 @@ void LB::b_getPropRef(int nargs) {
 	}
 	Common::String propName = prop.asString();
 
+	// The chunks of a variable with a member in it are those of its text
+	if (src.isVarRef()) {
+		Datum value = src.eval();
+		if (value.isCastRef())
+			src = value;
+	}
+
 	if (src.type == STRING || src.isRef()) {
 		ChunkType chunkType;
 		bool isChunk = true;
@@ -2928,6 +2935,9 @@ void LB::b_return(int nargs) {
 	Datum retVal;
 	if (nargs > 0) {
 		retVal = g_lingo->pop();
+		// A chunk is returned as text, the variable it is of may be gone
+		if (retVal.type == CHUNKREF)
+			retVal = retVal.eval();
 	}
 
 	// clear any temp values from loops

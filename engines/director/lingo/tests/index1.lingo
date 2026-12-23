@@ -1,0 +1,105 @@
+-- D7 brackets: items of lists and chunks of texts. The results are those
+-- of Director 7.0.2 and 8.0.
+global save
+
+on ixWalk aList
+  aList[2] = 5
+  if aList[1] = 10 then aList[1] = 11
+  else aList[1] = 12
+  repeat with n = 1 to aList.count
+    aList[n] = aList[n] + 1
+  end repeat
+  return aList[1] + aList[2]
+end
+
+on ixChunk aText
+  return aText.char[2]
+end
+
+on ixOldChunk aText
+  return char 2 of aText
+end
+
+on ixCommand aList, aNumber
+  global gSeen
+  set gSeen to count(aList)
+end
+
+global gSeen
+l = [10, 20, 30]
+m = [[1, 2], [3, 4]]
+p = [#a: 1, #b: [7, 8, 9]]
+s = "alpha beta" & RETURN & "gamma"
+i = 1
+j = 3
+
+scummvmAssertEqual(l[2], 20)
+scummvmAssertEqual(l [2], 20)
+scummvmAssertEqual(l[l.count], 30)
+scummvmAssertEqual(-l[2] + l[1] * 2, 0)
+scummvmAssertEqual(m[2][1], 3)
+scummvmAssertEqual(m[2] [1], 3)
+scummvmAssertEqual(m[1].count, 2)
+scummvmAssertEqual(getAt(m, 1)[2], 2)
+scummvmAssertEqual(p[#a], 1)
+scummvmAssertEqual(p["a"], 1)
+scummvmAssertEqual(p.b[2], 8)
+scummvmAssertEqual(p[#b][3], 9)
+scummvmAssertEqual([5, 6, 7][2], 6)
+scummvmAssertEqual([1, 2].count, 2)
+scummvmAssertEqual((l)[3], 30)
+scummvmAssertEqual((l).count, 3)
+scummvmAssertEqual(rect(1, 2, 3, 4)[3], 3)
+scummvmAssert([l [1], l[2]] = [10, 20])
+scummvmAssert([l[1], [4]] = [10, [4]])
+
+scummvmAssertEqual(s.line[2], "gamma")
+scummvmAssertEqual(s.char[1..3], "alp")
+scummvmAssertEqual(s.char[i..j], "alp")
+scummvmAssertEqual(s.char[i .. j], "alp")
+scummvmAssertEqual(s.line[1].word[2].char[1], "b")
+scummvmAssertEqual(s.line[1].char[2..3], "lp")
+scummvmAssertEqual(string(value("s.char[1..3]")), "alp")
+
+l[2] = 99
+scummvmAssert(l = [10, 99, 30])
+set l[1] = 98
+set l[3] to 97
+scummvmAssert(l = [98, 99, 97])
+l [2] = 55
+l[5] = 1
+scummvmAssert(l = [98, 55, 97, 0, 1])
+l[1] = l[1] = l[1]
+scummvmAssertEqual(l[1], 1)
+m[2][1] = 77
+m[1].add(8)
+add m[1], 4
+add m [1], 6
+scummvmAssert(m = [[1, 2, 8, 4, 6], [77, 4]])
+p.b[2] = 66
+p[#c] = 5
+scummvmAssert(p = [#a: 1, #b: [7, 66, 9], #c: 5])
+m[1][1] = [#q: [1, 2]]
+m[1][1].q[2] = 4
+scummvmAssert(m[1][1].q = [1, 4])
+m[1][1].q = 3
+scummvmAssertEqual(m[1][1].q, 3)
+
+put "Z" into s.char[1]
+put "Y" after s.line[1].word[1]
+scummvmAssertEqual(s.line[1], "ZlphaY beta")
+delete s.line[1]
+scummvmAssertEqual(s, "gamma")
+
+scummvmAssertEqual(ixWalk([10, 20]), 18)
+scummvmAssertEqual(ixChunk("abc"), "b")
+scummvmAssertEqual(string(ixOldChunk("abc")), "b")
+
+-- A list after a command is still a list
+ixCommand [1, 2], 3
+scummvmAssertEqual(gSeen, 2)
+ixCommand [1]
+scummvmAssertEqual(gSeen, 1)
+scummvmAssertEqual(1.5 + .5, 2.0)
+
+set the scummvmVersion to save

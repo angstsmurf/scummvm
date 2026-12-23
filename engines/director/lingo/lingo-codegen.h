@@ -52,6 +52,7 @@ public:
 	void registerFactory(Common::String &s);
 	Common::String codeDottedObject(const Common::String &name);
 	bool codeDotNodeObject(DotNode *node, Common::String &last);
+	bool codeIndexedObject(IndexNode *node, bool &isProp);
 	void registerMethodVar(const Common::String &name, VarType type = kVarGeneric);
 	void updateLoopJumps(uint nextTargetPos, uint exitTargetPos);
 
@@ -110,6 +111,7 @@ public:
 	virtual bool visitPropPairNode(PropPairNode *node);
 	virtual bool visitFuncNode(FuncNode *node);
 	virtual bool visitDotNode(DotNode *node);
+	virtual bool visitIndexNode(IndexNode *node);
 	virtual bool visitVarNode(VarNode *node);
 	virtual bool visitParensNode(ParensNode *node);
 	virtual bool visitUnaryOpNode(UnaryOpNode *node);

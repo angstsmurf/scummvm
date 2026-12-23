@@ -519,6 +519,24 @@ public:
 		return true;
 	}
 
+	virtual bool visitIndexNode(IndexNode *node) {
+		node->obj->accept(this);
+		ImGui::SameLine();
+		ImGui::Text("[");
+		ImGui::SameLine();
+		for (uint i = 0; i < node->indices->size(); i++) {
+			if (i) {
+				ImGui::Text("..");
+				ImGui::SameLine();
+			}
+			(*node->indices)[i]->accept(this);
+			ImGui::SameLine();
+		}
+		ImGui::Text("]");
+		ImGui::SameLine();
+		return true;
+	}
+
 	virtual bool visitFuncNode(FuncNode *node) {
 		const bool isBuiltin = g_lingo->_builtinCmds.contains(*node->name) || g_lingo->_builtinFuncs.contains(*node->name);
 		const ImVec4 color = (ImVec4)ImColor(isBuiltin ? _state->theme->builtin_color : _state->theme->call_color);

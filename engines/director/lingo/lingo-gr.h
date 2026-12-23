@@ -145,7 +145,9 @@ extern int yydebug;
     tENDIF = 346,                  /* tENDIF  */
     tENDREPEAT = 347,              /* tENDREPEAT  */
     tENDTELL = 348,                /* tENDTELL  */
-    tASSERTERROR = 349             /* tASSERTERROR  */
+    tASSERTERROR = 349,            /* tASSERTERROR  */
+    tINDEX = 350,                  /* tINDEX  */
+    tRANGE = 351                   /* tRANGE  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -169,7 +171,7 @@ union YYSTYPE
 	Director::Node *node;
 	Director::NodeList *nodelist;
 
-#line 173 "engines/director/lingo/lingo-gr.h"
+#line 175 "engines/director/lingo/lingo-gr.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

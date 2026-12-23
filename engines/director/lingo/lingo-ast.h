@@ -59,6 +59,7 @@ struct PropListNode;
 struct PropPairNode;
 struct FuncNode;
 struct DotNode;
+struct IndexNode;
 struct VarNode;
 struct ParensNode;
 struct UnaryOpNode;
@@ -126,6 +127,7 @@ enum NodeType {
 	kPropPairNode,
 	kFuncNode,
 	kDotNode,
+	kIndexNode,
 	kVarNode,
 	kParensNode,
 	kUnaryOpNode,
@@ -198,6 +200,7 @@ public:
 	virtual bool visitPropPairNode(PropPairNode *node) = 0;
 	virtual bool visitFuncNode(FuncNode *node) = 0;
 	virtual bool visitDotNode(DotNode *node) = 0;
+	virtual bool visitIndexNode(IndexNode *node) = 0;
 	virtual bool visitVarNode(VarNode *node) = 0;
 	virtual bool visitParensNode(ParensNode *node) = 0;
 	virtual bool visitUnaryOpNode(UnaryOpNode *node) = 0;
@@ -790,6 +793,25 @@ struct DotNode : ExprNode {
 	}
 	virtual bool accept(NodeVisitor *visitor) {
 		return visitor->visitDotNode(this);
+	}
+};
+
+/* IndexNode */
+
+// D7 brackets: an item of a list, or a chunk of a text. There are two
+// indices for a range of chunks.
+struct IndexNode : ExprNode {
+	Node *obj;
+	NodeList *indices;
+
+	IndexNode(Node *objIn, NodeList *indicesIn)
+		: ExprNode(kIndexNode), obj(objIn), indices(indicesIn) {}
+	virtual ~IndexNode() {
+		delete obj;
+		deleteList(indices);
+	}
+	virtual bool accept(NodeVisitor *visitor) {
+		return visitor->visitIndexNode(this);
 	}
 };
 

@@ -45,6 +45,10 @@ using namespace Director;
 static const char *inputbuffer;
 static uint inputlen;
 
+// Where the last token that can end a value ends, and how many brackets are open
+static uint valueEnd;
+static int bracketDepth;
+
 }
 
 %option noyywrap
@@ -152,6 +156,60 @@ static Common::String *readUntilNewline(const char **ptr) {
 	}
 
 	return res;
+}
+
+static bool isBlank(uint pos) {
+	return inputbuffer[pos] == ' ' || inputbuffer[pos] == '\t' || inputbuffer[pos] == '\xC2' || inputbuffer[pos] == '\xAC';
+}
+
+// Whether the name that ends at pos is the first word of a statement
+static bool startsStatement(uint pos) {
+	while (pos > 0 && (Common::isAlnum(inputbuffer[pos - 1]) || inputbuffer[pos - 1] == '_' || inputbuffer[pos - 1] == '.'))
+		pos--;
+	while (pos > 0 && isBlank(pos - 1))
+		pos--;
+	if (pos == 0 || inputbuffer[pos - 1] == '\n' || inputbuffer[pos - 1] == '\r')
+		return true;
+	return pos > 4 && (!scumm_strnicmp(&inputbuffer[pos - 4], "then", 4) || !scumm_strnicmp(&inputbuffer[pos - 4], "else", 4)) &&
+		!Common::isAlnum(inputbuffer[pos - 5]) && inputbuffer[pos - 5] != '_' && inputbuffer[pos - 5] != '.';
+}
+
+// Whether the bracket at pos is an index of D7, as in vList[2], and not the
+// start of a list. Blanks before it make no difference.
+static bool isIndex(uint pos) {
+	if (g_director->getVersion() < 700)
+		return false;
+
+	uint end = pos;
+	while (end > 0 && isBlank(end - 1))
+		end--;
+	if (end == 0 || end != valueEnd)
+		return false;
+	if (inputbuffer[end - 1] == ')' || inputbuffer[end - 1] == ']' || !startsStatement(end))
+		return true;
+
+	// "vList [2] = 5" sets an item, but "append [2], 5" is a command
+	int depth = 0;
+	bool quoted = false;
+	for (; pos < inputlen && inputbuffer[pos] != '\n' && inputbuffer[pos] != '\r'; pos++) {
+		if (inputbuffer[pos] == '"')
+			quoted = !quoted;
+		else if (!quoted && inputbuffer[pos] == '[')
+			depth++;
+		else if (!quoted && inputbuffer[pos] == ']' && --depth == 0)
+			break;
+	}
+	if (depth || pos >= inputlen)
+		return false;
+	pos++;
+	while (pos < inputlen && isBlank(pos))
+		pos++;
+	return inputbuffer[pos] == '=' || inputbuffer[pos] == '.' || inputbuffer[pos] == '[';
+}
+
+// The range of D7 chunks, as in vText.char[i..j]. Elsewhere dots are junk.
+static bool rangeAllowed() {
+	return bracketDepth > 0 && g_director->getVersion() >= 700;
 }
 
 %}
@@ -290,29 +348,74 @@ xtras		{ count(); return tXTRAS; } // D5
 [=]				{ count(); return tEQ; }
 
 {identifier}		{
+		const char *range = rangeAllowed() ? strstr(yytext, "..") : nullptr;
+		if (range)
+			yyless(range - yytext);
 		count();
 		yylval.s = new Common::String(yytext);
+		valueEnd = g_lingo->_compiler->_bytenumber;
 
 		return tVARID;
 	}
 \.{identifier}	{
-		// Dot syntax of D7 after a call: sprite(7).updateStone(). Any
-		// other dot is skipped, and the name lexed on its own.
+		// Dot syntax of D7 after a call or an index: sprite(7).updateStone(),
+		// vList[2].count. Any other dot is skipped, and the name lexed on
+		// its own.
 		LingoCompiler *compiler = g_lingo->_compiler;
-		bool afterCall = compiler->_bytenumber > 0 && inputbuffer[compiler->_bytenumber - 1] == ')';
+		bool afterCall = compiler->_bytenumber > 0 && (inputbuffer[compiler->_bytenumber - 1] == ')' ||
+			(inputbuffer[compiler->_bytenumber - 1] == ']' && valueEnd == compiler->_bytenumber));
+		const char *range = rangeAllowed() ? strstr(yytext, "..") : nullptr;
+		if (range)
+			yyless(range - yytext);
 		if (g_director->getVersion() < 700 || !afterCall || yytext[yyleng - 1] == '.' || strstr(yytext, "..")) {
 			yyless(1);
 			count();
 		} else {
 			count();
 			yylval.s = new Common::String(yytext + 1);
+			valueEnd = compiler->_bytenumber;
 			return tDOTID;
 		}
 	}
+{constinteger}\.\.	{
+		// "1..3" is a range between brackets, else "1." is a number
+		if (rangeAllowed()) {
+			yyless(yyleng - 2);
+			count();
+			yylval.i = strtol(yytext, NULL, 10);
+			return tINT;
+		}
+		yyless(yyleng - 1);
+		count();
+		yylval.f = atof(yytext);
+		return tFLOAT;
+	}
+\.\.			{
+		if (rangeAllowed()) {
+			count();
+			return tRANGE;
+		}
+		yyless(1);
+		count();
+		yylval.f = atof(yytext);
+		return tFLOAT;
+	}
 {constfloat}	{ count(); yylval.f = atof(yytext); return tFLOAT; }
 {constinteger}	{ count(); yylval.i = strtol(yytext, NULL, 10); return tINT; }
-{operator}		{ count(); return *yytext; }
-{newline}		{ count(); return '\n'; }
+{operator}		{
+		LingoCompiler *compiler = g_lingo->_compiler;
+		bool index = *yytext == '[' && isIndex(compiler->_bytenumber);
+		count();
+		if (*yytext == '[') {
+			bracketDepth++;
+		} else if (*yytext == ']' && bracketDepth > 0) {
+			bracketDepth--;
+		}
+		if (*yytext == ')' || *yytext == ']')
+			valueEnd = compiler->_bytenumber;
+		return index ? (int)tINDEX : *yytext;
+	}
+{newline}		{ count(); bracketDepth = 0; return '\n'; }
 {conststring}	{ count(); yylval.s = cleanupString(&yytext[1]); yylval.s->deleteLastChar(); return tSTRING; }
 .				{ count(); }
 
@@ -326,6 +429,8 @@ int LingoCompiler::parse(const char *code) {
 	inputbuffer = code;
 	_bytenumber = 0;
 	inputlen = strlen(code);
+	valueEnd = 0;
+	bracketDepth = 0;
 
 	_lines[0] = _lines[1] = _lines[2] = code;
 
