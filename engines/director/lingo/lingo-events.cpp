@@ -843,9 +843,11 @@ void Movie::queueInputEvent(LEvent event, int targetId, Common::Point pos) {
 		return;
 	}
 
-	if (event == kEventKeyDown) {
+	if (event == kEventKeyDown || event == kEventKeyUp) {
 		// The event can wait while a handler runs, and more keys can come
 		// in meanwhile. "the key" has to be that of the event being sent.
+		// For a keyUp that is the last key pressed before it, which is not
+		// always the one released (measured in D4 and D5 for Windows).
 		Common::Queue<LingoEvent> queue;
 		for (queueEvent(queue, event, targetId, pos); !queue.empty(); queue.pop()) {
 			LingoEvent &el = queue.front();
