@@ -2762,6 +2762,9 @@ void LB::b_preLoadCast(int nargs) {
 	if (nargs > 0) {
 		g_lingo->_theResult = g_lingo->pop();
 		g_lingo->dropStack(nargs - 1);
+	} else if (g_director->getVersion() >= 500) {
+		// Measured in D5, D8 and D8.5 for Windows
+		g_lingo->_theResult = 1;
 	} else {
 		// D4 for Windows goes on to the last number there is room for
 		Cast *cast = g_director->getCurrentMovie()->getCast();
