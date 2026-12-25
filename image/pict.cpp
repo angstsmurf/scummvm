@@ -101,15 +101,16 @@ void PICTDecoder::o_nop(Common::SeekableReadStream &) {
 }
 
 void PICTDecoder::o_clip(Common::SeekableReadStream &stream) {
-	// Ignore
+	// Only kept for getClipRect()
 	int size = stream.readUint16BE();
 	debugC(3, kDebugLevelGGraphics, "CLIP: size is %d", size);
 	if (size >= 10) {
-		int x1 = stream.readSint16BE();
 		int y1 = stream.readSint16BE();
-		int x2 = stream.readSint16BE();
+		int x1 = stream.readSint16BE();
 		int y2 = stream.readSint16BE();
+		int x2 = stream.readSint16BE();
 		debugC(3, kDebugLevelGGraphics, "CLIP: RECT encountered: %d %d %d %d", x1, y1, x2, y2);
+		_clipRect = (x2 > x1 && y2 > y1) ? Common::Rect(x1, y1, x2, y2) : Common::Rect();
 		stream.skip(size - 10);
 		debugC(3, kDebugLevelGGraphics, "CLIP: skipped %d bytes", size - 10);
 	} else {
@@ -318,6 +319,7 @@ bool PICTDecoder::loadStream(Common::SeekableReadStream &stream) {
 
 	_continueParsing = true;
 	_palette.clear();
+	_surfaceRect = _clipRect = Common::Rect();
 
 	uint16 fileSize = stream.readUint16BE();
 
@@ -453,6 +455,7 @@ void PICTDecoder::unpackBitsRect(Common::SeekableReadStream &stream, bool withPa
 	packBitsData.dstRect.bottom = stream.readUint16BE();
 	packBitsData.dstRect.right = stream.readUint16BE();
 	packBitsData.mode = stream.readUint16BE();
+	_surfaceRect = packBitsData.dstRect;
 
 	uint16 width = packBitsData.srcRect.width();
 	uint16 height = packBitsData.srcRect.height();

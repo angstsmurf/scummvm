@@ -65,6 +65,16 @@ public:
 	const Graphics::Surface *getSurface() const override { return _outputSurface; }
 	const Graphics::Palette &getPalette() const override { return _palette; }
 
+	/** The frame of the picture, which QuickDraw maps to the box it is drawn in. */
+	const Common::Rect &getFrame() const { return _imageRect; }
+	/**
+	 * Where the surface goes in the coordinates of the frame. Empty if the
+	 * surface is as large as the frame.
+	 */
+	const Common::Rect &getSurfaceRect() const { return _surfaceRect; }
+	/** The box outside of which QuickDraw does not draw. Empty if there is none. */
+	const Common::Rect &getClipRect() const { return _clipRect; }
+
 	struct PixMap {
 		uint32 baseAddr;
 		uint16 rowBytes;
@@ -88,6 +98,8 @@ public:
 
 private:
 	Common::Rect _imageRect;
+	Common::Rect _surfaceRect;
+	Common::Rect _clipRect;
 	Graphics::Palette _palette;
 	byte _penPattern[8];
 	Common::Point _currentPenPosition;
