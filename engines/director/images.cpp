@@ -205,17 +205,16 @@ bool BITDDecoder::loadStream(Common::SeekableReadStream &stream) {
 	int x = 0, y = 0;
 
 	Common::Array<byte> pixels;
-	// Unpacking bodges for D3 and below
 	bool skipCompression = false;
 	uint32 bytesNeed = _pitch * _surface->h;
-	if (_bitsPerPixel != 1) {
-		if (_version < kFileVer300) {
-			bytesNeed = _surface->w * _surface->h * _bitsPerPixel / 8;
-			skipCompression = stream.size() >= bytesNeed;
-		} else if (_version < kFileVer400) {
-			bytesNeed = _surface->w * _surface->h * _bitsPerPixel / 8;
-			skipCompression = stream.size() == bytesNeed;
-		}
+	if (_version >= kFileVer300 && _version < kFileVer400) {
+		// D3 only unpacks data that is at least 16 bytes smaller than the
+		// padded rows (0x3f7ea in the L-Zone projector)
+		skipCompression = stream.size() + 16 > bytesNeed;
+	} else if (_version < kFileVer300 && _bitsPerPixel != 1) {
+		// Unpacking bodge for D2 and below
+		bytesNeed = _surface->w * _surface->h * _bitsPerPixel / 8;
+		skipCompression = stream.size() >= bytesNeed;
 	}
 	skipCompression |= (stream.size() == bytesNeed);
 
@@ -228,11 +227,7 @@ bool BITDDecoder::loadStream(Common::SeekableReadStream &stream) {
 		}
 	} else {
 		while (!stream.eos()) {
-			// TODO: D3 32-bit bitmap casts seem to just be ARGB pixels in a row and not RLE.
-			// Determine how to distinguish these different types. Maybe stage version.
-			// for D4, 32-bit bitmap is RLE, and the encoding format is every line contains the a? r g b at the same line of the original image.
-			// i.e. for every line, we shall combine 4 parts to create the original image.
-			if (_bitsPerPixel == 32 && _version < kFileVer400) {
+			if (_bitsPerPixel == 32 && _version < kFileVer300) {
 				int data = stream.readByte();
 				pixels.push_back(data);
 			} else {
@@ -279,6 +274,11 @@ bool BITDDecoder::loadStream(Common::SeekableReadStream &stream) {
 
 	uint32 color;
 
+	// D4+ packs 16- and 32-bit rows as one plane of bytes after the other. D3
+	// packs the plain pixels (School World demo; 0x3f6f0 in the L-Zone
+	// projector only unpacks), and data that is not packed is always plain.
+	const bool isPlanar = !skipCompression && _version >= kFileVer400;
+
 	// D4+ 32-bit rows hold an alpha plane before the colour planes
 	bool hasAlpha = false;
 	if (_bitsPerPixel == 32 && _version >= kFileVer400 && pixels.size() > 0) {
@@ -318,7 +318,7 @@ bool BITDDecoder::loadStream(Common::SeekableReadStream &stream) {
 					break;
 
 				case 16:
-					if (skipCompression) {
+					if (!isPlanar) {
 						color = (pixels[((y * _surface->w) * 2) + x * 2]) << 8 |
 							(pixels[((y * _surface->w) * 2) + x * 2 + 1]);
 					} else {
@@ -330,9 +330,7 @@ bool BITDDecoder::loadStream(Common::SeekableReadStream &stream) {
 					break;
 
 				case 32:
-					// if we have the issue in D3 32bpp images, then the way to fix it should be the same as 16bpp images.
-					// check the code above, there is different behaviour between in D4 and D3. Currently we are only using D4.
-					if (skipCompression) {
+					if (!isPlanar) {
 						color = pixels[(((y * _surface->w * 4)) + (x * 4 + 1))] << 16 |
 							pixels[(((y * _surface->w * 4)) + (x * 4 + 2))] << 8 |
 							pixels[(((y * _surface->w * 4)) + (x * 4 + 3))];
@@ -343,7 +341,7 @@ bool BITDDecoder::loadStream(Common::SeekableReadStream &stream) {
 					}
 					*((uint32 *)_surface->getBasePtr(x, y)) = (color << 8) | 0xff;
 					if (_alpha) {
-						byte a = skipCompression ? pixels[(y * _surface->w * 4) + x * 4] : pixels[(y * _surface->w * 4) + x];
+						byte a = isPlanar ? pixels[(y * _surface->w * 4) + x] : pixels[(y * _surface->w * 4) + x * 4];
 						*((byte *)_alpha->getBasePtr(x, y)) = a;
 						hasAlpha |= (a != 0xff);
 					}
@@ -367,7 +365,238 @@ bool BITDDecoder::loadStream(Common::SeekableReadStream &stream) {
 	return true;
 }
 
-void copyStretchImg(const Graphics::Surface *srcSurface, Graphics::Surface *targetSurface, const Common::Rect &srcRect, const Common::Rect &targetRect, const byte *pal) {
+// Finds the source pixels that each pixel of a row stands for, like StretchBits
+// of black and white QuickDraw (Mac SE ROM 0x417caa)
+static void getQuickDrawColumns(Common::Array<Common::Array<int> > &sources, int from, int to) {
+	sources.resize(to);
+	if (to < from) {
+		const uint32 step = (to << 16) / from;
+		for (int i = 0; i < from; i++) {
+			const int target = (step / 2 + i * step) >> 16;
+			if (target < to)
+				sources[target].push_back(i);
+		}
+		return;
+	}
+
+	const uint32 step = ((uint32)from << 16) / to;
+	for (int i = 0; i < to; i++) {
+		int source;
+		if (to % from == 0)
+			source = i / (to / from);
+		else if (step == 0xaaaa) // 2:3 has a table of its own
+			source = i / 3 * 2 + (i % 3 ? 1 : 0);
+		else
+			source = (step / 2 + i * step) >> 16;
+		sources[i].push_back(MIN(source, from - 1));
+	}
+}
+
+// The same for the rows (0x417a4e)
+static void getQuickDrawRows(Common::Array<Common::Array<int> > &sources, int from, int to) {
+	sources.resize(to);
+	int error = -(from / 2);
+	int source = 0;
+	for (int i = 0; i < to; i++) {
+		if (i > 0 && error >= 0) {
+			sources[i] = sources[i - 1];
+		} else {
+			do {
+				if (source < from)
+					sources[i].push_back(source);
+				source++;
+				error += to;
+			} while (error <= 0 && source < from);
+		}
+		error -= from;
+	}
+}
+
+// Scales a picture like QuickDraw. Where it gets smaller, a black and white
+// pixel is black if any of those it stands for is, and a colored one gets the
+// highest palette index. Measured with 1-bit and 8-bit pictures on an 8-bit
+// screen in Director 4.0.4 for Mac. With more colors it is not checked.
+Graphics::Surface *scaleQuickDraw(const Graphics::Surface &src, int width, int height) {
+	Graphics::Surface *target = new Graphics::Surface();
+	target->create(width, height, src.format);
+
+	Common::Array<Common::Array<int> > columns, rows;
+	getQuickDrawColumns(columns, src.w, width);
+	getQuickDrawRows(rows, src.h, height);
+
+	// Black has all bits set in a palette, and none in true color
+	const bool indexed = src.format.bytesPerPixel == 1;
+
+	for (int y = 0; y < height; y++) {
+		for (int x = 0; x < width; x++) {
+			uint32 color = indexed ? 0 : 0xffffffff;
+			for (uint j = 0; j < rows[y].size(); j++) {
+				for (uint i = 0; i < columns[x].size(); i++) {
+					const uint32 pixel = src.getPixel(columns[x][i], rows[y][j]);
+					color = indexed ? MAX(color, pixel) : color & pixel;
+				}
+			}
+			target->setPixel(x, y, color);
+		}
+	}
+
+	return target;
+}
+
+// Up to D6, the Mac players leave the scaling to QuickDraw
+bool scalesLikeQuickDraw() {
+	return g_director->getPlatform() == Common::kPlatformMacintosh && g_director->getVersion() < 700;
+}
+
+// The first Mac players also scale mattes and masks with it
+bool usesQuickDrawScaling() {
+	return g_director->getPlatform() == Common::kPlatformMacintosh && g_director->getVersion() < 200;
+}
+
+// One axis of QuickDraw's MapPt
+int mapQuickDraw(int offset, int srcSize, int destSize) {
+	if (srcSize == destSize)
+		return offset;
+	int scaled = (ABS(offset) * destSize + srcSize / 2) / srcSize;
+	return offset < 0 ? -scaled : scaled;
+}
+
+// The place of a part of a picture when the whole is stretched. The edges are
+// truncated on Windows (T_MASK01 in Win D4 and D5) and rounded on the Mac,
+// like registration points.
+Common::Rect mapStretchedRect(const Common::Rect &rect, const Common::Rect &from, int width, int height) {
+	const int l = rect.left - from.left, t = rect.top - from.top, r = rect.right - from.left, b = rect.bottom - from.top;
+	const int w = MAX<int>(1, from.width()), h = MAX<int>(1, from.height());
+	Common::Rect result;
+	if (g_director->getPlatform() == Common::kPlatformMacintosh)
+		result = Common::Rect(mapQuickDraw(l, w, width), mapQuickDraw(t, h, height), mapQuickDraw(r, w, width), mapQuickDraw(b, h, height));
+	else
+		result = Common::Rect(l * width / w, t * height / h, r * width / w, b * height / h);
+	return result;
+}
+
+// The average of some pixels, each component rounded down
+static uint32 averagePixels(const Graphics::Surface &src, const uint32 *pixels, int count) {
+	bool same = true;
+	for (int i = 1; i < count && same; i++)
+		same = pixels[i] == pixels[0];
+	if (same)
+		return pixels[0];
+
+	const bool indexed = src.format.bytesPerPixel == 1;
+	const byte *palette = g_director->getPalette();
+	uint32 sumR = 0, sumG = 0, sumB = 0;
+	for (int i = 0; i < count; i++) {
+		byte r, g, b;
+		if (indexed) {
+			r = palette[pixels[i] * 3];
+			g = palette[pixels[i] * 3 + 1];
+			b = palette[pixels[i] * 3 + 2];
+		} else {
+			src.format.colorToRGB(pixels[i], r, g, b);
+		}
+		sumR += r;
+		sumG += g;
+		sumB += b;
+	}
+	if (indexed)
+		return g_director->findBlendColor(sumR / count, sumG / count, sumB / count);
+	return src.format.RGBToColor(sumR / count, sumG / count, sumB / count);
+}
+
+// The source columns of each target column: from first[x] up to first[x + 1].
+// Before D7 it is the source that looks for its target.
+static void getDirectorColumns(Common::Array<int> &first, int from, int to, bool merge) {
+	const bool isD7 = g_director->getVersion() >= 700;
+	first.resize(to + 1);
+	for (int x = 0; x <= to; x++)
+		first[x] = (x * from + (merge && !isD7 ? to - 1 : 0)) / to;
+}
+
+// Scales a matte (0 outside, 0xff inside) like a 1-bit picture before D7: rows
+// are dropped, and a column that is partly inside gets a value in between.
+// See DirectorPlotData::inkBlitSurface() for what that does.
+Graphics::Surface *scaleMatteColumns(const Graphics::Surface &src, int width, int height) {
+	const bool merge = width < src.w;
+	Common::Array<int> first;
+	getDirectorColumns(first, src.w, width, merge);
+
+	Graphics::Surface *target = new Graphics::Surface();
+	target->create(width, height, src.format);
+	for (int y = 0; y < height; y++) {
+		const byte *row = (const byte *)src.getBasePtr(0, y * src.h / height);
+		byte *dst = (byte *)target->getBasePtr(0, y);
+		for (int x = 0; x < width; x++) {
+			const int count = merge ? first[x + 1] - first[x] : 1;
+			int outside = 0;
+			for (int i = 0; i < count; i++)
+				outside += row[first[x] + i] ? 0 : 0xff;
+			dst[x] = 0xff - outside / count;
+		}
+	}
+	return target;
+}
+
+// Scales like Director, which does this itself instead of leaving it to the
+// system. Measured in Win D4, D5, D6 and D7 (T_STRC01, T_STRC02), and checked
+// against the code of D6 (0x4cdac3, 0x4cf84e, 0x4cf1ba, 0x4cf5b3).
+//
+// A pixel of the target takes the source pixel at its top left. The mode says
+// what happens to the surplus pixels when the picture gets smaller. The key has
+// the palette indices of the picture, if src is converted already.
+Graphics::Surface *scaleDirector(const Graphics::Surface &src, int width, int height, StretchMode mode, const Graphics::Surface *key) {
+	const bool mergeColumns = mode != kStretchNearest && width < src.w;
+	const bool mergeRows = (mode == kStretchAverage || mode == kStretchHighestAverage) && height < src.h;
+	const bool highest = mode == kStretchHighest || mode == kStretchHighestAverage;
+	const Graphics::Surface &keys = key ? *key : src;
+
+	Common::Array<int> first;
+	getDirectorColumns(first, src.w, width, mergeColumns);
+
+	Common::Array<uint32> pixels(MAX(src.w, src.h));
+	Graphics::Surface columns;
+	columns.create(width, mergeRows ? src.h : height, src.format);
+	for (int y = 0; y < columns.h; y++) {
+		const int srcY = mergeRows ? y : y * src.h / height;
+		for (int x = 0; x < width; x++) {
+			int column = first[x];
+			if (mergeColumns && highest) {
+				for (int i = column + 1; i < first[x + 1]; i++) {
+					if (keys.getPixel(i, srcY) > keys.getPixel(column, srcY))
+						column = i;
+				}
+			} else if (mergeColumns) {
+				const int count = first[x + 1] - column;
+				for (int i = 0; i < count; i++)
+					pixels[i] = src.getPixel(column + i, srcY);
+				columns.setPixel(x, y, averagePixels(src, pixels.data(), count));
+				continue;
+			}
+			columns.setPixel(x, y, src.getPixel(column, srcY));
+		}
+	}
+
+	Graphics::Surface *target = new Graphics::Surface();
+	if (!mergeRows) {
+		target->copyFrom(columns);
+		columns.free();
+		return target;
+	}
+
+	target->create(width, height, src.format);
+	for (int y = 0; y < height; y++) {
+		const int from = y * src.h / height, count = (y + 1) * src.h / height - from;
+		for (int x = 0; x < width; x++) {
+			for (int i = 0; i < count; i++)
+				pixels[i] = columns.getPixel(x, from + i);
+			target->setPixel(x, y, averagePixels(src, pixels.data(), count));
+		}
+	}
+	columns.free();
+	return target;
+}
+
+void copyStretchImg(const Graphics::Surface *srcSurface, Graphics::Surface *targetSurface, const Common::Rect &srcRect, const Common::Rect &targetRect, const byte *pal, StretchMode mode, const Graphics::Surface *key) {
 	if (!(srcSurface) || !(targetSurface))
 		return;
 	if ((srcSurface->h <= 0) || (srcSurface->w <= 0)) {
@@ -387,9 +616,13 @@ void copyStretchImg(const Graphics::Surface *srcSurface, Graphics::Surface *targ
 	if (srcSurface->format != g_director->_wm->_pixelformat) {
 		temp1 = srcSurface->convertTo(g_director->_wm->_pixelformat, g_director->_wm->getPalette(), g_director->_wm->getPaletteSize(), g_director->_wm->getPalette(), g_director->_wm->getPaletteSize());
 	}
-	// Nearest-neighbour scale source surface to target dimensions (if required)
+	// Scale source surface to target dimensions (if required)
 	if (targetRect.width() != srcRect.width() || targetRect.height() != srcRect.height()) {
-		temp2 = (temp1 ? temp1 : srcSurface)->scale(targetRect.width(), targetRect.height(), false);
+		const Graphics::Surface *source = temp1 ? temp1 : srcSurface;
+		if (scalesLikeQuickDraw())
+			temp2 = scaleQuickDraw(*source, targetRect.width(), targetRect.height());
+		else
+			temp2 = scaleDirector(*source, targetRect.width(), targetRect.height(), mode, key);
 	}
 	targetSurface->copyFrom(*(temp2 ? temp2 : (temp1 ? temp1 : srcSurface)));
 	if (temp1) {

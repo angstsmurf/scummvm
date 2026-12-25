@@ -54,6 +54,7 @@ enum {
 	kMacThumbLeft = 32,
 	kMacThumbRight = 44,	// from the right edge of the bar
 	kMacCapWidth = 38,
+	kMacButtonWidth = 15,
 	kMacButtonsLeft = 31,	// end of the two left buttons
 	kMacButtonsRight = 31,	// start of the two right ones, from the right
 	kMinBarWidth = 2 * kMacCapWidth + kMacThumbWidth,
@@ -315,7 +316,7 @@ static void fill(Graphics::ManagedSurface *target, int left, int top, int right,
 
 // The video of a sprite that has a control bar
 DigitalVideoCastMember *VideoControllers::getVideo(Channel *channel) {
-	if (g_director->getVersion() < 400 || !channel->_visible || channel->_hideFromStage || !channel->isActiveVideo())
+	if (g_director->getVersion() < 300 || !channel->_visible || channel->_hideFromStage || !channel->isActiveVideo())
 		return nullptr;
 
 	DigitalVideoCastMember *video = (DigitalVideoCastMember *)channel->_sprite->_cast;
@@ -330,6 +331,12 @@ bool VideoControllers::windowsLook() {
 	return g_director->getPlatform() == Common::kPlatformWindows && g_director->getVersion() < 600;
 }
 
+// A movie without sound has no speaker button, and the rest of the left side
+// moves to its place. Checked with QuickTime 2.1 for Mac, not for Windows.
+int VideoControllers::getMissingSpeakerWidth(DigitalVideoCastMember *video) {
+	return !windowsLook() && !video->_video->getAudioTrackCount() ? kMacButtonWidth : 0;
+}
+
 // The bar comes below the picture. A movie with only sound has no picture,
 // so there it starts at the top of the sprite.
 Common::Rect VideoControllers::getBarRect(Channel *channel) {
@@ -340,14 +347,16 @@ Common::Rect VideoControllers::getBarRect(Channel *channel) {
 	return Common::Rect(bbox.left, top, MAX<int>(bbox.right, bbox.left + kMinBarWidth), top + height);
 }
 
-VideoControllers::Part VideoControllers::getPart(const Common::Rect &bar, const Common::Point &pos) {
+VideoControllers::Part VideoControllers::getPart(Channel *channel, const Common::Point &pos) {
+	Common::Rect bar = getBarRect(channel);
 	if (!bar.contains(pos))
 		return kPartNone;
 
-	int button = windowsLook() ? kWinButtonWidth : 15;
-	int x = pos.x - bar.left;
+	int button = windowsLook() ? kWinButtonWidth : kMacButtonWidth;
+	int missingSpeaker = getMissingSpeakerWidth((DigitalVideoCastMember *)channel->_sprite->_cast);
+	int x = pos.x - bar.left + missingSpeaker;
 	int right = bar.right - 1 - pos.x;
-	if (x <= button)
+	if (x <= button && !missingSpeaker)
 		return kPartSpeaker;
 	if (x <= 2 * button)
 		return kPartPlay;
@@ -359,12 +368,12 @@ VideoControllers::Part VideoControllers::getPart(const Common::Rect &bar, const 
 }
 
 // The first and last position of the thumb's left edge
-static void getThumbRange(bool windows, int width, int &first, int &last) {
+static void getThumbRange(bool windows, int width, int missingSpeaker, int &first, int &last) {
 	if (windows) {
 		first = kWinTrackLeft - 1 - kWinThumbWidth / 2;
 		last = width - kWinTrackRight + 1 - kWinThumbWidth / 2;
 	} else {
-		first = kMacThumbLeft;
+		first = kMacThumbLeft - missingSpeaker;
 		last = width - kMacThumbRight;
 	}
 }
@@ -380,7 +389,8 @@ VideoControllers::Bar VideoControllers::getBar(uint channelId) {
 	bar.pressed = _pressedChannel == channelId ? _pressedPart : kPartNone;
 
 	int first, last;
-	getThumbRange(windowsLook(), bar.rect.width(), first, last);
+	bar.missingSpeaker = getMissingSpeakerWidth(video);
+	getThumbRange(windowsLook(), bar.rect.width(), bar.missingSpeaker, first, last);
 	uint duration = video->getMovieTotalTimeMillis();
 	uint time = MIN<uint>(video->_video->getTime(), duration);
 	bar.thumb = duration ? first + (int)((uint64)time * (last - first) / duration) : first;
@@ -521,11 +531,15 @@ void VideoControllers::drawWindowsBar(Graphics::ManagedSurface *target, const Ba
 void VideoControllers::drawMacBar(Graphics::ManagedSurface *target, const Bar &bar) {
 	const Common::Rect &r = bar.rect;
 	for (int row = 0; row < kMacBarHeight; row++)
-		fill(target, r.left + kMacCapWidth, r.top + row, r.right - kMacCapWidth, r.top + row + 1, macLeft[row][kMacCapWidth - 1]);
-	drawArt(target, r.left, r.top, macLeft, ARRAYSIZE(macLeft));
+		fill(target, r.left + kMacCapWidth - bar.missingSpeaker, r.top + row, r.right - kMacCapWidth, r.top + row + 1, macLeft[row][kMacCapWidth - 1]);
+	const char *left[ARRAYSIZE(macLeft)];
+	for (int row = 0; row < ARRAYSIZE(macLeft); row++)
+		left[row] = macLeft[row] + bar.missingSpeaker;
+	drawArt(target, r.left, r.top, left, ARRAYSIZE(left));
+	fill(target, r.left, r.top, r.left + 1, r.bottom, '.');
 	drawArt(target, r.right - kMacCapWidth, r.top, macRight, ARRAYSIZE(macRight));
 	if (!bar.playing)
-		drawArt(target, r.left + 19, r.top + 4, macPlay, ARRAYSIZE(macPlay));
+		drawArt(target, r.left + 19 - bar.missingSpeaker, r.top + 4, macPlay, ARRAYSIZE(macPlay));
 	drawArt(target, r.left + bar.thumb, r.top, macThumb, ARRAYSIZE(macThumb));
 }
 
@@ -592,7 +606,7 @@ void VideoControllers::drag(const Common::Point &pos) {
 			return;
 		}
 		int first, last;
-		getThumbRange(windowsLook(), bar.width(), first, last);
+		getThumbRange(windowsLook(), bar.width(), getMissingSpeakerWidth(video), first, last);
 		int thumb = pos.x - bar.left - 2 - (windowsLook() ? kWinThumbWidth : kMacThumbWidth) / 2;
 		thumb = CLIP(thumb, first, last);
 		video->seekToMillis((uint)((uint64)video->getMovieTotalTimeMillis() * (thumb - first) / (last - first)));
@@ -613,9 +627,13 @@ void VideoControllers::release(const Common::Point &pos) {
 	Part part = _pressedPart;
 
 	_pressedPart = kPartNone;
-	if (part == kPartPlay && getPart(getBarRect(channel), pos) == kPartPlay)
+	if (part == kPartPlay && getPart(channel, pos) == kPartPlay) {
+		// The play button starts a movie that has ended from the beginning. From
+		// D4 on so does the movieRate, but not in D3: checked in D3 for Mac.
+		if (_oldRate == 0.0 && g_director->getVersion() < 400 && video->endOfVideo())
+			video->seekToMillis(0);
 		video->setMovieRate(_oldRate == 0.0 ? 1.0 : 0.0);
-	else if (part == kPartSlider && _oldRate != 0.0)
+	} else if (part == kPartSlider && _oldRate != 0.0)
 		video->setMovieRate(_oldRate);
 }
 
@@ -632,7 +650,7 @@ bool VideoControllers::processEvent(const Common::Event &event) {
 		for (int i = (int)score->_channels.size() - 1; i > 0; i--) {
 			if (!getVideo(score->_channels[i]))
 				continue;
-			Part part = getPart(getBarRect(score->_channels[i]), event.mouse);
+			Part part = getPart(score->_channels[i], event.mouse);
 			if (part == kPartNone)
 				continue;
 			press(i, part, event.mouse);

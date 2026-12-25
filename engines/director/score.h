@@ -52,6 +52,7 @@ struct Resource;
 class Cursor;
 class Channel;
 class Sprite;
+struct PaletteV4;
 class TextCastMember;
 class CastMember;
 class AudioDecoder;
@@ -103,6 +104,7 @@ public:
 	void processQueuedInput();
 	bool hasQueuedInput();
 	void redrawActiveField();
+	void trackFieldScrollBar();
 	void stopPlay();
 	void setDelay(uint32 ticks);
 
@@ -112,11 +114,16 @@ public:
 	uint16 getFramesNum() { return _numFrames; }
 
 	void setPuppetTempo(int16 puppetTempo);
+	bool hasPendingPuppetTempo() const { return _puppetTempo != 0; }
 	void setFrameRate(int16 frameRate);
 	void updateStageTempo();
+	void waitInUpdateStage(uint32 startTime);
+	void waitInGo(uint32 startTime);
+	void finishGo();
 
 	CastMemberID getCurrentPalette();
 	CastMemberID getFirstPalette();
+	const PaletteV4 *peekFirstPalette() const;
 	bool hasPuppetPalette();
 	bool controlsPalette();
 	bool scorePaletteActive();
@@ -166,6 +173,8 @@ public:
 	void renderFrame(uint16 frameId, RenderMode mode = kRenderModeNormal, bool sound1Changed = true, bool sound2Changed = true);
 	void incrementFilmLoops();
 	void updateSprites(RenderMode mode = kRenderModeNormal, bool withClean = false);
+	int getPaletteFadeFrames() const;
+	const byte *getPlainFadePalette() const;
 	bool renderPrePaletteCycle(RenderMode mode = kRenderModeNormal);
 	void setLastPalette();
 	bool isPaletteColorCycling();
@@ -177,6 +186,8 @@ public:
 
 	void invalidateRectsForMember(CastMember *member);
 
+	void stopSoundsForPause();
+	void restartSoundsAfterPause();
 	void playSoundChannel(bool puppetOnly, bool sound1Changed = true, bool sound2Changed = true);
 
 	Common::String formatChannelInfo();
@@ -192,7 +203,9 @@ public:
 	Datum createScriptInstance(BehaviorElement *behavior, int spriteNum = 0);
 
 	// D4+: a key, or a click Lingo hasn't handled yet, ends a wait for a click
-	bool keyEndsClickWait() const { return _version >= kFileVer400; }
+	bool keyEndsClickWait() const { return _version >= kFileVer200; }
+	void inputEndsWait(bool isKey);
+	bool inputEndsSoundWait(bool isKey) const;
 
 	bool spriteRectsFollowLingo();
 
@@ -231,6 +244,7 @@ private:
 	bool perFrameHookDue() const;
 	void updateNextFrameTime();
 	void update();
+	void showVideoWorksWindow();
 	friend class MovieCastMember;	// runs a go of the host for its linked movie
 	void playQueuedSound();
 
@@ -315,13 +329,14 @@ public:
 	Common::Array<CastMemberID> _linkedMoviesPlaying;
 	uint32 _nextFrameDelay;
 	LingoState *_startMovieState; // startMovie handler frozen by a go
-	int _lastTempo;
+	bool _restoreScoreTempo; // take the last rate in the score for the next frame
 	Common::Array<uint> _tempoSnapshots; // frames, see keepTempoAfterJump()
 	int _waitForChannel;
 	int _waitForChannelCue;
 	int _waitForVideoChannel;
 	bool _waitForClick;
 	bool _waitForClickCursor;
+	bool _waitRestarted; // by an updateStage in D5
 	bool _cursorDirty;
 	bool _activeFade;
 	bool _exitFrameCalled;
@@ -329,6 +344,7 @@ public:
 	Cursor _defaultCursor;
 	CursorRef _currentCursor;
 	bool _skipTransition;
+	bool _soundsStoppedByPause = false;
 	bool _frameDrawPending;	// frame entered while "the updateLock" was set
 	bool _skipIdle;
 	bool _idleWentToFrame;

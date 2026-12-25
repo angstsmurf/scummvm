@@ -178,7 +178,7 @@ void Window::stepTransition(TransParams &t, int step) {
 // _keyHeldByLingo instead. In the D5 projector, such a key ends the
 // transition at the first check.
 // The input that stays queued for Lingo while a transition plays
-static bool isQueuedInputEvent(const Common::Event &event) {
+bool Window::isQueuedInputEvent(const Common::Event &event) {
 	return Common::isMouseEvent(event) || event.type == Common::EVENT_KEYDOWN || event.type == Common::EVENT_KEYUP;
 }
 
@@ -870,31 +870,32 @@ void Window::dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::Man
 	case kTransDissolveBitsFast:
 	case kTransDissolveBits:
 		singleCells = true;
-		if (t.chunkSize >= 32) {
-			w = (w + 3) >> 2;
-			t.xStepSize = 4;
-		} else if (t.chunkSize >= 16) {
-			w = (w + 1) >> 1;
-			t.xStepSize = 2;
-		} else if (t.chunkSize >= 8) {
-			t.xStepSize = 1;
-		} else if (t.chunkSize >= 4) {
-			w <<= 1;
-			t.xStepSize = -2;
-			pixmask[0] = 0x0f;
-			pixmask[1] = 0xf0;
-		} else if (t.chunkSize >= 2) {
-			w <<= 2;
-			t.xStepSize = -4;
+		{
+			// The cells are 1 to 32 bits of screen memory wide, so their size in pixels depends
+			// on the depth of the screen. Movies can change that on the Mac (OVWD 104 in Director
+			// 3.0). BOB switches to black and white, where even the smallest cell is a whole pixel.
+			uint depth = 8;
+			if (g_director->getPlatform() == Common::kPlatformMacintosh &&
+					(g_director->_colorDepth == 1 || g_director->_colorDepth == 2 || g_director->_colorDepth == 4))
+				depth = g_director->_colorDepth;
 
-			for (int i = 0; i < 4; i++)
-				pixmask[i] = 0x3 << (i * 2);
-		} else {
-			w <<= 3;
-			t.xStepSize = -8;
+			uint cellBits = 1;
+			while (cellBits < 32 && cellBits * 2 <= (uint)t.chunkSize)
+				cellBits *= 2;
 
-			for (int i = 0; i < 8; i++)
-				pixmask[i] = 1 << i;
+			if (cellBits >= depth) {
+				t.xStepSize = cellBits / depth;
+				w = (w + t.xStepSize - 1) / t.xStepSize;
+			} else {
+				uint cellsPerPixel = depth / cellBits;
+				w *= cellsPerPixel;
+				t.xStepSize = -(int)cellsPerPixel;
+
+				// Repeat the mask of a shallow pixel over the whole byte
+				uint repeat = 0xff / ((1 << depth) - 1);
+				for (uint i = 0; i < cellsPerPixel; i++)
+					pixmask[i] = (((1 << cellBits) - 1) << (i * cellBits)) * repeat;
+			}
 		}
 		break;
 

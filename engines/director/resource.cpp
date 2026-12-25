@@ -28,10 +28,13 @@
 #include "common/memstream.h"
 #include "common/bufferedstream.h"
 #include "common/substream.h"
+#include "common/translation.h"
 #include "common/formats/winexe.h"
 #include "director/detection.h"
 #include "director/types.h"
 #include "graphics/wincursor.h"
+#include "gui/chooser.h"
+#include "gui/message.h"
 
 #include "director/director.h"
 #include "director/archive.h"
@@ -50,6 +53,38 @@ Archive *DirectorEngine::createArchive() {
 		return new RIFFArchive();
 	}
 	return new RIFXArchive();
+}
+
+// The free MacroMind Player 3.x has no Lingo: Director's runtime switches it on
+// only if there is a CODE resource named "TOUR" (3.1.1, 0x334b6), which a
+// projector has and the player lacks. Scripts in the movies it plays do nothing
+// (seen in A Silly Noisy House's sampler).
+static bool isPlayerWithoutLingo(const Common::Path &path, bool &isApplication) {
+	isApplication = false;
+	Common::MacResManager resources;
+	if (path.empty() || !resources.open(path) || !resources.hasResFork())
+		return false;
+
+	bool hasPlayer = false, hasLingo = false;
+	const uint32 tag = MKTAG('C', 'O', 'D', 'E');
+	for (auto &id : resources.getResIDArray(tag)) {
+		isApplication = true;
+		const Common::String name = resources.getResName(tag, id);
+		hasPlayer |= name.equalsIgnoreCase("PLAYER");
+		hasLingo |= name.equalsIgnoreCase("TOUR");
+	}
+	return hasPlayer && !hasLingo;
+}
+
+static bool playsWithoutLingo(const Common::Path &programPath) {
+	if (g_director->getPlatform() != Common::kPlatformMacintosh || g_director->getVersion() < 300 || g_director->getVersion() >= 400)
+		return false;
+
+	bool isApplication;
+	if (isPlayerWithoutLingo(programPath, isApplication))
+		return true;
+	// A movie on its own, which a HyperCard stack opened in the player next to it
+	return !isApplication && isPlayerWithoutLingo(findPath(Common::Path("MacroMind Player")), isApplication);
 }
 
 Common::Error Window::loadInitialMovie() {
@@ -74,6 +109,12 @@ Common::Error Window::loadInitialMovie() {
 		return Common::kNoGameDataFoundError;
 	}
 	g_director->setMainArchive(mainArchive);
+
+	Common::String programName = _vm->getRawEXEName();
+	g_director->_lingoDisabled = _vm->getGameGID() != GID_TESTALL &&
+		playsWithoutLingo(programName.empty() ? path : findPath(programName));
+	if (g_director->_lingoDisabled)
+		debugC(1, kDebugLoading, "Window::loadInitialMovie: The MacroMind Player has no Lingo, scripts are ignored");
 
 	// A start movie stands in for the projector, but the projector's
 	// resource fork still supplies its fonts and XLibs
@@ -148,6 +189,16 @@ Common::Error Window::loadInitialMovie() {
 	if (!embeddedMovieName.empty())
 		_currentMovie->setMacName(embeddedMovieName);
 	_currentMovie->getScore()->_skipTransition = true;
+	// The player has no movie of its own, so step() goes on to ask for one
+	if (_isVideoWorksPlayer)
+		_currentMovie->getScore()->_playState = kPlayStopped;
+	// A 1985 movie without the player on the disk, like the Shatter demo's, was
+	// opened in one the user had: it plays once, and then the player asks for
+	// the next movie
+	Common::MacFinderInfo info;
+	if (g_director->getPlatform() == Common::kPlatformMacintosh && g_director->getStartMovie().startMovie.empty() &&
+			Common::MacResManager::getFileFinderInfo(path, info) && info.type == MKTAG('V', 'W', 'S', 'C'))
+		_isVideoWorksPlayer = true;
 	// XLibs are usually loaded in the initial movie.
 	// These may not be present if a --start-movie is specified, so
 	// we sometimes need to load them manually.
@@ -158,7 +209,99 @@ Common::Error Window::loadInitialMovie() {
 	return Common::kNoError;
 }
 
+// Whether the current movie is one of the player's list, and something else
+// than starting it again has to happen at its end. Any other movie, opened from
+// Lingo, loops as usual.
+bool Window::isPlayingMovieList() const {
+	return (_movieListSize > 1 || (_movieListSize == 1 && !_movieListRepeats)) && _currentMovie && _currentMovie->getArchive() &&
+		_currentMovie->getArchive()->getPathName() == _movieListPath;
+}
+
+// VWst 0 of a player has its settings (D3 0x10886, 0x132a8):
+//   byte 0: start again after the last movie
+//   byte 1: sound on
+//   byte 2: resize the stage when a movie loads
+//   byte 3: switch the monitor to the movie's colour depth
+//   byte 4: 0 if the movies are in the player's file, otherwise STR# 0 has the
+//           names of their files
+//   byte 5: ignore "wait for click"
+//   word 6: number of movies
+//   byte 10: when memory is short, 1: play what fits, 2: load frame by frame,
+//            3: load in chunks
+void Window::loadMovieList(Archive *archive) {
+	if (_vm->getVersion() >= 400 || _movieListSize || !archive->hasResource(MKTAG('V', 'W', 's', 't'), 0))
+		return;
+
+	Common::ScopedPtr<Common::SeekableReadStreamEndian> settings(archive->getResource(MKTAG('V', 'W', 's', 't'), 0));
+	if (settings->size() < 8)
+		return;
+	const bool repeats = settings->readByte() != 0;
+	settings->seek(4);
+	const bool isExternal = settings->readByte() != 0;
+	settings->seek(6);
+	const uint count = settings->readUint16();
+
+	if (count == 0)
+		return;
+
+	if (isExternal) {
+		if (!archive->hasResource(MKTAG('S', 'T', 'R', '#'), 0))
+			return;
+		Common::ScopedPtr<Common::SeekableReadStreamEndian> names(archive->getResource(MKTAG('S', 'T', 'R', '#'), 0));
+		if (names->readUint16() < count) {
+			warning("Window::loadMovieList: The player has fewer file names than movies");
+			return;
+		}
+		for (uint i = 0; i < count; i++)
+			_movieListNames.push_back(decodePlatformEncoding(names->readPascalString()));
+	}
+
+	debugC(2, kDebugLoading, "Window::loadMovieList: %d movies in %s, %s", count, isExternal ? "other files" : "the player", repeats ? "repeated" : "played once");
+	_movieListSize = count;
+	_movieListIndex = 1;
+	_movieListRepeats = repeats;
+	if (isExternal) {
+		// probeResources() opens this one
+		_movieListPath = findMoviePath(_movieListNames[0]);
+	} else {
+		_movieListPath = archive->getPathName();
+		if (count > 1)
+			archive->setMovieNumber(1);
+	}
+}
+
+// Returns false after the last movie, when the player quits
+bool Window::nextMovieInList() {
+	for (uint tries = 0; tries < _movieListSize; tries++) {
+		if (_movieListIndex >= _movieListSize) {
+			if (!_movieListRepeats)
+				return false;
+			_movieListIndex = 0;
+		}
+		_movieListIndex++;
+
+		if (_movieListNames.empty()) {
+			_currentMovie->getArchive()->setMovieNumber(_movieListIndex);
+		} else {
+			// The original asks for a missing file (D3 0x11cc0)
+			const Common::String &name = _movieListNames[_movieListIndex - 1];
+			const Common::Path path = findMoviePath(name);
+			if (path.empty()) {
+				warning("Window::nextMovieInList: Couldn't find '%s'", name.c_str());
+				continue;
+			}
+			_movieListPath = path;
+		}
+		_movieListAdvanced = true;
+		_nextMovie.movie = _movieListPath.toString(g_director->_dirSeparator);
+		return true;
+	}
+	return false;
+}
+
 void Window::probeResources(Archive *archive) {
+	loadMovieList(archive);
+
 	if (archive->hasResource(MKTAG('B', 'N', 'D', 'L'), "Projector")) {
 		debugC(2, kDebugLoading, "Window::probeResources: Detected Projector file");
 
@@ -192,7 +335,11 @@ void Window::probeResources(Archive *archive) {
 			delete name;
 		}
 
-		if (archive->hasResource(MKTAG('S', 'T', 'R', '#'), 0)) {
+		// The name of a movie that is inside the player is only left over from
+		// making it (Alan Kay has both that and the file)
+		const bool playsOwnMovie = _movieListSize && _movieListPath == archive->getPathName() &&
+			archive->hasResource(MKTAG('V', 'W', 'S', 'C'), -1);
+		if (!playsOwnMovie && archive->hasResource(MKTAG('S', 'T', 'R', '#'), 0)) {
 			//if (_currentMovie)
 			//	_currentMovie->setArchive(archive);
 
@@ -227,8 +374,109 @@ void Window::probeResources(Archive *archive) {
 		}
 	}
 
+	// MacroMind's "Touring Engine", a player of VideoWorks II movies, has file
+	// names in its STR# 121: the shared cast and the first movie in versions 1.00
+	// (0xaed8) and 3.8 (0xb7fe and 0x6e06), the shared cast, the sounds, the
+	// stage and the first movie in version 2.2 (0x471a and 0xd5f8). Version 3.8 is
+	// the player of Apple's tours
+	if (archive->hasResource(MKTAG('M', 'M', 'T', 'E'), 0) && archive->hasResource(MKTAG('S', 'T', 'R', '#'), 121)) {
+		Common::ScopedPtr<Common::SeekableReadStreamEndian> signature(archive->getResource(MKTAG('M', 'M', 'T', 'E'), 0));
+		const bool isVersion22 = signature->readPascalString().hasPrefix("2.2");
+		const uint movieIndex = isVersion22 ? 4 : 2;
+		Common::ScopedPtr<Common::SeekableReadStreamEndian> names(archive->getResource(MKTAG('S', 'T', 'R', '#'), 121));
+		if (names->readUint16() >= movieIndex) {
+			_sharedCastFilenameHint = decodePlatformEncoding(names->readPascalString());
+			if (isVersion22) {
+				_soundsFilenameHint = decodePlatformEncoding(names->readPascalString());
+				names->readPascalString();
+			}
+			Common::String sname = decodePlatformEncoding(names->readPascalString());
+			Common::Path moviePath = findMoviePath(sname);
+			if (!moviePath.empty()) {
+				_nextMovie.movie = moviePath.toString(g_director->_dirSeparator);
+				debugC(2, kDebugLoading, "Window::probeResources: First movie of the tour: %s", _nextMovie.movie.c_str());
+				delete _currentMovie;
+				_currentMovie = nullptr;
+			} else {
+				warning("Window::probeResources: Couldn't find the first movie of the tour: %s", sname.c_str());
+			}
+		}
+
+		// Version 2.2 opens the resource files of type VWIR, which have fonts
+		// and cursors (0x471a)
+		if (isVersion22) {
+			Common::ArchiveMemberList files;
+			SearchMan.listMembers(files);
+			for (auto &file : files) {
+				Common::MacFinderInfo info;
+				const Common::Path path = file->getPathInArchive();
+				if (Common::MacResManager::getFileFinderInfo(path, info) && info.type == MKTAG('V', 'W', 'I', 'R'))
+					_vm->_wm->_fontMan->loadFonts(path);
+			}
+		}
+	}
+
+	// The player of the 1985 "BigSound" disk. Later projectors, like that of The
+	// Rosetta Stone, still have this resource
+	if (g_director->getVersion() < 20 && archive->hasResource(MKTAG('M', 'M', 'P', 'B'), 0)) {
+		_isVideoWorksPlayer = true;
+	}
+
 	if (g_director->getPlatform() == Common::kPlatformMacintosh)
 		loadMacResForkLibs(archive->getPathName());
+}
+
+// The player of 1985 VideoWorks movies lets the user choose one, and asks again
+// when it ends (0x2538). It would play the movies that a text file named
+// "Demo List" has instead (0x25d0), but no disk with one is known.
+// Returns false if the user stops the player.
+bool Window::chooseVideoWorksMovie() {
+	if (!findPath(Common::Path("Demo List")).empty())
+		warning("STUB: Window::chooseVideoWorksMovie(): Demo List");
+
+	Common::ArchiveMemberList files;
+	SearchMan.listMembers(files);
+	Common::StringArray movies;
+	for (auto &file : files) {
+		Common::MacFinderInfo info;
+		const Common::Path path = file->getPathInArchive();
+		if (Common::MacResManager::getFileFinderInfo(path, info) && info.type == MKTAG('V', 'W', 'S', 'C'))
+			movies.push_back(path.toString(g_director->_dirSeparator));
+	}
+	if (movies.empty()) {
+		warning("Window::chooseVideoWorksMovie(): No movies");
+		return false;
+	}
+	Common::sort(movies.begin(), movies.end(), [](const Common::String &a, const Common::String &b) {
+		return a.compareToIgnoreCase(b) < 0;
+	});
+
+	Common::U32StringArray names;
+	for (auto &movie : movies)
+		names.push_back(Common::U32String(lastPathComponent(movie, g_director->_dirSeparator)));
+
+	while (!g_engine->shouldQuit()) {
+		GUI::ChooserDialog dialog(_("Choose a movie"));
+		dialog.setList(names);
+		const int choice = runModalDialog(dialog);
+		if (choice >= 0 && choice < (int)movies.size()) {
+			_nextMovie.movie = movies[choice];
+			return true;
+		}
+		if (askVideoWorksStop())
+			break;
+	}
+	return false;
+}
+
+// Asked when the user cancels the choice, or clicks while a movie plays
+// (0x2470). Returns true if the player should quit.
+bool Window::askVideoWorksStop() {
+	GUI::MessageDialog dialog(Common::U32String("VideoWorks Playback program"), _("Stop"), _("Continue"));
+	if (runModalDialog(dialog) != GUI::kMessageOK)
+		return false;
+	g_engine->quitGame();
+	return true;
 }
 
 void Window::loadMacResForkLibs(const Common::Path &pathName) {

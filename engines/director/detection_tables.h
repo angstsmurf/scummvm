@@ -2302,6 +2302,7 @@ static const DirectorGameDescription gameDescriptions[] = {
 	MACGAME1("warlock", "v1.1.1 Classic", "xn--Spaceship Warlock-306j", "cfa68a1bc49251497ebde18e5fc9c217", 273115, 200), // 1996
 	MACDEMO1("warlock", "v1.0 Demo", "xn--Spaceship Warlock Demo-j40n", "cfa68a1bc49251497ebde18e5fc9c217", 271099, 200),
 	MACDEMO1("warlock", "v1.0 Demo", "xn--Spaceship Warlock Demo-j40n", "cfa68a1bc49251497ebde18e5fc9c217", 270843, 200), // 1991
+	MACDEMO1("warlock", "v1.0 Demo", "Spaceship Warlock Demo", "cfa68a1bc49251497ebde18e5fc9c217", 270843, 200), // 1991, scummvm.org copy, name without the trademark sign
 	MACDEMO1("warlock", "Trailer",	 "SS Warlock Movie Trailer", "cfa68a1bc49251497ebde18e5fc9c217", 270843, 200), // 1991
 	MACDEMO1("warlock", "Trailer",	 "SS Warlock Movie Trailer", "cfa68a1bc49251497ebde18e5fc9c217", 270857, 200), // 1994
 	MACDEMO1("warlock", "Trailer",	 "SS Warlock Movie Trailer", "cfa68a1bc49251497ebde18e5fc9c217", 273121, 200), // 1996
@@ -2581,9 +2582,9 @@ static const DirectorGameDescription gameDescriptions[] = {
 	WINGAME2("adamscholar", "", "MAIN.EXE",  "de06298eb65f392f4e736a1c6b0b889c", 1152807,
 								"SDEMO.DIR", "bfb9bd6de59c22f0c45da6ade0579384", 3158992, 311),
 
-	// Original Mac filename is *デモスタート
-	MACDEMO2_l("adamtis", "Demo", "Demo start",	  "1ae45c23586b41997ba52e2e7c771c4c", 1676689,
-								  "step1",		  "7e17288d51f610daf84941e318404518", 393530, Common::JA_JPN, 311),
+	// Original Mac filename is *デモスタート. From a Japanese disc, but all in English
+	MACDEMO2("adamtis", "Demo", "Demo start",	  "1ae45c23586b41997ba52e2e7c771c4c", 1676689,
+								"step1",		  "7e17288d51f610daf84941e318404518", 393530, 311),
 
 	MACDEMO1_l("adobedimensions", "Demo", "PD.Demo", "f5277c53bacd27936158dd3867e587e2", 1439236, Common::JA_JPN, 311),
 
@@ -2716,7 +2717,11 @@ static const DirectorGameDescription gameDescriptions[] = {
 
 	// Each section is on a separate disk with its own projector
 	// https://www.youtube.com/watch?v=iDr0x22zRvs
-	MACGAME1("childishgambino", "", "Donald Glover - Cut 1", "1ae45c23586b41997ba52e2e7c771c4c", 827602, 310),
+	MACGAME1("childishgambino", "Cut 1", "Donald Glover - Cut 1", "1ae45c23586b41997ba52e2e7c771c4c", 827602, 310),
+	MACGAME1("childishgambino", "Cut 2", "Donald Glover - Cut 2", "7c80091b84d4d5d48f7c773b30b10598", 285331, 310),
+	MACGAME1("childishgambino", "Cut 3", "Donald Glover - Cut 3", "7c80091b84d4d5d48f7c773b30b10598", 688052, 310),
+	MACGAME1("childishgambino", "Cut 4", "Donald Glover - Cut 4", "7c80091b84d4d5d48f7c773b30b10598", 316975, 310),
+	MACGAME1("childishgambino", "Cut 5", "Donald Glover - Cut 5", "7c80091b84d4d5d48f7c773b30b10598", 412163, 310),
 
 	// Original filename is 小さな演奏家デモ
 	MACDEMO1_l("chisanaensoka", "Demo", "Chisana enso-ka Demo", "f5277c53bacd27936158dd3867e587e2", 1500968, Common::JA_JPN, 311),

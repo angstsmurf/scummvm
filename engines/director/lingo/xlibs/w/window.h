@@ -39,12 +39,16 @@ public:
 	void create(int procID, const Common::String &title);
 	void destroy();
 	void redraw();
+	/** The content area in screen coordinates, without _margin */
+	Common::Rect getContentRect() const;
+	void setContentRect(Common::Rect r);
 	PanelXObject *findPanel(const Common::String &name);
 	PanelXObject *panelAt(const Common::Point &pos);
 	void addPanel(const Common::String &name, PanelXObject *panel);
 	void removePanel(PanelXObject *panel);
 
 	Graphics::MacWindow *_window = nullptr;
+	int _margin = 0;
 	Datum _handler;
 	// Panels by name, in the order they were added.
 	Common::Array<Common::String> _panelNames;

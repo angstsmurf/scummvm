@@ -60,6 +60,7 @@ void Lingo::freezeForGo(Window *stage) {
 	}
 
 	stage->_skipFrameAdvance = true;
+	stage->_goStartTick = MAX<uint32>(_vm->getMacTicks(), 1);
 
 	// If there isn't already frozen Lingo (e.g. from a previous func_goto we haven't yet unfrozen),
 	// freeze this script context. We'll return to it after entering the next frame.
@@ -318,6 +319,10 @@ int Lingo::func_marker(int m) 	{
 
 	Window *stage = _vm->getCurrentWindow();
 	Score *score = stage->getCurrentMovie()->getScore();
+	Common::SharedPtr<Archive> archive = stage->getCurrentMovie()->getArchive();
+	if (archive && archive->isVideoWorks())
+		return archive->getVideoWorksMarker(m, score->getCurrentFrameNum());
+
 	int labelNumber = score->getCurrentLabelNumber();
 	if (m != 0) {
 		if (m < 0) {

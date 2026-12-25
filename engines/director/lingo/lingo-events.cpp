@@ -144,12 +144,18 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 		if (_vm->getVersion() >= 700 && event.eventHandlerSourceType != kPrimaryHandler) {
 			// Director 7 sets the clickOn once per click, whatever the
 			// handlers do to the sprites
+		} else if (_vm->getVersion() < 400 && event.event == kEventMouseDown && event.eventHandlerSourceType != kPrimaryHandler) {
+			// Before D4 the press sets the clickOn once as well (D3 for Mac,
+			// 0x1a8e6; VideoWorks II Touring Engine 3.8, 0x132f8), so a jump
+			// in the sprite script does not change it
 		} else if (event.event == kEventMouseDown || event.event == kEventRightMouseDown) {
 			_lastClickedSpriteId = spriteId; // the clickOn
 		} else 	if (event.event == kEventMouseUp || event.event == kEventRightMouseUp) {
 			// Do not override when clicked on Score, or when the mouseUp
-			// goes to the pressed sprite (T_MUPT04)
-			if (spriteId && !(_mouseUpDuringDown && !_mouseDownWent))
+			// goes to the pressed sprite (T_MUPT04). Before D4, an immediate
+			// sprite ends the click at the press (D3 for Mac, 0x1a8e6).
+			if (spriteId && !(_mouseUpDuringDown && !_mouseDownWent) &&
+					!(g_director->getVersion() < 400 && _currentMouseDownSpriteImmediate))
 				_lastClickedSpriteId = spriteId;
 		}
 
@@ -515,6 +521,9 @@ void Movie::resolveScriptEvent(LingoEvent &event) {
 }
 
 void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targetId, Common::Point pos) {
+	if (_vm->_lingoDisabled)
+		return;
+
 	if (_nextEventId < 0)
 		_nextEventId = 0;
 	_nextEventId++;
@@ -555,6 +564,12 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 			_currentMouseDownSpriteImmediate)
 		return;
 
+	// VideoWorks II follows a click until the release and does the action of the
+	// sprite, and only then gets to "when mouseUp" (Touring Engine 3.8, 0x13586
+	// and 0x070b2; version 2.2, 0x038d4 and 0x03894). In the Macintosh Portable
+	// tour, the arrows remove that action before they go to another page.
+	const bool isVideoWorks = _movieArchive && _movieArchive->isVideoWorks();
+
 	switch (event) {
 	case kEventMouseDown:
 	case kEventMouseUp:
@@ -564,6 +579,9 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 	case kEventKeyDown:
 	case kEventTimeout:
 		{
+			if (event == kEventMouseUp && isVideoWorks)
+				break;
+
 			// Queue a call to the the primary event handler.
 			// As per above, by default this will pass through to any subsequent handlers,
 			// unless the script calls "dontPassEvent".
@@ -578,6 +596,12 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 	case kEventMenuCallback:
 		{
 			CastMemberID scriptID = CastMemberID(targetId, DEFAULT_CAST_LIB);
+			// The items of a VideoWorks II menu do what this movie has for them
+			if (targetId > kVideoWorksMenuScript && _movieArchive && _movieArchive->isVideoWorks() && !getScriptContext(kEventScript, scriptID)) {
+				const Common::String action = _movieArchive->getVideoWorksMenuAction(targetId - kVideoWorksMenuScript);
+				if (!action.empty())
+					getMainLingoArch()->replaceCode(action.decode(Common::kMacRoman), kEventScript, targetId);
+			}
 			if (getScriptContext(kEventScript, scriptID)) {
 				queue.push(LingoEvent(kEventGeneric, eventId, kEventScript, true, scriptID, pos));
 			}
@@ -603,6 +627,12 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 		// In D2-3, specific objects handle each event, with no passing
 		switch(event) {
 		case kEventMouseUp:
+			// A press in the active field only selects text (3.8, 0x13264)
+			if (isVideoWorks && _mouseDownInField) {
+				_mouseDownInField = false;
+				queue.push(LingoEvent(event, eventId, kPrimaryHandler, true, pos));
+				break;
+			}
 			if (_vm->getVersion() >= 300) {
 				uint16 spriteId = _score->getMouseSpriteIDFromPos(pos);
 				Sprite *sprite = _score->getSpriteById(spriteId);
@@ -626,6 +656,9 @@ void Movie::queueEvent(Common::Queue<LingoEvent> &queue, LEvent event, int targe
 			}
 			queue.push(LingoEvent(event, eventId, kSpriteHandler, false, pos));
 			queue.push(LingoEvent(event, eventId, kCastHandler, false, pos));
+			// An event of its own, since the sprite does not pass it on
+			if (event == kEventMouseUp && isVideoWorks)
+				queue.push(LingoEvent(event, ++_nextEventId, kPrimaryHandler, true, pos));
 			break;
 
 		case kEventExitFrame:
@@ -862,12 +895,16 @@ void Movie::queueInputEvent(LEvent event, int targetId, Common::Point pos) {
 }
 
 // Whether a mouse click or a key is waiting in the input queue, not yet
-// sent to Lingo.
-bool Movie::hasQueuedClickOrKey() const {
+// sent to Lingo. As in Director's wait for a click, only the press counts (D3
+// 0x35dfc in the Mac player of L-Zone), and not what is left to do of the event
+// that is being handled. In BioFlix, a button goes to a frame with such a wait.
+bool Movie::hasQueuedClickOrKey(bool clicks, bool keys) const {
 	Common::Queue<LingoEvent> queue = _inputEventQueue;
 	for (; !queue.empty(); queue.pop()) {
+		if (queue.front().eventId == _sentInputEventId)
+			continue;
 		LEvent event = queue.front().event;
-		if (event == kEventMouseDown || event == kEventMouseUp || event == kEventKeyDown)
+		if ((clicks && event == kEventMouseDown) || (keys && event == kEventKeyDown))
 			return true;
 	}
 	return false;
@@ -905,6 +942,48 @@ void Movie::flushInputEvents(uint16 eventMask) {
 			kept.push(ev);
 	}
 	_inputEventQueue = kept;
+}
+
+// Drop all mouse clicks Lingo has not handled yet: those in the queue and those
+// still to be read from the system
+void Movie::flushClicks() {
+	Common::Array<Common::Event> kept;
+	Common::Event event;
+	bool quit = false;
+	bool pressDropped = false;
+
+	flushInputEvents((1 << 1) | (1 << 2));
+
+	while (_vm->pollModalEvent(event, quit)) {
+		switch (event.type) {
+		case Common::EVENT_LBUTTONDOWN:
+		case Common::EVENT_RBUTTONDOWN:
+			debugC(3, kDebugEvents, "Movie::flushClicks(): dropping a press");
+			pressDropped = true;
+			break;
+		case Common::EVENT_LBUTTONUP:
+		case Common::EVENT_RBUTTONUP:
+			// The release of a press from before still has to end a drag
+			if (!pressDropped) {
+				_dropMouseUp = true;
+				kept.push_back(event);
+			}
+			pressDropped = false;
+			break;
+		default:
+			kept.push_back(event);
+			break;
+		}
+	}
+
+	// The button is still down. Before D4 a click is followed from its press
+	// (D3 for Mac, 0x1a8e6), so the release alone does nothing. In BioFlix, the
+	// click that ends a wait would press the button that comes back under it.
+	if (pressDropped && _vm->getVersion() < 400)
+		_dropMouseUp = true;
+
+	for (auto &it : kept)
+		_vm->_injectedEvents.push_back(it);
 }
 
 bool Movie::processInputEvent(LEvent event, int targetId, Common::Point pos) {
@@ -1118,6 +1197,8 @@ void Lingo::processEvents(Common::Queue<LingoEvent> &queue, bool isInputEvent) {
 			_vm->_key = el.key;
 			_vm->_keyCode = el.keyCode;
 		}
+		if (isInputEvent)
+			movie->_sentInputEventId = el.eventId;
 		bool completed = processEvent(el.event, el.scriptType, el.scriptId, el.channelId, el.scriptInstance);
 		movie->_lastEventId[el.event] = el.eventId;
 		if (inputEvent == kEventMouseDown && el.eventHandlerSourceType == kPrimaryHandler)

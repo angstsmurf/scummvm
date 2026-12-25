@@ -84,7 +84,7 @@ struct MacFontRun {
 		palinfo1  = palinfo1_;
 		palinfo2  = palinfo2_;
 		palinfo3  = palinfo3_;
-		fgcolor   = wm_->findBestColor(palinfo1_ >> 8, palinfo2_ >> 8, palinfo3_ >> 8);
+		fgcolor   = wm_->findTextColor(palinfo1_ >> 8, palinfo2_ >> 8, palinfo3_ >> 8);
 		fgcolorFromRGB = true;
 		font      = nullptr;
 	}
@@ -118,8 +118,10 @@ struct MacTextLine;
 class MacTextCanvas {
 public:
 	Common::Array<MacTextLine> _text;
-	ManagedSurface *_surface = nullptr, *_shadowSurface = nullptr;
+	ManagedSurface *_surface = nullptr;
 	ManagedSurface *_glyphMask = nullptr, *_charBoxMask = nullptr;
+	// The text colors in the boxes of _charBoxMask, see MacText::getCharBoxColors()
+	Common::Array<uint32> _charBoxColors;
 	int _maxWidth = 0;
 	int _textMaxWidth = 0;
 	int _textMaxHeight = 0;
@@ -127,8 +129,8 @@ public:
 	int _interLinear = 0;
 	int _fixedLineHeight = 0; // the step from line to line when set, whatever the fonts
 	bool _wrapAfterHyphens = false;
+	bool _wordWrap = true; // see MacText::setWordWrap()
 	bool _windowsLayout = false; // see MacText::setWindowsLayout()
-	int _textShadow = 0;
 	MacWindowManager *_wm = nullptr;
 	uint32 _tfgcolor = 0;
 	uint32 _tbgcolor = 0;
@@ -142,6 +144,8 @@ public:
 
 	void recalcDims();
 	void reallocSurface();
+	int getInkHeight();
+	byte getCharBoxIndex(uint32 color);
 	void render(int from, int to);
 	void render(int from, int to, ManagedSurface *targeet, uint32 fillColor = 0, bool bboxesOnly = false);
 	int getAlignOffset(int row);

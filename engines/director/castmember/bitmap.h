@@ -23,6 +23,7 @@
 #define DIRECTOR_CASTMEMBER_BITMAP_H
 
 #include "director/castmember/castmember.h"
+#include "director/images.h"
 #include "director/picture.h"
 
 namespace Image {
@@ -44,6 +45,7 @@ public:
 	Graphics::MacWidget *createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) override;
 
 	bool isModified() override;
+	StretchMode getStretchMode(InkType ink) const;
 	void createMatte(const Common::Rect &bbox);
 	Graphics::Surface *getMatte(const Common::Rect &bbox);
 	Graphics::Surface *getDitherImg();
@@ -68,6 +70,7 @@ public:
 	void unload() override;
 
 	static BitmapCastMember *createPictureMember(Cast *cast, uint16 castId, Common::SeekableReadStream *pict);
+	void placeInPictFrame(const Common::Rect &frame, const Common::Rect &image, const Common::Rect &clip);
 
 	PictureReference *getPicture() const;
 	void setPicture(PictureReference &picture);
@@ -98,6 +101,7 @@ public:
 	void encodeBITD(Common::Array<byte> &out);
 
 	bool _isPict = false;	// a picture member, see createPictureMember()
+	Common::Rect _pictPainted;	// the part of its frame that the PICT paints, if not all
 	bool _isTransparent = false;	// its PICT leaves out the white pixels
 	Picture *_picture = nullptr;
 	Graphics::Surface *_ditheredImg;

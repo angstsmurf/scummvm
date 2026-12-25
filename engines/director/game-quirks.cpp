@@ -29,6 +29,7 @@
 #include "common/macresman.h"
 #include "common/memstream.h"
 #include "common/platform.h"
+#include "common/punycode.h"
 #include "common/savefile.h"
 #include "common/system.h"
 #include "common/tokenizer.h"
@@ -323,6 +324,13 @@ static void quirkDesktop800x600() {
 	g_director->_wmHeight = 600;
 }
 
+static void quirkMacPortable() {
+	// The player's window covers the screen of the computer that the tour came
+	// with (0x6a8a), and the movies don't tell its size
+	g_director->_videoWorksWidth = 640;
+	g_director->_videoWorksHeight = 400;
+}
+
 static void quirkForceFileIOXObj() {
 	g_director->_fileIOType = kXObj;
 }
@@ -346,6 +354,28 @@ static void quirkHollywoodHigh() {
 
 static void quirkLzone() {
 	SearchMan.addSubDirectoryMatching(g_director->_gameDataDir, "win_data", 0, 2);
+}
+
+// The scripts play the sound effects from the folders "*Human:*HumanP" and
+// "*Human:*Human7". A name can't have a '*' on Windows, and the known copy of
+// the demo has them as "+Human/_HumanP" and "+Human/_Human7".
+static void quirkBigTimeMovieMac() {
+	static const char *const folders[] = { "HumanP", "Human7" };
+	for (auto &folder : folders) {
+		Common::String archiveName = Common::String::format("bigtimemovie-%s", folder);
+		// The quirks run again whenever the game lists a folder
+		if (SearchMan.hasArchive(archiveName))
+			continue;
+
+		Common::FSNode node = g_director->_gameDataDir.getChild("BigTime Demo").getChild("+Human").getChild(Common::String("_") + folder);
+		if (!node.isDirectory())
+			continue;
+
+		Common::Path prefix("BigTime Demo");
+		prefix.joinInPlace(Common::punycode_encodefilename(Common::U32String("*Human")));
+		prefix.joinInPlace(Common::punycode_encodefilename(Common::U32String(Common::String("*") + folder)));
+		SearchMan.add(archiveName, new Common::FSDirectory(prefix, node));
+	}
 }
 
 static void quirkJollyPost() {
@@ -606,6 +636,8 @@ const struct Quirk {
 
 	{ "hollywoodhigh", Common::kPlatformWindows, &quirkHollywoodHigh },
 
+	{ "bigtimemovie", Common::kPlatformMacintosh, &quirkBigTimeMovieMac },
+
 	{ "lzone", Common::kPlatformWindows, &quirkLzone },
 
 	{ "jollypost1", Common::kPlatformUnknown, &quirkJollyPost },
@@ -630,6 +662,7 @@ const struct Quirk {
 
 	// Some games expect the desktop size that their launcher sets
 	{ "barbpauper", Common::kPlatformWindows, &quirkDesktop800x600 },
+	{ "macportable", Common::kPlatformMacintosh, &quirkMacPortable },
 
 	// Some games pop up a nag mesasage if the color depth isn't exactly 16 bit.
 	{ "badday", Common::kPlatformWindows, &quirkPretend16Bit },

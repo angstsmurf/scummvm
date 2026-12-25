@@ -470,7 +470,7 @@ void Lingo::initTheEntities() {
 	_entityNames.resize(kTheMaxTheEntityType);
 
 	while (e->entity != kTheNOEntity) {
-		if (e->version <= _vm->getVersion()) {
+		if (e->version <= MAX<int>(_vm->getVersion(), 200)) {
 			_theEntities[e->name] = e;
 
 			_entityNames[e->entity] = e->name;
@@ -483,7 +483,7 @@ void Lingo::initTheEntities() {
 	_fieldNames.resize(kTheMaxTheFieldType);
 
 	while (f->entity != kTheNOEntity) {
-		if (f->version <= _vm->getVersion()) {
+		if (f->version <= MAX<int>(_vm->getVersion(), 200)) {
 			_theEntityFields[Common::String::format("%d%s", f->entity, f->name)] = f;
 
 			_fieldNames[f->field] = f->name;

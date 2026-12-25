@@ -51,7 +51,8 @@ namespace Director {
 
 const char *GetDirXtra::xlibName = "GetDir";
 const XlibFileDesc GetDirXtra::fileNames[] = {
-	{ "getdir",   nullptr },
+	// Other games use an XFCN of the same name
+	{ "getdir",   "pinkgear" },
 	{ nullptr,        nullptr },
 };
 

@@ -25,6 +25,7 @@
 #include "common/macresman.h"
 
 #include "graphics/macgui/macbutton.h"
+#include "graphics/macgui/mactext.h"
 #include "graphics/macgui/macwindowmanager.h"
 
 #include "director/director.h"
@@ -41,8 +42,12 @@
 #include "director/sound.h"
 #include "director/sprite.h"
 #include "director/util.h"
+#include "director/videoworks-window.h"
+#include "director/castmember/digitalvideo.h"
+#include "director/castmember/bitmap.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/filmloop.h"
+#include "director/castmember/text.h"
 #include "director/debugger/debugtools.h"
 #include "graphics/managed_surface.h"
 
@@ -82,6 +87,7 @@ Window::Window(int id, bool scrollable, bool resizable, bool editable, Graphics:
 	_wasShown = false;
 	_inOpenClose = false;
 	_skipFrameAdvance = false;
+	_goStartTick = 0;
 	_resetScreen = false;
 	_playbackPaused = false;
 
@@ -110,8 +116,11 @@ Window::~Window() {
 		_wm->setLockedWidget(nullptr);
 		_isModal = false;
 	}
+	if (_videoWorksWindow)
+		g_director->_wm->removeWindow(_videoWorksWindow);
 	g_director->_wm->removeWindow(_window);
 	g_director->_wm->removeMarked();
+	_videoWorksWindow = nullptr;
 	_window = nullptr;
 }
 
@@ -225,11 +234,20 @@ static bool keepsOldArea(Channel *chan) {
 	if (g_director->getVersion() < 600 && chan->_contentChanged && chan->_sprite->_cast &&
 			chan->_lastRenderedCastId == chan->_sprite->_castId)
 		return false;
-	if (chan->_lastTrail || keepsVideo(chan))
+	if (chan->_lastTrail)
 		return true;
-	if (!chan->_sprite->_cast || chan->_sprite->_cast->_type != kCastDigitalVideo)
+
+	const bool isVideo = chan->_sprite->_cast && chan->_sprite->_cast->_type == kCastDigitalVideo;
+	// A video that takes over the channel erases whatever was there, another
+	// video too: D3 for Mac, 0x358d4 (BioFlix: the film takes the channel of a
+	// button), and T_DVID15 in D4.0.4 for Windows. Any other sprite leaves the
+	// picture of the video.
+	const bool newMember = chan->_lastRenderedCastId != chan->_sprite->_castId;
+	if (isVideo && newMember)
 		return false;
-	return chan->isTrail() || g_director->getPlatform() == Common::kPlatformWindows;
+	if (chan->_lastVideoKept)
+		return true;
+	return isVideo && (keepsVideo(chan) || chan->isTrail() || g_director->getPlatform() == Common::kPlatformWindows);
 }
 
 void Window::renderChannel(Channel *channel, const Common::Rect &rect, Graphics::ManagedSurface *blitTo, bool invert) {
@@ -323,6 +341,27 @@ void Window::renderSubChannels(Channel *ch, Common::Rect clip, Graphics::Managed
 	}
 }
 
+// The player for VideoWorks II movies draws a frame around the text that is
+// edited. It becomes part of the area that is drawn again when the sprite
+// changes (version 3.8, 0x13818 and 0xea9a; version 2.2, 0x3ebe).
+void Window::drawVideoWorksFieldFrame(Graphics::ManagedSurface *blitTo) {
+	if (!_currentMovie->getArchive() || !_currentMovie->getArchive()->isVideoWorks() || !_currentMovie->_videoWorksFieldFrame)
+		return;
+
+	for (auto &chan : _currentMovie->getScore()->_channels) {
+		if (!chan->_visible || !chan->isActiveText())
+			continue;
+		Common::Rect frame = chan->getBbox();
+		frame.grow(2);
+		frame.left -= 2;
+		frame.right += 2;
+		blitTo->frameRect(frame, g_director->_wm->_colorBlack);
+		chan->_lastRenderedBbox = frame;
+		addDirtyRect(frame);
+		return;
+	}
+}
+
 bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 	if (!_currentMovie)
 		return false;
@@ -388,7 +427,7 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 			Channel *chan = score->_channels[i];
 			if (!chan->_needsDraw)
 				continue;
-			Common::Rect bbox = chan->getBbox();
+			Common::Rect bbox = chan->getDrawnRect();
 
 			debugC(7, kDebugImages, "Window::render(): drawing channel %d", (int)i);
 
@@ -402,7 +441,20 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 			chan->_lastRenderedBbox = bbox;
 			chan->_lastRenderedCastId = chan->_sprite->_castId;
 			chan->_contentChanged = false;
-			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
+			chan->_lastTrail = chan->isTrail();
+			chan->_lastVideoKept = keepsVideo(chan);
+		}
+
+		for (auto &chan : score->_channels) {
+			if (!chan->_visible || !chan->isActiveVideo() || !chan->_sprite->_cast)
+				continue;
+			for (auto &area : areas) {
+				if (!area.intersects(chan->getBbox()))
+					continue;
+				if (((DigitalVideoCastMember *)chan->_sprite->_cast)->blankAtEnd())
+					chan->replaceWidget(CastMemberID(), true);
+				break;
+			}
 		}
 
 		// The sprites drawn on top must not be in the areas as well: with
@@ -410,19 +462,22 @@ bool Window::render(bool forceRedraw, Graphics::ManagedSurface *blitTo) {
 		for (auto &area : areas)
 			renderRect(area, blitTo, nullptr, hiliteChannel, &trails);
 		for (auto &chan : trails)
-			renderChannel(chan, chan->getBbox(), blitTo, chan == hiliteChannel);
+			renderChannel(chan, chan->getDrawnRect(), blitTo, chan == hiliteChannel);
 	} else {
 		// Everything is drawn again on the empty stage. Each sprite is drawn
 		// once, or a trails sprite with reverse ink would undo itself.
 		renderRect(blitTo->getBounds(), blitTo, nullptr, hiliteChannel);
 		for (auto &chan : score->_channels) {
 			chan->_needsDraw = false;
-			chan->_lastRenderedBbox = chan->getBbox();
+			chan->_lastRenderedBbox = chan->getDrawnRect();
 			chan->_lastRenderedCastId = chan->_sprite->_castId;
 			chan->_contentChanged = false;
-			chan->_lastTrail = chan->isTrail() || keepsVideo(chan);
+			chan->_lastTrail = chan->isTrail();
+			chan->_lastVideoKept = keepsVideo(chan);
 		}
 	}
+
+	drawVideoWorksFieldFrame(blitTo);
 
 	_videoControllers->render(blitTo, forceRedraw);
 
@@ -587,8 +642,8 @@ void Window::reset() {
 }
 
 void Window::inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::ManagedSurface *blitTo) {
-	Common::Rect srcRect = channel->getBbox();
-	destRect.clip(srcRect);
+	Common::Rect srcRect = channel->isEnlargedByAntiAlias() ? channel->getDrawnRect() : channel->getBbox();
+	destRect.clip(channel->getDrawnRect());
 	Common::Rect maskRect;
 	if (channel->getAlphaMaskRect(maskRect)) {
 		destRect.clip(maskRect);
@@ -598,6 +653,55 @@ void Window::inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::Mana
 
 	channel->matchTextColors();
 	DirectorPlotData pd = channel->getPlotData();
+
+	// TextEdit only erases the lines it draws. What is below the last one
+	// stays, however tall the sprite is.
+	if (channel->_widget && channel->_sprite->_cast && channel->_sprite->_cast->_type == kCastText &&
+			((TextCastMember *)channel->_sprite->_cast)->takesSpriteSize()) {
+		Common::Rect lines(srcRect);
+		if (isButtonSprite(channel->_sprite->_spriteType)) {
+			// The player draws the frame first, without what is around it
+			DirectorPlotData frame = channel->getPlotData();
+			if (frame.srf) {
+				frame.destRect = destRect;
+				frame.dst = blitTo;
+				frame.ink = kInkTypeBackgndTrans;
+				frame.maskColor = channel->getMaskColor();
+				frame.inkBlitSurface(srcRect, nullptr);
+			}
+			if (channel->_sprite->_spriteType == kButtonSprite) {
+				lines.grow(-2);
+			} else {
+				lines.left += 16;
+			}
+		}
+		const int height = ((Graphics::MacText *)channel->_widget)->getTextHeight();
+		const int inkHeight = ((Graphics::MacText *)channel->_widget)->getInkHeight();
+
+		// An outline or a shadow can go below the last line, but nothing is
+		// erased there
+		const int belowBottom = MIN<int>(lines.bottom, lines.top + inkHeight);
+		if (lines.isValidRect() && belowBottom > lines.top + height) {
+			Common::Rect below(lines.left, lines.top + height, lines.right, belowBottom);
+			below.clip(destRect);
+			DirectorPlotData letters = channel->getPlotData();
+			if (letters.srf && !below.isEmpty()) {
+				letters.destRect = below;
+				letters.dst = blitTo;
+				letters.ink = kInkTypeBackgndTrans;
+				letters.maskColor = channel->getMaskColor();
+				letters.inkBlitSurface(srcRect, nullptr);
+			}
+		}
+
+		lines.bottom = MIN<int>(lines.bottom, lines.top + height);
+		if (!lines.isValidRect() || lines.isEmpty())
+			return;
+		destRect.clip(lines);
+		if (destRect.isEmpty())
+			return;
+	}
+
 	pd.destRect = destRect;
 	pd.dst = blitTo;
 
@@ -618,10 +722,20 @@ void Window::inkBlitFrom(Channel *channel, Common::Rect destRect, Graphics::Mana
 	} else if (pd.srf) {
 		const Graphics::Surface *mask = channel->getMask();
 		pd.maskColor = channel->getMaskColor();
-		if (pd.fieldBoxMask)
+		if (pd.fieldBoxMask) {
 			pd.inkBlitField(srcRect);
-		else
+		} else if (const int level = channel->getAntiAlias()) {
+			// A member with more colours than the screen has is not
+			// converted before the smoothing
+			const Graphics::Surface *original = nullptr;
+			const BitmapCastMember *bitmap = (const BitmapCastMember *)channel->_sprite->_cast;
+			if (bitmap->_picture && bitmap->_picture->_surface.format.bytesPerPixel > 1 &&
+					bitmap->_picture->_surface.w == pd.srf->w && bitmap->_picture->_surface.h == pd.srf->h)
+				original = &bitmap->_picture->_surface;
+			pd.inkBlitAntiAliased(srcRect, pd.ink == kInkTypeMatte ? mask : nullptr, original, level);
+		} else {
 			pd.inkBlitSurface(srcRect, mask);
+		}
 
 		// Director inverts the stage under a pressed button, so a sprite that
 		// shows through a transparent button is inverted with it.
@@ -977,7 +1091,8 @@ bool Window::loadNextMovie() {
 	// Director 7 loads the movie again when a go names the one that is
 	// playing: prepareMovie, beginSprite and startMovie are all sent again
 	// (T_PREP02 in Director 7.0.2 for Windows). Not measured before D7.
-	if (_currentMovie && g_director->getVersion() < 700 && archivePath == _currentMovie->getArchive()->getPathName()) {
+	// The movies of a player's list share a file, so those are different ones.
+	if (_currentMovie && g_director->getVersion() < 700 && !_movieListAdvanced && archivePath == _currentMovie->getArchive()->getPathName()) {
 		debug(0, "Window::loadNextMovie: next movie '%s' is the same as current movie, skipping load", archivePath.toString(Common::Path::kNativeSeparator).c_str());
 
 		// Jump to the correct frame
@@ -994,6 +1109,8 @@ bool Window::loadNextMovie() {
 		}
 		return true;
 	}
+
+	_movieListAdvanced = false;
 
 	Cast *previousSharedCast = nullptr;
 	if (_currentMovie) {
@@ -1077,6 +1194,10 @@ bool Window::step() {
 		if (_vm->getGameGID() == GID_TESTALL) {
 			_nextMovie = getNextMovieFromQueue();
 		}
+		if (isPlayingMovieList() && _nextMovie.movie.empty() && !_vm->shouldQuit() && !nextMovieInList())
+			return false;
+		if (_isVideoWorksPlayer && _nextMovie.movie.empty() && !_vm->shouldQuit() && !chooseVideoWorksMovie())
+			return false;
 	}
 
 	if (debugChannelSet(-1, kDebugFewFramesOnly) && g_director->_framesRan > kFewFamesMaxCounter)

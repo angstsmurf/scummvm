@@ -53,7 +53,7 @@ struct MacTextLink {
 
 class MacText : public MacWidget {
 public:
-	MacText(MacWidget *parent, int x, int y, int w, int h, MacWindowManager *wm, const Common::U32String &s, const MacFont *font, uint32 fgcolor, uint32 bgcolor, int maxWidth, TextAlign textAlignment = kTextAlignLeft, int interlinear = 0, uint16 border = 0, uint16 gutter = 0, uint16 boxShadow = 0, uint16 textShadow = 0, bool fixedDims = true, bool scrollBar = false);
+	MacText(MacWidget *parent, int x, int y, int w, int h, MacWindowManager *wm, const Common::U32String &s, const MacFont *font, uint32 fgcolor, uint32 bgcolor, int maxWidth, TextAlign textAlignment = kTextAlignLeft, int interlinear = 0, uint16 border = 0, uint16 gutter = 0, uint16 boxShadow = 0, bool fixedDims = true, bool scrollBar = false);
 	// 0 pixels between the lines by default
 
 	MacText(const Common::U32String &s, MacWindowManager *wm, const MacFont *font, uint32 fgcolor, uint32 bgcolor, int maxWidth, TextAlign textAlignment, int interlinear = 0, bool fixedDims = true, bool scrollBar = false);
@@ -101,6 +101,9 @@ public:
 	enum { kMaskFrame = 0x80 };
 	ManagedSurface *getGlyphMask() { return _glyphMaskSurface; }
 	ManagedSurface *getCharBoxMask() { return _charBoxMaskSurface; }
+	// The text colors of the boxes: a box with the value n in its mask has
+	// number n - 1. Boxes with higher values have no color of their own
+	const Common::Array<uint32> &getCharBoxColors() const { return _canvas._charBoxColors; }
 
 	int getInterLinear() { return _canvas._interLinear; }
 	void setInterLinear(int interLinear);
@@ -113,6 +116,9 @@ public:
 	// Lay the text out like Windows: it starts at the very edge of the box,
 	// and the character boxes are as high as the line
 	void setWindowsLayout(bool windows);
+	// Without it only a return ends a line, as in a TextEdit record with a
+	// negative crOnly, and the box cuts off what does not fit
+	void setWordWrap(bool wrap);
 	// Also break lines after a hyphen inside a word, as Director's Text Xtra does
 	void setWrapAfterHyphens(bool wrap);
 	void setMaxWidth(int maxWidth);
@@ -166,6 +172,8 @@ public:
 
 	// director text related-functions
 	int getMouseChar(int x, int y);
+	// The character at a place in the text, from 1 on
+	int getCharAt(int x, int y);
 	int getMouseWord(int x, int y);
 	int getMouseItem(int x, int y);
 	int getMouseLine(int x, int y);
@@ -193,6 +201,8 @@ public:
 	int getLineCount() { return _canvas._text.size(); }
 	int getLastLineWidth();
 	int getTextHeight() { return _canvas._textMaxHeight; }
+	/** The height with what the last line's outline and shadow need below it */
+	int getInkHeight() { return _canvas.getInkHeight(); }
 	int getLineHeight(int line);
 	int getTextMaxWidth() { return _canvas._textMaxWidth; }
 
@@ -269,9 +279,26 @@ public:
 	void setSelRange(int selStart, int selEnd);
 
 	void scroll(int delta);
+
+	// The scroll bar works like in the Director 3-5 projectors
+	bool isTrackingScrollBar() const override { return _scrollPart != kScrollPartNone; }
+	/** Goes on scrolling while the mouse button is held down in the scroll bar */
+	void stepScrollBar();
+	/** Ends the click in the scroll bar where the mouse was last seen */
+	void endScrolling() { stopScrolling(_scrollMouse); }
+	/**
+	 * Slows the repeated scrolling down at first (Director 4 and later).
+	 * Without this, holding the button down in the track also stops once the
+	 * thumb has reached the mouse (Director 3).
+	 */
+	void setPacedScrolling(bool enable) { _pacedScrolling = enable; }
+	// The text height that the thumb of the scroll bar goes by, -1 for that of the text
+	void setScrollBarTextHeight(int height) { _scrollBarTextHeight = height; }
 	/** Shows the text from this many pixels below its top */
 	void setScrollPos(int pos);
 	int getScrollPos() const { return _scrollPos; }
+	/** The area the text shows in, inside the border and the scroll bar */
+	Common::Rect getViewRect() const;
 	/** The top of a line, in pixels from the top of the text */
 	int getLineTop(int line) const { return _canvas._text[line].y; }
 
@@ -280,8 +307,37 @@ public:
 	void setMarkdownText(const Common::U32String &str);
 
 private:
-	void init(uint32 fgcolor, uint32 bgcolor, int maxWidth, TextAlign textAlignment, int interlinear, uint16 textShadow, bool macFontMode);
+	void init(uint32 fgcolor, uint32 bgcolor, int maxWidth, TextAlign textAlignment, int interlinear, bool macFontMode);
 	bool isCutAllowed();
+
+	enum ScrollPart {
+		kScrollPartNone,
+		kScrollPartLineUp,
+		kScrollPartLineDown,
+		kScrollPartPageUp,
+		kScrollPartPageDown,
+		kScrollPartThumb
+	};
+
+	// These are relative to the widget
+	Common::Rect getScrollBarRect() const;
+	Common::Rect getArrowRect(ScrollPart part) const;
+	// Empty if there is nothing to scroll
+	Common::Rect getThumbRect();
+	int getThumbOffset() const;
+
+	int getScrollLineCount();
+	int getScrollTextHeight();
+	int getLineAt(int pos);
+	void scrollToLineAt(int pos);
+	ScrollPart getScrollPart(const Common::Point &pos);
+	void startScrolling(const Common::Point &mouse);
+	void trackScrolling(const Common::Point &mouse);
+	void stopScrolling(const Common::Point &mouse);
+	void scrollOnce();
+	void drawScrollBar(ManagedSurface *g);
+	// The offset of the character at the mouse; false outside of the text
+	bool toTextPos(int &x, int &y) const;
 
 	void recalcDims();
 
@@ -357,6 +413,16 @@ private:
 	MacMenu *_menu;
 
 	bool _autoSelect;
+
+	ScrollPart _scrollPart = kScrollPartNone;
+	bool _pacedScrolling = true;
+	int _scrollBarTextHeight = -1;
+	bool _scrollArrowPressed = false;
+	Common::Point _scrollMouse;
+	Common::Point _scrollMouseStart;
+	uint32 _scrollWaitFor = 0;	// in ticks
+	uint32 _scrollUntil = 0;
+	int _scrollDelay = 0;
 };
 
 int getStringWidth(MacFontRun &format, const Common::U32String &str);

@@ -85,7 +85,7 @@ private:
 };
 
 const uint16 kMinSampledMenu = 10;
-const uint16 kMaxSampledMenu = 15;
+const uint16 kMaxSampledMenu = 63;
 const uint16 kNumSampledMenus = kMaxSampledMenu - kMinSampledMenu + 1;
 
 struct ExternalSoundID {
@@ -269,6 +269,9 @@ private:
 	uint8 _soundLevel = 7;
 
 	Common::Array<AudioDecoder *> _sampleSounds[kNumSampledMenus];
+	// The file with the current movie's sampled sounds, see openSoundsFile()
+	Common::Path _soundsFile;
+	Movie *_soundsFileMovie = nullptr;
 
 	// MacroMix: when the device started, and the sounds that have been
 	// stopped or replaced but are still in its buffers
@@ -283,6 +286,7 @@ public:
 	void playFile(Common::String filename, int soundChannel);
 	void playMCI(Audio::SeekableAudioStream *stream, uint32 from, uint32 to);
 	void stopMCI(Audio::SeekableAudioStream *stream);
+	bool isMCIPlaying(Audio::SeekableAudioStream *stream) const;
 	void playStream(Audio::AudioStream &stream, int soundChannel);
 	// source is the window whose cast the member is in; nullptr is the stage
 	void playSound(SoundID soundId, int soundChannel, bool forPuppet = false, Window *source = nullptr);
@@ -295,6 +299,7 @@ public:
 	void systemBeep();
 	void changingMovie();
 
+	void openSoundsFile();
 	void loadSampleSounds(uint type);
 	void unloadSampleSounds();
 

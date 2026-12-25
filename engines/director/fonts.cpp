@@ -388,8 +388,12 @@ static const struct WinD3FontLineHeights {
 // size * 12 / 10 * 67 / 72 pixels per em, times its ScalePercentage setting
 // (100 unless LINGO.INI changes it) / 100, rounding each step down: size 12
 // becomes 13, 24 becomes 26. A line is the hinted height of the Windows font
-// at that size. Text in its other two fonts, Geneva (System) and Monaco
-// (Terminal), is in raster fonts, and is left at its Mac size here
+// at that size. Its map has Terminal for Monaco, but it asks for an ANSI font,
+// and Windows gives it Arial then, as for any font it doesn't have. At
+// size 9 it gives a narrower bitmap font with 11 pixel lines instead, which
+// isn't imitated: Arial has 12 there. Geneva is
+// Windows' bitmap font System, 16 pixels high up to size 18, then two or three
+// times that. It is left at its Mac size here, in the Mac font
 static const struct WinD3FontMap {
 	const char *macName;
 	int macId;
@@ -400,6 +404,7 @@ static const struct WinD3FontMap {
 	{ "Chicago",	Graphics::kMacFontChicago,	"Arial",			"Helvetica" },
 	{ "Helvetica",	Graphics::kMacFontHelvetica, "Arial",			"Helvetica" },
 	{ "Courier",	Graphics::kMacFontCourier,	"Courier New",		"Courier" },
+	{ "Monaco",		Graphics::kMacFontMonaco,	"Arial",			"Helvetica" },
 	{ "New York",	Graphics::kMacFontNewYork,	"Times New Roman",	"Times" },
 	{ "Palatino",	Graphics::kMacFontPalatino,	"Times New Roman",	"Times" },
 	{ "Times",		Graphics::kMacFontTimes,	"Times New Roman",	"Times" },
@@ -563,7 +568,31 @@ static const WinD3FontMap *findWinD3Font(const Common::String &name) {
 		if (name.equalsIgnoreCase(font.macName))
 			return &font;
 	}
-	return nullptr;
+	// Movies made on Windows name the Windows fonts themselves, and get
+	// them at the same sizes: the timer in the Body Park demo
+	for (const WinD3FontMap &font : winD3FontMap) {
+		if (name.equalsIgnoreCase(font.winFont))
+			return &font;
+	}
+
+	// Not replaced: the other fonts of Windows 3.1, and the stand-ins
+	static const char *const keptFonts[] = {
+		"Geneva", "System", "MS Sans Serif", "MS Serif", "Small Fonts", "Symbol",
+		"Wingdings", "Modern", "Roman", "Script"
+	};
+	for (const char *kept : keptFonts) {
+		if (name.equalsIgnoreCase(kept))
+			return nullptr;
+	}
+	for (const WinStandInFiles &files : winStandInFiles) {
+		if (name.equalsIgnoreCase(files.name))
+			return nullptr;
+	}
+	if (name.empty() || g_director->getLanguage() == Common::JA_JPN)
+		return nullptr;
+
+	// Any other font isn't there, and Windows uses Arial for it
+	return &winD3FontMap[0];
 }
 
 // The font that stands in for the Windows font of a Director 3 font, drawn

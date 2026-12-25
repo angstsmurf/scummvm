@@ -405,9 +405,28 @@ const Graphics::Surface *BitmapCastMember::getAlphaMask(const Common::Rect &bbox
 			delete _alphaScaled;
 		}
 		// Nearest-neighbour, like copyStretchImg does for the image
-		_alphaScaled = alpha->scale(bbox.width(), bbox.height(), false);
+		_alphaScaled = scaleDirector(*alpha, bbox.width(), bbox.height());
 	}
 	return _alphaScaled;
+}
+
+// How a sprite with this ink shrinks the picture (T_STRC01, T_STRC02)
+StretchMode BitmapCastMember::getStretchMode(InkType ink) const {
+	const bool keyInk = ink == kInkTypeMatte || ink == kInkTypeBackgndTrans;
+	if (g_director->getVersion() >= 700) {
+		if (keyInk)
+			return _bitsPerPixel > 8 ? kStretchNearest : kStretchHighest;
+		return _bitsPerPixel == 1 ? kStretchHighestAverage : kStretchAverage;
+	}
+
+	// The Mac players before D7 are not checked
+	if (g_director->getPlatform() != Common::kPlatformWindows)
+		return kStretchNearest;
+
+	// Without any change of the colors, there is no way through RGB (D6 0x4cdac3)
+	const bool sameColors = g_director->_wm->_pixelformat.bytesPerPixel == 1 && _bitsPerPixel == 8 && !_ditheredImg;
+	const bool convertInk = ink == kInkTypeNotCopy || (ink >= kInkTypeBlend && ink != kInkTypeBackgndTrans);
+	return sameColors && !convertInk ? kStretchHighest : kStretchAverageColumns;
 }
 
 Graphics::MacWidget *BitmapCastMember::createWidget(Common::Rect &bbox, Channel *channel, SpriteType spriteType) {
@@ -443,7 +462,30 @@ Graphics::MacWidget *BitmapCastMember::createWidget(Common::Rect &bbox, Channel 
 		if (dstBpp == 1) {
 			// ScummVM using 8-bit video
 
-			if (srcBpp > 1) {
+			if (srcBpp > 1 && !_external && g_director->getVersion() < 400 && g_director->hasMacArithmeticInks()) {
+				// Mac D3 draws bitmap members without dithering, QuickDraw's inverse
+				// table picks the colours. It only dithers pictures (PICT), which it
+				// turns into bitmaps itself. Compared with the School World demo.
+				const Graphics::Surface &src = _picture->_surface;
+				_ditheredImg = new Graphics::Surface();
+				_ditheredImg->create(src.w, src.h, dstFmt);
+				for (int y = 0; y < src.h; y++) {
+					byte *dst = (byte *)_ditheredImg->getBasePtr(0, y);
+					for (int x = 0; x < src.w; x++) {
+						byte r, g, b;
+						srcFmt.colorToRGB(src.getPixel(x, y), r, g, b);
+						*dst++ = g_director->findMacColorIndex(r, g, b);
+					}
+				}
+
+				// The indices are for the palette on screen
+				Score *score = g_director->getCurrentMovie()->getScore();
+				_ditheredTargetClut = score->getCurrentPalette();
+				if (_ditheredTargetClut.isNull())
+					_ditheredTargetClut = g_director->getCurrentMovie()->_defaultPalette;
+
+				pal = g_director->_wm->getPalette();
+			} else if (srcBpp > 1) {
 
 				_ditheredImg = _picture->_surface.convertTo(g_director->_wm->_pixelformat, nullptr, 0, g_director->_wm->getPalette(), g_director->_wm->getPaletteSize());
 
@@ -483,13 +525,33 @@ Graphics::MacWidget *BitmapCastMember::createWidget(Common::Rect &bbox, Channel 
 
 	Graphics::MacWidget *widget = new Graphics::MacWidget(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, bbox.width(), bbox.height(), g_director->_wm, false);
 
+	const StretchMode stretch = getStretchMode(channel ? channel->_sprite->_ink : kInkTypeCopy);
+	const Graphics::Surface *key = srcBpp == 1 ? &_picture->_surface : nullptr;
+
+	// A mask that is bigger than the picture has white around it
+	const Common::Rect maskBounds = channel ? channel->_sprite->getMaskBounds() : Common::Rect();
+	if (!maskBounds.isEmpty()) {
+		const Common::Rect dest = mapStretchedRect(getBbox(), maskBounds, bbox.width(), bbox.height());
+		widget->getSurface()->clear(g_director->_wm->_colorWhite);
+		if (!dest.isEmpty()) {
+			Graphics::Surface picture;
+			copyStretchImg(srcSurface, &picture, _initialRect, dest, pal, stretch, key);
+			widget->getSurface()->copyRectToSurface(picture, dest.left, dest.top,
+				Common::Rect(MIN<int>(picture.w, dest.width()), MIN<int>(picture.h, dest.height())));
+			picture.free();
+		}
+		return widget;
+	}
+
 	// scale for drawing a different size sprite
 	copyStretchImg(
 		srcSurface,
 		widget->getSurface()->surfacePtr(),
 		_initialRect,
 		bbox,
-		pal
+		pal,
+		stretch,
+		key
 	);
 
 	return widget;
@@ -544,6 +606,14 @@ Graphics::Surface *BitmapCastMember::getDitherImg() {
 	// 4bpp - if using a builtin palette, use one of the corresponding 4-bit ones.
 	case 4:
 		{
+			// The Mac D3 player can switch the monitor to the depth of the movie.
+			// On a 16-colour screen, 4-bit images show their raw indices in the
+			// current palette, unless the movie asks for remapping: A Silly Noisy
+			// House has images made for one palette with another number stored.
+			if (g_director->getPlatform() == Common::kPlatformMacintosh && g_director->getVersion() < 400 &&
+					movie->getCast()->_movieDepth == 4 && !movie->_remapPalettesWhenNeeded && !_external)
+				castPaletteId = currentPaletteId;
+
 			const auto &pals = g_director->getLoaded16Palettes();
 			const PaletteV4 *srcPal = nullptr;
 			if (pals.contains(castPaletteId)) {
@@ -656,10 +726,17 @@ bool BitmapCastMember::isModified() {
 void BitmapCastMember::createMatte(const Common::Rect &bbox) {
 	// Like background trans, but all white pixels NOT ENCLOSED by coloured pixels
 	// are transparent
+	// The first Mac players make the matte from the picture at its own size, and
+	// scale it afterwards (BigSound demo, player 0x4772). So do the Windows
+	// players, and D7 everywhere (T_STRC01).
+	const bool scaleMatte = usesQuickDrawScaling() || g_director->getVersion() >= 700 ||
+		g_director->getPlatform() == Common::kPlatformWindows;
+	const Common::Rect matteRect = scaleMatte ? _initialRect : bbox;
 	Graphics::Surface tmp;
-	tmp.create(bbox.width(), bbox.height(), g_director->_pixelformat);
+	tmp.create(matteRect.width(), matteRect.height(), g_director->_pixelformat);
 
-	copyStretchImg(&_picture->_surface, &tmp, _initialRect, bbox);
+	copyStretchImg(&_picture->_surface, &tmp, _initialRect, matteRect, nullptr, getStretchMode(kInkTypeMatte),
+		_picture->_surface.format.bytesPerPixel == 1 ? &_picture->_surface : nullptr);
 
 	_noMatte = true;
 
@@ -694,7 +771,7 @@ void BitmapCastMember::createMatte(const Common::Rect &bbox) {
 
 	// D7+: the pixels whose alpha is below the alphaThreshold count as white
 	// too (Iml32 8.5 0x690226c0)
-	const Graphics::Surface *alpha = hasAlpha() && _alphaThreshold ? getAlphaMask(bbox) : nullptr;
+	const Graphics::Surface *alpha = hasAlpha() && _alphaThreshold ? getAlphaMask(matteRect) : nullptr;
 	if (alpha) {
 		Graphics::Surface key;
 		key.create(tmp.w, tmp.h, Graphics::PixelFormat::createFormatCLUT8());
@@ -743,6 +820,18 @@ void BitmapCastMember::createMatte(const Common::Rect &bbox) {
 			for (int x = 0; x < matteSurf->w; x++) {
 				_matte->setPixel(x, y, matteSurf->getPixel(x, y) ? 0x00 : 0xff);
 			}
+		}
+		if (scaleMatte && (_matte->w != bbox.width() || _matte->h != bbox.height())) {
+			Graphics::Surface *scaled;
+			if (usesQuickDrawScaling())
+				scaled = scaleQuickDraw(*_matte, bbox.width(), bbox.height());
+			else if (g_director->getVersion() >= 700)
+				scaled = scaleDirector(*_matte, bbox.width(), bbox.height());
+			else
+				scaled = scaleMatteColumns(*_matte, bbox.width(), bbox.height());
+			_matte->free();
+			delete _matte;
+			_matte = scaled;
 		}
 		_noMatte = false;
 	}
@@ -842,6 +931,35 @@ static Graphics::Surface *decodeAlfa(Common::SeekableReadStream &stream, int w, 
 	return alpha;
 }
 
+// D3 and D4 draw a picture member with DrawPicture, which maps the PICT's frame
+// to the sprite's box. The image can be smaller than the frame, and what lies
+// outside of it or of the clip region is not painted (D3 0x425fe, D4 0x5e2c6;
+// Anatomy & Anaesthesia of the Mandibular Nerve).
+void BitmapCastMember::placeInPictFrame(const Common::Rect &frame, const Common::Rect &image, const Common::Rect &clip) {
+	_pictPainted = Common::Rect();
+	Graphics::Surface &src = _picture->_surface;
+	if (frame.isEmpty() || image.isEmpty() || image.width() != src.w || image.height() != src.h)
+		return;
+
+	Common::Rect painted = image.findIntersectingRect(frame);
+	if (!clip.isEmpty())
+		painted = painted.findIntersectingRect(clip);
+	if (painted == frame && image == frame)
+		return;
+
+	Graphics::Surface framed;
+	framed.create(frame.width(), frame.height(), src.format);
+	if (!painted.isEmpty()) {
+		Common::Rect from = painted;
+		from.translate(-image.left, -image.top);
+		framed.copyRectToSurface(src, painted.left - frame.left, painted.top - frame.top, from);
+	}
+	painted.translate(-frame.left, -frame.top);
+	_pictPainted = painted;
+	src.free();
+	src = framed;
+}
+
 void BitmapCastMember::load() {
 	if (_loaded && !_needsReload)
 		return;
@@ -855,19 +973,28 @@ void BitmapCastMember::load() {
 	_needsReload = false;
 
 	if (_isPict) {
-		for (auto &it : _children) {
-			if (it.tag != MKTAG('P', 'I', 'C', 'T'))
-				continue;
-			Common::ScopedPtr<Common::SeekableReadStream> pict(_cast->getResource(it.tag, it.index));
-			Image::PICTDecoder decoder;
-			if (pict && pict->size() > 10 && decoder.loadStream(*pict)) {
-				bool wasChanged = _isChanged;
-				setPicture(decoder, true);
-				_isChanged = wasChanged;
-				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
-				_regX = _regY = 0;
+		Common::ScopedPtr<Common::SeekableReadStream> pict;
+		if (_cast->_version < kFileVer400) {
+			if (_cast->getArchive()->hasResource(MKTAG('P', 'I', 'C', 'T'), _castId + _cast->_castIDoffset))
+				pict.reset(_cast->getResource(MKTAG('P', 'I', 'C', 'T'), _castId + _cast->_castIDoffset));
+		} else {
+			for (auto &it : _children) {
+				if (it.tag == MKTAG('P', 'I', 'C', 'T')) {
+					pict.reset(_cast->getResource(it.tag, it.index));
+					break;
+				}
 			}
-			break;
+		}
+
+		Image::PICTDecoder decoder;
+		if (pict && pict->size() > 10 && decoder.loadStream(*pict)) {
+			bool wasChanged = _isChanged;
+			setPicture(decoder, true);
+			_isChanged = wasChanged;
+			if (_cast->_version < kFileVer500)
+				placeInPictFrame(decoder.getFrame(), decoder.getSurfaceRect(), decoder.getClipRect());
+			_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
+			_regX = _regY = 0;
 		}
 		_loaded = true;
 		return;
@@ -1243,7 +1370,14 @@ Common::Point BitmapCastMember::getRegistrationOffset(int16 width, int16 height)
 	if (g_director->getVersion() >= 700 && !_initialRect.isEmpty())
 		return Common::Point((int)floor((double)offset.x * width / _initialRect.width() + 0.5),
 			(int)floor((double)offset.y * height / _initialRect.height() + 0.5));
-	return Common::Point(offset.x * width / MAX((int16)1, _initialRect.width()), offset.y * height / MAX((int16)1, _initialRect.height()));
+	int16 srcWidth = MAX<int16>(1, _initialRect.width());
+	int16 srcHeight = MAX<int16>(1, _initialRect.height());
+	// The Mac players (VideoWorks II, D2, D3, D4 and D6 checked) scale the
+	// point with QuickDraw's MapPt, which rounds to nearest, halves away from
+	// zero. The Windows ones have their own version of it, which truncates.
+	if (g_director->getPlatform() == Common::kPlatformMacintosh)
+		return Common::Point(mapQuickDraw(offset.x, srcWidth, width), mapQuickDraw(offset.y, srcHeight, height));
+	return Common::Point(offset.x * width / srcWidth, offset.y * height / srcHeight);
 }
 
 // D4 reads and sets the regPoint in the stored canvas coordinates of the
@@ -1474,6 +1608,7 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 			_external = true;
 			_isTransparent = d.u.picture->_isTransparent;
 			if (_isPict) {
+				_pictPainted = Common::Rect();
 				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
 				_regX = _regY = 0;
 			} else if (g_director->getVersion() < 500 && d.u.picture->_hasRect) {
@@ -1493,10 +1628,13 @@ void BitmapCastMember::setField(int field, const Datum &d) {
 				return;
 			} else {
 				// D5 puts the new image at 0,0 and recentres the
-				// registration point on it, rounded to nearest.
+				// registration point on it, rounded to nearest. Before
+				// that it is rounded down, as with the photos that The
+				// Rosetta Stone (D3) reads from PICT files.
+				const int round = g_director->getVersion() < 500 ? 0 : 1;
 				_initialRect = Common::Rect(_picture->_surface.w, _picture->_surface.h);
-				_regX = (_picture->_surface.w + 1) / 2;
-				_regY = (_picture->_surface.h + 1) / 2;
+				_regX = (_picture->_surface.w + round) / 2;
+				_regY = (_picture->_surface.h + round) / 2;
 			}
 			redrawSprites();
 		} else {

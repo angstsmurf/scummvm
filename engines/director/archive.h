@@ -28,6 +28,7 @@
 
 namespace Common {
 class MacResManager;
+class MemoryWriteStreamDynamic;
 class SeekableMemoryWriteStream;
 class SeekableReadStreamEndian;
 class SeekableReadStream;
@@ -77,6 +78,10 @@ struct Resource {
 	}
 };
 
+// The file version of the movies that come with Touring Engine 3.8. The other
+// players have files of version 0x3ef (1.00), 0x3f3 and 0x3f4 (2.2).
+static const uint16 kVWVersionTour38 = 0x3f2;
+
 class Archive {
 public:
 	Archive();
@@ -105,6 +110,13 @@ public:
 		return false;
 	}
 	virtual void close();
+	// Whether this is a VideoWorks II movie, see MacArchive::convertVideoWorks()
+	virtual bool isVideoWorks() const { return false; }
+	virtual uint16 getVideoWorksVersion() const { return 0; }
+	// The frame that marker(n) gives in a VideoWorks II movie
+	virtual int getVideoWorksMarker(int n, int frame) const { return 0; }
+	// What a menu item made of this line of its action text does
+	virtual Common::String getVideoWorksMenuAction(uint line) const { return Common::String(); }
 
 	/* Loading Functions for Cast */
 	bool loadConfig(Cast *cast);
@@ -127,6 +139,12 @@ public:
 	uint16 findResourceID(uint32 tag, const Common::String &resName, bool ignoreCase = false) const;
 	Common::String getName(uint32 tag, uint32 id) const;
 	Common::SeekableReadStreamEndian *getMovieResourceIfPresent(uint32 tag);
+
+	// Players from before Director 4 can have several movies in one file, each
+	// with resource IDs 1000 above those of the one before. This selects the
+	// one that is found when movie resources are looked up without an ID.
+	// Counted from 1; 0 for files with a single movie
+	void setMovieNumber(uint number) { _movieNumber = number; }
 
 	Common::Array<uint32> getResourceTypeList() const;
 	Common::Array<uint32> getResourceIDList(uint32 type) const;
@@ -151,6 +169,9 @@ protected:
 	MovieChunkMap _movieChunks;
 
 	Common::Path _pathName;
+	uint _movieNumber = 0;
+
+	bool isInSelectedMovie(uint32 tag, uint32 id) const;
 };
 
 class MacArchive : public Archive {
@@ -160,6 +181,10 @@ public:
 
 	uint32 getFileSize() override;
 	void close() override;
+	bool isVideoWorks() const override { return !_converted.empty(); }
+	uint16 getVideoWorksVersion() const override { return _videoWorksVersion; }
+	int getVideoWorksMarker(int n, int frame) const override;
+	Common::String getVideoWorksMenuAction(uint line) const override { return line < _menuActions.size() ? _menuActions[line] : Common::String(); }
 	bool openFile(const Common::Path &path) override;
 	bool openStream(Common::SeekableReadStream *stream, uint32 startOffset = 0) override;
 	Common::SeekableReadStreamEndian *getResource(uint32 tag, uint32 id) override;
@@ -168,7 +193,16 @@ public:
 private:
 	Common::MacResManager *_resFork;
 
+	// Resources made from the data fork of a VideoWorks II movie
+	typedef Common::HashMap<uint32, Common::Array<byte> > ConvertedMap;
+	Common::HashMap<uint32, ConvertedMap> _converted;
+	uint16 _videoWorksVersion = 0;
+	Common::Array<uint16> _videoWorksMarkers;
+
 	void readTags();
+	Common::StringArray _menuActions;
+	bool convertVideoWorks(Common::SeekableReadStream &stream, bool is1985);
+	void addConvertedResource(uint32 tag, uint32 id, Common::MemoryWriteStreamDynamic &data);
 };
 
 class RIFFArchive : public Archive {

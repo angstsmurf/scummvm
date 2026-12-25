@@ -1707,6 +1707,15 @@ void Cast::loadCastDataVWCR(Common::SeekableReadStreamEndian &stream) {
 			debugC(3, kDebugLoading, "Cast::loadCastDataVWCR(): CastTypes id: %d(%s) FilmLoopCastMember", id, numToCastNum(id));
 			target = new FilmLoopCastMember(this, id, stream, _version);
 			break;
+		case kCastPicture: {
+			// Only the type is stored, the size is that of the PICT
+			debugC(3, kDebugLoading, "Cast::loadCastDataVWCR(): CastTypes id: %d(%s) kCastPicture", id, numToCastNum(id));
+			Common::ScopedPtr<Common::SeekableReadStream> pict;
+			if (_castArchive->hasResource(MKTAG('P', 'I', 'C', 'T'), id + _castIDoffset))
+				pict.reset(getResource(MKTAG('P', 'I', 'C', 'T'), id + _castIDoffset));
+			target = BitmapCastMember::createPictureMember(this, id, pict.get());
+			break;
+		}
 		default:
 			warning("Cast::loadCastDataVWCR(): Unhandled cast id: %d(%s), type: %d, %d bytes", id, numToCastNum(id), castType, size);
 			break;
@@ -2115,7 +2124,7 @@ void Cast::loadScriptV2(Common::SeekableReadStreamEndian &stream, uint16 id) {
 	if (ConfMan.getBool("dump_scripts"))
 		dumpScript(script.c_str(), kMovieScript, id);
 
-	_lingoArchive->addCode(script.decode(Common::kMacRoman), kMovieScript, id, nullptr, kLPPForceD2|kLPPTrimGarbage);
+	_lingoArchive->addCode(decodeString(script), kMovieScript, id, nullptr, kLPPForceD2|kLPPTrimGarbage);
 	_lingoArchive->patchScriptHandler(kMovieScript, CastMemberID(id, _castLibID));
 }
 

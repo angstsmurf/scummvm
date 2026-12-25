@@ -24,6 +24,7 @@
 #include "director/score.h"
 #include "director/cast.h"
 #include "director/channel.h"
+#include "director/images.h"
 #include "director/picture.h"
 #include "director/quadmap.h"
 #include "director/sprite.h"
@@ -49,6 +50,8 @@ Channel::Channel(Score *sc, Sprite *sp, int priority) {
 		_sprite = new Sprite(*sp);
 
 	_widget = nullptr;
+	_widgetStretch = 0;
+	_widgetEnlarged = false;
 	_constraint = 0;
 	_mask = nullptr;
 
@@ -91,6 +94,8 @@ Channel& Channel::operator=(const Channel &channel) {
 	_sprite = channel._sprite ? new Sprite(*channel._sprite) : nullptr;
 
 	_widget = nullptr;
+	_widgetStretch = 0;
+	_widgetEnlarged = false;
 	_constraint = channel._constraint;
 	_mask = nullptr;
 	_maskColor = nullptr;
@@ -191,19 +196,35 @@ uint32 Channel::matchColorD5(uint32 color) {
 	return g_director->findBlendColor(rgb[0], rgb[1], rgb[2], first->palette, first->length, true);
 }
 
+// The Mac D4 player draws 1-bit pictures like text and shapes, where the blend
+// flag has no effect; only Blend ink itself blends them (0x50fd2)
+bool Channel::ignoresBlendFlag() const {
+	return g_director->getVersion() >= 400 && g_director->getVersion() < 500 && g_director->hasMacArithmeticInks() &&
+		_sprite->getMemberType() == kBitmapSprite && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
+		((BitmapCastMember *)_sprite->_cast)->_bitsPerPixel == 1;
+}
+
 DirectorPlotData Channel::getPlotData() {
-	bool blendMode = (_sprite->_thickness & kTHasBlend) || _sprite->_ink == kInkTypeBlend;
+	const bool blendFlag = (_sprite->_thickness & kTHasBlend) && !ignoresBlendFlag();
+	bool blendMode = blendFlag || _sprite->_ink == kInkTypeBlend;
 	int blend = blendMode ? _sprite->_blendAmount : 0;
 	// Blending came with Director 4; older scores have no blend byte. The
-	// blend ink of the Mac D3 player is an even mix in 8-bit.
+	// blend ink of the D3 players is an even mix in 8-bit.
 	bool oldVersion = g_director->getVersion() < 400;
 	if (oldVersion)
-		blend = (_sprite->_ink == kInkTypeBlend && g_director->hasMacArithmeticInks()) ? 127 : 0;
+		blend = (_sprite->_ink == kInkTypeBlend &&
+			(g_director->hasMacArithmeticInks() || g_director->hasWindowsD3Inks())) ? 127 : 0;
 	InkType ink = _sprite->_ink;
 	// The Mac D2 player draws an Add Pin or Subtract Pin bitmap as Matte
 	if (g_director->getVersion() < 300 && !_sprite->isQDShape() && g_director->hasMacArithmeticInks() &&
 			(ink == kInkTypeAddPin || ink == kInkTypeSubPin))
 		ink = kInkTypeMatte;
+	// The Mac D4 player leaves out the background of a blended Background
+	// Transparent bitmap with a region, and has none for a sprite with its
+	// stretch flag set: the whole box is blended (0x50c58, 0x50d66)
+	if (blendFlag && ink == kInkTypeBackgndTrans && _sprite->_stretch && _sprite->getMemberType() == kBitmapSprite &&
+			g_director->getVersion() >= 400 && g_director->getVersion() < 500 && g_director->hasMacArithmeticInks())
+		ink = kInkTypeBlend;
 	DirectorPlotData pd(g_director, _sprite->getMemberType(), ink, blend, _sprite->getBackColor(), _sprite->getForeColor());
 	pd.blendMode = blendMode && !oldVersion;
 	pd.colorWhite = g_director->getColorWhite();
@@ -254,6 +275,15 @@ DirectorPlotData Channel::getPlotData() {
 		// Background Transparent looks for pixels of exactly this index
 		if (ink != kInkTypeBackgndTrans)
 			pd.backColor = matchColorD5(pd.backColor);
+	}
+
+	// D3 and D4 draw a picture member straight to the stage, in its own colours
+	// whatever the ink (D3 0x425fe, D4 0x5e2c6)
+	if (pd.srf && isPlainPicture()) {
+		pd.ink = kInkTypeCopy;
+		pd.foreColor = pd.colorBlack;
+		pd.backColor = pd.colorWhite;
+		pd.applyColor = false;
 	}
 
 	// A PICT with the transparent transfer mode is drawn without its white
@@ -329,10 +359,13 @@ DirectorPlotData Channel::getPlotData() {
 				ink != kInkTypeGhost && ink != kInkTypeBackgndTrans)
 			pd.ink = kInkTypeCopy;
 
-		if (widget && pd.ink != kInkTypeCopy) {
+		// The shadow of the text needs the masks with Copy ink too
+		if (widget && (pd.ink != kInkTypeCopy || (text->_textShadow > 0 && !pd.alpha && !pd.blendMode))) {
 			pd.srfMask = widget->getGlyphMask();
 			pd.fieldBoxMask = widget->getCharBoxMask();
+			pd.fieldBoxColors = &widget->getCharBoxColors();
 			pd.fieldShadow = text->_boxShadow;
+			pd.textShadow = text->_textShadow;
 		}
 	}
 
@@ -530,15 +563,49 @@ void Channel::buildQuad(Graphics::ManagedSurface *srf, bool forceMatte) {
 	}
 }
 
+// Adds the black pixels of a 1-bit picture to a mask
+static void addToMask(Graphics::ManagedSurface &mask, const Graphics::Surface &picture, int left, int top) {
+	for (int y = MAX(0, -top); y < picture.h && top + y < mask.h; y++) {
+		const byte *src = (const byte *)picture.getBasePtr(0, y);
+		byte *dst = (byte *)mask.getBasePtr(0, top + y);
+		for (int x = MAX(0, -left); x < picture.w && left + x < mask.w; x++) {
+			if (src[x])
+				dst[left + x] = 0xff;
+		}
+	}
+}
+
+// A picture member of D3 or D4
+bool Channel::isPlainPicture() const {
+	return g_director->getVersion() < 500 && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
+		((const BitmapCastMember *)_sprite->_cast)->_isPict;
+}
+
 const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 	if (!_sprite->_cast || _sprite->getMemberType() == kTextSprite)
 		return nullptr;
+
+	if (isPlainPicture()) {
+		const BitmapCastMember *pict = (const BitmapCastMember *)_sprite->_cast;
+		if (pict->_pictPainted.isEmpty())
+			return nullptr;
+		if (w <= 0 || h <= 0) {
+			w = getBbox().width();
+			h = getBbox().height();
+		}
+		const Common::Rect dest = mapStretchedRect(pict->_pictPainted, pict->_initialRect, w, h);
+		delete _mask;
+		_mask = new Graphics::ManagedSurface(w, h);
+		_mask->fillRect(dest, 0xff);
+		return &_mask->rawSurface();
+	}
 
 	// The alpha channel of the bitmap takes the place of the mask member
 	if (_sprite->_ink == kInkTypeMask && _sprite->_cast->_type == kCastBitmap &&
 			((BitmapCastMember *)_sprite->_cast)->hasAlpha())
 		return nullptr;
 
+	const bool blendFlag = (_sprite->_thickness & kTHasBlend) && !ignoresBlendFlag();
 	bool needsMatte = _sprite->_ink == kInkTypeMatte ||
 		_sprite->_ink == kInkTypeNotCopy ||
 		_sprite->_ink == kInkTypeNotTrans ||
@@ -551,9 +618,9 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 		_sprite->_ink == kInkTypeLight ||
 		_sprite->_ink == kInkTypeSub ||
 		_sprite->_ink == kInkTypeDark ||
-		(((_sprite->_thickness & kTHasBlend) || _sprite->_ink == kInkTypeBlend) && _sprite->_blendAmount > 0);
+		((blendFlag || _sprite->_ink == kInkTypeBlend) && _sprite->_blendAmount > 0);
 
-	if (!_sprite->isQDShape() && _sprite->_ink == kInkTypeCopy && _sprite->_thickness & kTHasBlend)
+	if (!_sprite->isQDShape() && _sprite->_ink == kInkTypeCopy && blendFlag)
 		needsMatte = true;
 
 	// A Director 7 movie blends the white of a Copy ink sprite too. One
@@ -569,11 +636,18 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 			(g_director->hasMacArithmeticInks() || g_director->hasWindowsD4Inks()))
 		needsMatte = false;
 
-	// The Mac D3 player blends the whole rectangle, white included. The D2
-	// player keeps to the matte.
-	if (_sprite->_ink == kInkTypeBlend && g_director->getVersion() >= 300 && g_director->getVersion() < 400 &&
-			g_director->hasMacArithmeticInks())
-		needsMatte = false;
+	// The Mac D3 and D4 players make the matte of these inks a region, and there
+	// is none for a sprite with its stretch flag set (setting the width from
+	// Lingo does that too): the outer white is drawn like the rest. Only Matte
+	// ink scales its matte. D2 keeps to the matte, and so does D4 for 1-bit
+	// pictures (D4 0x50ce0; measured in Director 4.0.4).
+	if (_sprite->_stretch && g_director->getVersion() >= 300 && g_director->getVersion() < 500 && g_director->hasMacArithmeticInks()) {
+		const bool isD4 = g_director->getVersion() >= 400;
+		const bool oneBit = _sprite->_cast->_type == kCastBitmap && ((BitmapCastMember *)_sprite->_cast)->_bitsPerPixel == 1;
+		if ((_sprite->_ink >= kInkTypeNotCopy && _sprite->_ink != kInkTypeMatte && !(isD4 && oneBit)) ||
+				(isD4 && !oneBit && (_sprite->_thickness & kTHasBlend)))
+			needsMatte = false;
+	}
 
 	// Windows D4 and D5 leave out the matte of these inks when the sprite has
 	// its stretch flag set, even at the bitmap's own size: the outer white is
@@ -586,19 +660,28 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 			needsMatte = false;
 	}
 
-	// The Mac D3 player draws the whole rectangle with the "not" inks: the
-	// white around the image is inverted like the rest. D4 keeps to the
-	// matte (both measured).
-	if ((_sprite->_ink == kInkTypeNotCopy || _sprite->_ink == kInkTypeNotTrans ||
-			_sprite->_ink == kInkTypeNotReverse || _sprite->_ink == kInkTypeNotGhost) &&
-			g_director->getVersion() >= 300 && g_director->getVersion() < 400 && g_director->hasMacArithmeticInks())
-		needsMatte = false;
+	// No ink but Matte (and blended Copy) uses the matte of a picture drawn at
+	// another size (T_STRC02 in Win D5, D6 and D7)
+	if (_sprite->_ink >= kInkTypeNotCopy && _sprite->_ink != kInkTypeMatte &&
+			_sprite->_ink != kInkTypeBackgndTrans && _sprite->_cast->_type == kCastBitmap &&
+			(g_director->getVersion() >= 700 ||
+			(g_director->getVersion() >= 400 && g_director->getPlatform() == Common::kPlatformWindows))) {
+		const Common::Rect own = _sprite->_cast->_initialRect;
+		const Common::Rect box = w > 0 && h > 0 ? Common::Rect(w, h) : getBbox();
+		if (own.width() != box.width() || own.height() != box.height())
+			needsMatte = false;
+	}
 
 	// A blended Mask ink sprite keeps its mask (seen in D7)
 	if (_sprite->_ink == kInkTypeMask && g_director->getVersion() >= 700)
 		needsMatte = false;
 
-	Common::Rect bbox(getBbox());
+	// The mask covers more than the picture, so the picture's matte does not fit
+	const Common::Rect maskBounds = _sprite->getMaskBounds();
+	if (!maskBounds.isEmpty())
+		needsMatte = forceMatte = false;
+
+	Common::Rect bbox(isEnlargedByAntiAlias() ? getDrawnRect() : getBbox());
 	if (w > 0 && h > 0) {
 		// The member's own box, for a mask placed by its registration point
 		bbox = _sprite->_cast->getBbox(w, h);
@@ -620,6 +703,18 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
                 }
 				return nullptr;
 			}
+			if (bitmap->_bitsPerPixel > 1 && !_sprite->_stretch && isEnlargedByAntiAlias()) {
+				// The picture is stretched to the larger box, but its matte
+				// is a region that is only moved to the corner (0x50da2)
+				delete _mask;
+				_mask = nullptr;
+				const Graphics::Surface *matte = bitmap->getMatte(getBbox());
+				if (!matte)
+					return nullptr;
+				_mask = new Graphics::ManagedSurface(bbox.width(), bbox.height());
+				_mask->copyRectToSurface(*matte, 0, 0, Common::Rect(matte->w, matte->h));
+				return &_mask->rawSurface();
+			}
 			return bitmap->getMatte(bbox);
 		} else {
 			return nullptr;
@@ -627,17 +722,22 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 	} else if (_sprite->_ink == kInkTypeMask) {
 		// The mask of a stretched bitmap is stretched with it: make it at the
 		// bitmap's own size first. Measured in Director 7.0 and 8.0 (the
-		// America Online logo in Unwrap the Magic); older versions are not
-		// checked.
+		// America Online logo in Unwrap the Magic), and in 4.0, 5.0 and 6.0
+		// (T_MASK01), where the box holds the mask too.
 		const int drawnWidth = bbox.width(), drawnHeight = bbox.height();
 		bool scaleMask = false;
-		if (g_director->getVersion() >= 700 && _sprite->_cast->_type == kCastBitmap && !bbox.isEmpty()) {
-			Common::Rect own = _sprite->_cast->getBbox();
+		Common::Rect stretchedFrom;
+		if (_sprite->_cast->_type == kCastBitmap && !bbox.isEmpty()) {
+			Common::Rect own = maskBounds.isEmpty() ? _sprite->_cast->getBbox() : maskBounds;
 			if (!own.isEmpty() && (own.width() != drawnWidth || own.height() != drawnHeight)) {
-				Common::Point pos = getPosition();
-				own.translate(pos.x, pos.y);
-				bbox = own;
-				scaleMask = true;
+				if (g_director->getVersion() < 700) {
+					stretchedFrom = own;
+				} else {
+					Common::Point pos = getPosition();
+					own.translate(pos.x, pos.y);
+					bbox = own;
+					scaleMask = true;
+				}
 			}
 		}
 
@@ -705,13 +805,44 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 					warning("Channel::getMask(): Requested cast mask %s, but bitmap isn't 1bpp", maskID.asString().c_str());
 					return nullptr;
 				}
+				// Without CopyMask the first Mac players erase the mask to white
+				// and draw the black of the picture on top, also where it is
+				// outside of the mask (version 2.2, 0x7eaa). They use CopyMask
+				// only when the mask is inside of the picture's box and the
+				// sprite is not stretched.
+				const Graphics::Surface *black = nullptr;
+				BitmapCastMember *own = (BitmapCastMember *)_sprite->_cast;
+				const Common::Rect maskRect = own->_type == kCastBitmap ? Sprite::getMaskRect(own, bitmap) : bitmap->getBbox();
+				if (usesQuickDrawScaling() && (!maskBounds.isEmpty() || _sprite->_stretch) &&
+						own->_type == kCastBitmap && own->_bitsPerPixel == 1 && own->_picture)
+					black = &own->_picture->_surface;
+
+				if (!stretchedFrom.isEmpty()) {
+					_mask = new Graphics::ManagedSurface(drawnWidth, drawnHeight);
+					const Common::Rect dest = mapStretchedRect(maskRect, stretchedFrom, drawnWidth, drawnHeight);
+					if (!dest.isEmpty()) {
+						Graphics::Surface *scaled = usesQuickDrawScaling() ? scaleQuickDraw(*maskSrc, dest.width(), dest.height()) :
+							scaleDirector(*maskSrc, dest.width(), dest.height());
+						_mask->copyRectToSurface(*scaled, dest.left, dest.top, Common::Rect(scaled->w, scaled->h));
+						scaled->free();
+						delete scaled;
+					}
+					const Common::Rect ownDest = black ? mapStretchedRect(own->getBbox(), stretchedFrom, drawnWidth, drawnHeight) : Common::Rect();
+					if (!ownDest.isEmpty()) {
+						Graphics::Surface *scaled = scaleQuickDraw(*black, ownDest.width(), ownDest.height());
+						addToMask(*_mask, *scaled, ownDest.left, ownDest.top);
+						scaled->free();
+						delete scaled;
+					}
+					return &_mask->rawSurface();
+				}
 				// reposition channel bounding box, so origin is at registration offset
 				Common::Point originPos = getPosition();
 				bbox.translate(-originPos.x, -originPos.y);
 				// create new mask surface, with the exact dimensions of the channel.
 				_mask = new Graphics::ManagedSurface(bbox.width(), bbox.height());
 				// get the bounding box of the mask image (origin at registration offset)
-				Common::Rect destRect = bitmap->getBbox();
+				Common::Rect destRect = maskRect;
 				// get position of channel's registration offset (origin at top left)
 				Common::Point channelRegOffset(-bbox.left, -bbox.top);
 				// move destination rect to sit at the channel's registration offset
@@ -724,6 +855,8 @@ const Graphics::Surface *Channel::getSourceMask(bool forceMatte, int w, int h) {
 				srcRect.translate(-destOrigin.x, -destOrigin.y);
 				debugC(8, kDebugImages, "Channel::getMask(): cast mask %s, orig %dx%d, dest %dx%d, crop %d,%d %dx%d",  maskID.asString().c_str(), bitmap->_picture->_surface.w, bitmap->_picture->_surface.h, bbox.width(), bbox.height(), destRect.left, destRect.top, destRect.width(), destRect.height());
 				_mask->copyRectToSurface(*maskSrc, destRect.left, destRect.top, srcRect);
+				if (black)
+					addToMask(*_mask, *black, own->getBbox().left + channelRegOffset.x, own->getBbox().top + channelRegOffset.y);
 				if (colorSrc) {
 					_maskColor = new Graphics::ManagedSurface(bbox.width(), bbox.height(), colorSrc->format);
 					_maskColor->clear(colorSrc->format.RGBToColor(0xff, 0xff, 0xff));
@@ -922,6 +1055,14 @@ bool Channel::isDirty(Sprite *nextSprite) {
 		if (nextSprite->_copyBackMask & kSCBSpriteType)
 			isDirtyFlag |= _sprite->_spriteType != nextSprite->_spriteType ||
 				_sprite->_enabled != nextSprite->_enabled;
+		// The pattern of a shape or the trails bit can be all that changes
+		// (Shatter demo: TITLE, frame 185, and SKIDDER, frame 74). The
+		// original compares all bytes of the sprite but the script (1985
+		// VideoWorks, 0x3328, version 2.2, 0xa94c, and D4).
+		if (nextSprite->_copyBackMask & kSCBInk)
+			isDirtyFlag |= _sprite->_trails != nextSprite->_trails;
+		if (_sprite->isQDShape() && (nextSprite->_copyBackMask & kSCBPattern))
+			isDirtyFlag |= _sprite->_pattern != nextSprite->_pattern;
 		if (g_director->getVersion() < 700) {
 			// A moveable sprite with a drag position stays there, see
 			// updateDragPosition(); otherwise it follows the score.
@@ -930,8 +1071,16 @@ bool Channel::isDirty(Sprite *nextSprite) {
 		} else if (!_sprite->_moveable) {
 			isDirtyFlag |= _sprite->getPosition() != nextSprite->getPosition();
 		}
-		if (isStretched() && !hasTextCastMember(_sprite))
+		// The score may start to stretch a sprite that was not (BigSound demo:
+		// the ball at the end of "short stop", frame 98). A shape always has
+		// the size in the score (Macintosh Portable tour: the text selected in
+		// "Cut/Paste Within App", frames 25-40).
+		if ((isStretched() || nextSprite->_stretch || _sprite->isQDShape()) && !hasTextCastMember(_sprite))
 			isDirtyFlag |= _sprite->_width != nextSprite->_width || _sprite->_height != nextSprite->_height;
+		// A score frame may only make the box of a VideoWorks text larger, to
+		// show more of its lines (Aldus FreeHand 2.0 demo: Color, frames 11-30)
+		if (_widget && nextSprite->_cast && _sprite->_castId == nextSprite->_castId)
+			isDirtyFlag |= needsNewTextSize(nextSprite);
 	} else if (_sprite && !_sprite->_puppet) {
 		// Lingo set some fields of this sprite (D6+); the score still
 		// changes the others, see Sprite::replaceFrom().
@@ -961,6 +1110,38 @@ bool Channel::isDirty(Sprite *nextSprite) {
 	}
 
 	return isDirtyFlag;
+}
+
+int Channel::getAntiAlias() const {
+	// Bits 5 and 6 are the Anti-Alias setting of the score window. The Mac D3
+	// and D4 players use it for bitmaps (D3 0x3816c, D4 0x54e38), the Windows
+	// D4 player shows all settings alike (T_ANTI01).
+	if (g_director->getVersion() < 300 || g_director->getVersion() >= 500 || g_director->getPlatform() != Common::kPlatformMacintosh)
+		return 0;
+	if (_sprite->getMemberType() != kBitmapSprite || !_sprite->_cast || _sprite->_cast->_type != kCastBitmap)
+		return 0;
+	if (_sprite->_ink != kInkTypeBackgndTrans && _sprite->_ink != kInkTypeMatte)
+		return 0;
+	// D4 does not smooth 1-bit pictures and blended sprites (0x50f4a, 0x50bca)
+	if (g_director->getVersion() >= 400 && ((_sprite->_thickness & kTHasBlend) || ((BitmapCastMember *)_sprite->_cast)->_bitsPerPixel == 1))
+		return 0;
+	return (_sprite->_thickness & 0x60) >> 5;
+}
+
+// The Mac D4 player makes the box of a bitmap larger for the smoothing. When it
+// then doesn't smooth it, it stretches the picture to that box (T_ANTI01).
+bool Channel::isEnlargedByAntiAlias() const {
+	return g_director->getVersion() >= 400 && g_director->getVersion() < 500 && g_director->getPlatform() == Common::kPlatformMacintosh &&
+		_sprite->getMemberType() == kBitmapSprite && _sprite->_cast && _sprite->_cast->_type == kCastBitmap &&
+		(_sprite->_thickness & 0x60) && !getAntiAlias();
+}
+
+Common::Rect Channel::getDrawnRect() {
+	Common::Rect rect = getBbox();
+	// The Mac D3 player smooths the edges on a larger area (0x40d48)
+	if (!rect.isEmpty() && (getAntiAlias() || isEnlargedByAntiAlias()))
+		rect.grow(2);
+	return rect;
 }
 
 Common::Rect Channel::getRollOverBbox() {
@@ -1346,6 +1527,8 @@ void Channel::setClean(Sprite *nextSprite, bool partial) {
 	// database, where it covered the article field's scroll bar.
 	if (_widget && !_sprite->_hasQuad) {
 		Common::Rect bbox = getBbox(true);
+		if (_widgetEnlarged && !bbox.isEmpty())
+			bbox.grow(2);
 		Common::Rect dims = _widget->getDimensions();
 		if (dims.left != bbox.left || dims.top != bbox.top) {
 			dims.moveTo(bbox.left, bbox.top);
@@ -1395,6 +1578,13 @@ void Channel::updateTextCast() {
 			setDirty();
 		}
 	}
+}
+
+// Let the user type in a field that has already been drawn
+void Channel::activateField() {
+	updateGlobalAttr();
+	updateTextCast();
+	setDirty();
 }
 
 bool Channel::getEditable() {
@@ -1562,19 +1752,39 @@ void Channel::setPosition(int x, int y, bool force) {
 	}
 }
 
+// Whether the text is laid out to the size of the sprite, and that changed
+bool Channel::needsNewTextSize(const Sprite *sprite) const {
+	return sprite->_cast->_type == kCastText && ((TextCastMember *)sprite->_cast)->takesSpriteSize() &&
+		(_widget->_dims.width() != sprite->_width || _widget->_dims.height() != sprite->_height);
+}
+
 // here is the place for deciding whether the widget can be keep or not
 // here's the definition, we first need to have widgets to keep, and the cast is not modified(modified means we need to re-create the widget)
 // and the castId should be same while castId should not be zero
+// The ink decides how a stretched bitmap is scaled
+int Channel::getStretchMode() {
+	if (!_sprite || !_sprite->_cast || _sprite->_cast->_type != kCastBitmap)
+		return kStretchNearest;
+	const Common::Rect own = _sprite->_cast->getInitialRect(), box(getBbox(true));
+	if (own.width() == box.width() && own.height() == box.height())
+		return kStretchNearest;
+	return ((BitmapCastMember *)_sprite->_cast)->getStretchMode(_sprite->_ink);
+}
+
 bool Channel::canKeepWidget(CastMemberID castId) {
 	if (_widget && _sprite && _sprite->_cast && !_sprite->_cast->isModified() && castId.member && castId == _sprite->_castId) {
-		return true;
+		if (_widgetMaskBounds != _sprite->getMaskBounds())
+			return false;
+		if (_widgetStretch != getStretchMode() || _widgetEnlarged != isEnlargedByAntiAlias())
+			return false;
+		return !needsNewTextSize(_sprite);
 	}
 	return false;
 }
 
 bool Channel::canKeepWidget(Sprite *currentSprite, Sprite *nextSprite) {
 	if (_widget && currentSprite && currentSprite->_cast && nextSprite && nextSprite->_cast && !currentSprite->_cast->isModified() && currentSprite->_castId == nextSprite->_castId && currentSprite->_castId.member) {
-		return true;
+		return !needsNewTextSize(nextSprite);
 	}
 	return false;
 }
@@ -1646,6 +1856,9 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 		// we need the original image to scale the sprite.
 		// for the scaled bitmap castmember, it has scaled dims on sprite size, so we don't have to worry about it.
 		Common::Rect bbox(getBbox(true));
+		_widgetEnlarged = isEnlargedByAntiAlias();
+		if (_widgetEnlarged && !bbox.isEmpty())
+			bbox.grow(2);
 		if (quadBitmap) {
 			Common::Rect native = _sprite->_cast->getInitialRect();
 			if (native.width() > 0 && native.height() > 0)
@@ -1653,6 +1866,8 @@ void Channel::replaceWidget(CastMemberID previousCastId, bool force) {
 		}
 		_sprite->_cast->setModified(false);
 		_widgetCastId = _sprite->_castId;
+		_widgetMaskBounds = _sprite->getMaskBounds();
+		_widgetStretch = getStretchMode();
 		if (_score)
 			_textPalette = _score->getCurrentPalette();
 

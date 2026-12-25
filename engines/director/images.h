@@ -83,7 +83,23 @@ private:
 	uint16 _pitch;
 };
 
-void copyStretchImg(const Graphics::Surface *srcSurface, Graphics::Surface *targetSurface, const Common::Rect &srcRect, const Common::Rect &targetRect, const byte *pal = 0);
+// What to do with the surplus pixels when a picture gets smaller
+enum StretchMode {
+	kStretchNearest,		// Drop them
+	kStretchHighest,		// Drop rows; the highest palette index of the columns
+	kStretchAverageColumns,	// Drop rows; the average color of the columns
+	kStretchAverage,		// The average color of the columns, then of the rows
+	kStretchHighestAverage	// The highest palette index of the columns, then the average color of the rows
+};
+
+bool usesQuickDrawScaling();
+bool scalesLikeQuickDraw();
+int mapQuickDraw(int offset, int srcSize, int destSize);
+Common::Rect mapStretchedRect(const Common::Rect &rect, const Common::Rect &from, int width, int height);
+Graphics::Surface *scaleQuickDraw(const Graphics::Surface &src, int width, int height);
+Graphics::Surface *scaleMatteColumns(const Graphics::Surface &src, int width, int height);
+Graphics::Surface *scaleDirector(const Graphics::Surface &src, int width, int height, StretchMode mode = kStretchNearest, const Graphics::Surface *key = nullptr);
+void copyStretchImg(const Graphics::Surface *srcSurface, Graphics::Surface *targetSurface, const Common::Rect &srcRect, const Common::Rect &targetRect, const byte *pal = 0, StretchMode mode = kStretchNearest, const Graphics::Surface *key = nullptr);
 
 } // End of namespace Director
 

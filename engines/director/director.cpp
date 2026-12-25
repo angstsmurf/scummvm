@@ -24,6 +24,7 @@
 
 #include "common/config-manager.h"
 #include "common/debug-channels.h"
+#include "common/events.h"
 #include "common/tokenizer.h"
 
 #include "graphics/macgamma.h"
@@ -74,6 +75,7 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 	parseOptions();
 
 	// Setup mixer
+	_lingo = nullptr;
 	syncSoundSettings();
 
 	// Load Palettes
@@ -93,15 +95,17 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 	_currentWindow = nullptr;
 	_cursorWindow = nullptr;
 	_xobjCursor = nullptr;
-	_lingo = nullptr;
 	_clipBoard = nullptr;
 	_fixStageSize = false;
+	_lingoDisabled = false;
 	_fixStageRect = Common::Rect();
 	_wmMode = 0;
 	_primitives = nullptr;
 
 	_wmWidth = 1024;
 	_wmHeight = 768;
+	_videoWorksWidth = 512;
+	_videoWorksHeight = 342;
 
 	_fpsLimit = 0;
 	_forceDate.tm_sec = -1;
@@ -120,7 +124,8 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 
 	_key = 0;
 	_keyCode = 0;
-	_keyFlags = 0;
+	// The original asks for the keys that are held, also ones pressed before it started
+	_keyFlags = g_system->getEventManager()->getModifierState();
 
 	_wm = nullptr;
 
@@ -168,6 +173,18 @@ DirectorEngine::DirectorEngine(OSystem *syst, const DirectorGameDescription *gam
 	_tickBaseline = 0;
 
 	_emulateMultiButtonMouse = false;
+}
+
+void DirectorEngine::syncSoundSettings() {
+	Engine::syncSoundSettings();
+	if (_lingo)
+		_lingo->syncMidiVolume();
+}
+
+void DirectorEngine::pauseEngineIntern(bool pause) {
+	Engine::pauseEngineIntern(pause);
+	if (_lingo)
+		_lingo->pauseMidi(pause);
 }
 
 DirectorEngine::~DirectorEngine() {
@@ -384,6 +401,7 @@ void DirectorEngine::setVersion(uint16 version) {
 	bool needXtras = _version < 500 && version >= 500;
 	_version = version;
 	_lingo->reloadBuiltIns();
+	loadBuiltinTiles();
 
 	// A game without a recognised projector starts out as D4, so
 	// loadInitialMovie() has not looked into the Xtras folder
@@ -440,6 +458,7 @@ Common::Error DirectorEngine::run() {
 
 	_wm = new Graphics::MacWindowManager(_wmMode, &_director3QuickDrawPatterns, getLanguage(), _pixelformat);
 	_wm->setEngine(this);
+	_wm->setTextColorLookup([](byte r, byte g, byte b) { return g_director->findTextColor(r, g, b); });
 
 	gameQuirks(_gameDescription->desc.gameId, _gameDescription->desc.platform);
 	// Mix in all the saved files for the current target

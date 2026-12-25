@@ -103,13 +103,15 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, Common::SeekableReadSt
 
 			totalTextHeight = stream.readUint16();
 		} else {
-			pad2 = stream.readUint16();
+			_scroll = stream.readSint16();
+			pad2 = _scroll;
 			_initialRect = Movie::readRect(stream);
 			// The D3 projector takes the height of a fixed or scrolling
 			// field from this word, as D4 does from the one after its rect.
 			_maxHeight = stream.readUint16();
 			pad3 = _maxHeight;
-			_textFlags = stream.readUint16(); // 1: editable, 2: auto tab, 4: don't wrap
+			_textShadow = stream.readByte();
+			_textFlags = stream.readByte(); // 1: editable, 2: auto tab, 4: don't wrap
 			_editable = _textFlags & 0x1;
 			totalTextHeight = stream.readUint16();
 		}
@@ -131,7 +133,7 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, Common::SeekableReadSt
 		_bgpalinfo1 = stream.readUint16();
 		_bgpalinfo2 = stream.readUint16();
 		_bgpalinfo3 = stream.readUint16();
-		_scroll = stream.readUint16();
+		_scroll = stream.readSint16();
 
 		_fontId = 1; // this is in STXT
 
@@ -198,6 +200,7 @@ TextCastMember::TextCastMember(Cast *cast, uint16 castId, TextCastMember &source
 	_editable = source._editable;
 	_lineSpacing = source._lineSpacing;
 
+	_keptHeight = source._keptHeight;
 	_ftext = source._ftext;
 	_ptext = source._ptext;
 	_rtext = source._rtext;
@@ -367,13 +370,13 @@ void TextCastMember::setBackColor(uint32 bgCol) {
 
 uint32 TextCastMember::getBackColor() {
 	if (!_bgColorSet)
-		_bgcolor = g_director->_wm->findBestColor(_bgpalinfo1 >> 8, _bgpalinfo2 >> 8, _bgpalinfo3 >> 8);
+		_bgcolor = g_director->_wm->findTextColor(_bgpalinfo1 >> 8, _bgpalinfo2 >> 8, _bgpalinfo3 >> 8);
 	return _bgcolor;
 }
 
 uint32 TextCastMember::getForeColor() {
 	if (_fgColorFromStxt)
-		_fgcolor = g_director->_wm->findBestColor(_fgpalinfo1 >> 8, _fgpalinfo2 >> 8, _fgpalinfo3 >> 8);
+		_fgcolor = g_director->_wm->findTextColor(_fgpalinfo1 >> 8, _fgpalinfo2 >> 8, _fgpalinfo3 >> 8);
 	return _fgcolor;
 }
 
@@ -444,6 +447,13 @@ bool TextCastMember::growsWithText() const {
 	return _textType == kTextTypeAdjustToFit && g_director->getVersion() >= 300;
 }
 
+// MacroMind's player for VideoWorks II movies (Adobe Illustrator 88 demo)
+// sets both the destRect and the viewRect of the text to the rect of the
+// sprite, so the text wraps at its width and is cut off at its height.
+bool TextCastMember::takesSpriteSize() const {
+	return _cast && _cast->getArchive() && _cast->getArchive()->isVideoWorks();
+}
+
 // The text for a MacText. It leaves out the empty last line after a final
 // carriage return, but not after a newline. Director counts that line
 // in the height of the field (D4 for Windows: one line for "a", two for
@@ -467,6 +477,39 @@ protected:
 	void drawRoundFrame(const Common::Rect &r, Graphics::MacPlotData &pd) override {
 		drawWindowsRoundRect(_wm->getDrawPrimitives(), Common::Rect(r.left, r.top, r.right + 1, r.bottom + 1), 9, 9, 1, _wm->_colorBlack, &pd);
 	}
+	// T_TEXT07: a circle of 11 by 11 pixels with a dot of 5 by 5
+	void drawOval(const Common::Rect &r, bool filled, uint32 color, Graphics::MacPlotData &pd) override {
+		drawWindowsOval(_wm->getDrawPrimitives(), r, 1, filled, color, &pd);
+	}
+};
+
+// A button as the Mac players draw it. The circle and dot of a radio button are
+// QuickDraw's FrameOval of 12 by 12 and PaintOval of 6 by 6 (3.1.3 0x42b6a)
+class QuickDrawButton : public Graphics::MacButton {
+public:
+	using Graphics::MacButton::MacButton;
+
+protected:
+	void drawOval(const Common::Rect &r, bool filled, uint32 color, Graphics::MacPlotData &pd) override {
+		drawMacOval(_wm->getDrawPrimitives(), r, filled, color, &pd);
+	}
+};
+
+// The player for VideoWorks II movies uses corners of 12 by 12 (version 2.2,
+// 0x86ae). The boxes are one pixel further right in version 3.8 (0x190e0),
+// but not in 1.00 (0x6b24).
+class VideoWorksButton : public QuickDrawButton {
+public:
+	using QuickDrawButton::QuickDrawButton;
+
+protected:
+	void drawRoundFrame(const Common::Rect &r, Graphics::MacPlotData &pd) override {
+		_wm->getDrawPrimitives().drawRoundRect1(r, 6, _wm->_colorBlack, false, &pd);
+	}
+	Common::Point getBoxOffset() const override { return Common::Point(_boxLeft, 2); }
+
+public:
+	int _boxLeft = 0;
 };
 
 bool textWindowCallback(Graphics::WindowClick click, Common::Event &event, void *ptr) {
@@ -479,10 +522,13 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 	// The D2-D6 projectors wrap the text to the width of the member's rect,
 	// whatever the size of the sprite. MacText takes the outer width and
 	// subtracts the border, gutter and shadow from it.
-	int maxWidth = _initialRect.width() + _borderSize * 2 + _gutterSize * 2 + _boxShadow;
+	int maxWidth = (takesSpriteSize() ? dims.width() : _initialRect.width()) + _borderSize * 2 + _gutterSize * 2 + _boxShadow;
 
-	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, widgetText(_ftext), macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), getInterLinear(), _borderSize, _gutterSize, _boxShadow, _textShadow, !growsWithText(), _textType == kTextTypeScrolling);
+	widget = new Graphics::MacText(g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, widgetText(_ftext), macFont, getForeColor(), getBackColor(), maxWidth, getAlignment(), getInterLinear(), _borderSize, _gutterSize, _boxShadow, !growsWithText() || _keptHeight >= 0, _textType == kTextTypeScrolling);
+	widget->setScrollBarTextHeight(_keptHeight);
+	widget->setPacedScrolling(g_director->getVersion() >= 400);
 	widget->setFixedLineHeight(getFixedLineHeight());
+	widget->setWordWrap(!(_textFlags & kTextFlagDoNotWrap));
 	widget->setWindowsLayout(g_director->getPlatform() == Common::kPlatformWindows);
 	// Window::inkBlitFrom() draws the insertion point
 	widget->setCursorOnDestination(true);
@@ -506,6 +552,9 @@ Graphics::MacWidget *TextCastMember::createWindowOrWidget(Common::Rect &bbox, Co
 Common::Rect TextCastMember::computeFieldDims(const Common::Rect &bbox) {
 	Common::Rect dims(bbox);
 
+	if (takesSpriteSize())
+		return dims;
+
 	// TODO: The Mac projectors (D2-D6) inset the text rect by
 	// gutter / 2 at the top and bottom, i.e. 2 * (gutter / 2) in total,
 	// while MacWidget adds gutter. The two differ for odd gutter sizes.
@@ -517,6 +566,8 @@ Common::Rect TextCastMember::computeFieldDims(const Common::Rect &bbox) {
 	if (growsWithText()) {
 		dims.right = MIN<int>(dims.right, dims.left + _initialRect.width());
 		dims.bottom = MIN<int>(dims.bottom, dims.top + _initialRect.height());
+		if (_keptHeight >= 0)
+			dims.bottom = dims.top + _keptHeight;
 	} else {
 		// Fixed, scrolling and limit fields, and every D2 field. The
 		// projectors only check for adjust to fit, so a limit field gets
@@ -538,6 +589,9 @@ Common::Rect TextCastMember::computeFieldDims(const Common::Rect &bbox) {
 			// SAVE button.
 			dims.right = dims.left + _initialRect.width() + (_textType == kTextTypeScrolling ? kFieldScrollBarWidth : 0);
 			dims.bottom = dims.top + _maxHeight;
+			// The arrows of the scroll bar always fit (T_TEXT10, real D5)
+			if (_textType == kTextTypeScrolling && g_director->getVersion() >= 500)
+				dims.bottom = MAX<int>(dims.bottom, dims.top + kFieldScrollBarMinHeight);
 		}
 	}
 
@@ -575,6 +629,7 @@ Graphics::MacWidget *TextCastMember::createWidget(Common::Rect &bbox, Channel *c
 	case kCastText:
 		dims = computeFieldDims(bbox);
 		widget = createWindowOrWidget(bbox, dims, macFont);
+		((Graphics::MacText *)widget)->setScrollPos(_scroll);
 		if (_textType != kTextTypeScrolling) {
 			((Graphics::MacText *)widget)->setEditable(channel->_sprite->_editable || _editable);
 		}
@@ -590,12 +645,30 @@ Graphics::MacWidget *TextCastMember::createWidget(Common::Rect &bbox, Channel *c
 
 	case kCastButton:
 		// note that we use _initialRect for the dimensions of the button;
-		// the values provided in the sprite bounding box are ignored
-		if (g_director->getPlatform() == Common::kPlatformWindows)
-			widget = new WindowsButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, _initialRect.width(), _initialRect.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
+		// the values provided in the sprite bounding box are ignored,
+		// except in VideoWorks II movies. MacButton adds its frame or box to
+		// that size, but there the sprite has room for both (version 2.2,
+		// 0x862e and 0x866e).
+		if (takesSpriteSize()) {
+			const bool push = buttonType == kTypeButton;
+			dims.setWidth(MAX(dims.width() - (push ? 4 : 16), 1));
+			dims.setHeight(MAX(dims.height() - (push ? 4 : 0), 1));
+		} else {
+			dims.setWidth(_initialRect.width());
+			dims.setHeight(_initialRect.height());
+		}
+		if (takesSpriteSize()) {
+			VideoWorksButton *button = new VideoWorksButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
+			if (_cast->getArchive()->getVideoWorksVersion() == kVWVersionTour38)
+				button->_boxLeft = 1;
+			widget = button;
+		} else if (g_director->getPlatform() == Common::kPlatformWindows)
+			widget = new WindowsButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
 		else
-			widget = new Graphics::MacButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, _initialRect.width(), _initialRect.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
+			widget = new QuickDrawButton(Graphics::MacButtonType(buttonType), getAlignment(), g_director->getCurrentWindow()->getMacWindow(), bbox.left, bbox.top, dims.width(), dims.height(), g_director->_wm, _ftext, macFont, getForeColor(), getBackColor());
 		widget->_focusable = true;
+		((Graphics::MacText *)widget)->setWordWrap(!(_textFlags & kTextFlagDoNotWrap));
+		((Graphics::MacText *)widget)->setWindowsLayout(g_director->getPlatform() == Common::kPlatformWindows);
 
 		// Window::inkBlitFrom() inverts a pressed button
 		((Graphics::MacButton *)widget)->setInvertOnDestination(true);
@@ -766,6 +839,10 @@ bool TextCastMember::replaceStyledText(const Common::U32String &oldText, const C
 }
 
 void TextCastMember::setRawText(const Common::String &text, bool keepStyles, bool isPut) {
+	// Text from a script always goes back to the top (T_SCRL01, and 0x1008aef8
+	// in the Mac D5 projector)
+	setScrollTop(0);
+
 	// A "put" of the whole text takes the colour kept at the end of the
 	// text, even when the text is the same as before
 	bool endColor = isPut && _endColorKept;
@@ -773,6 +850,7 @@ void TextCastMember::setRawText(const Common::String &text, bool keepStyles, boo
 	if (_ptext.equals(Common::U32String(text)) && (!endColor || keepStyles))
 		return;
 
+	_keptHeight = -1;
 	Common::U32String oldText = _ptext;
 	_ptext = Common::U32String(text);
 	if (g_director->getVersion() >= 700) {
@@ -830,15 +908,27 @@ int TextCastMember::getLineCount() {
 
 // T_CPOS01 (real D7): the left edge of the character on its line's
 // baseline, measured from the line's start even in a centred field (a
-// #text member adds the centring); 0 counts as 1, the place after the
+// #text member adds the centring). D5 adds it for fields as well, and keeps
+// the spaces at the end of a wrapped line inside the field (T_TEXT10). 0 counts as 1, the place after the
 // last character is valid and anything further out gives point(0, 0)
 bool TextCastMember::getCharLoc(int charNum, Common::Point &loc) {
 	Graphics::MacText *text = layOutText();
-	bool found = text->getCharPos(MAX(charNum, 1) - 1, loc, false);
+	bool aligned = g_director->getVersion() < 600;
+	bool found = text->getCharPos(MAX(charNum, 1) - 1, loc, aligned);
+	if (aligned)
+		loc.x = MIN<int>(loc.x, _initialRect.width() - 1);
 	delete text;
 	if (!found)
 		loc = Common::Point(0, 0);
 	return true;
+}
+
+// The character at a place in the text, scrolled off or not (T_WRAP01)
+int TextCastMember::getLocChar(const Common::Point &loc) {
+	Graphics::MacText *text = layOutText();
+	const int pos = text->getCharAt(loc.x, loc.y);
+	delete text;
+	return pos;
 }
 
 int TextCastMember::getLineHeight(int line) {
@@ -885,6 +975,7 @@ void TextCastMember::setTextFont(const Common::String &fontName) {
 		return;
 	target->enforceTextFont((uint16)fontId);
 	_ftext = target->getTextChunk(0, 0, -1, -1, true);
+	_keptHeight = -1;
 	setModified(true);
 	redrawSpritesNow();
 }
@@ -895,6 +986,7 @@ void TextCastMember::setTextFont(const Common::String &fontName, int start, int 
 		return;
 	target->setTextFont((uint16) _cast->getFontIdByName(fontName), start, end);
 	_ftext = target->getTextChunk(0, 0, -1, -1, true);
+	_keptHeight = -1;
 	setModified(true);
 	redrawSpritesNow();
 }
@@ -930,6 +1022,7 @@ void TextCastMember::setTextSize(int textSize) {
 	if (target) {
 		target->setTextSize(textSize);
 		_ftext = target->getTextChunk(0, 0, -1, -1, true);
+		_keptHeight = -1;
 		target->draw();
 	}
 	_fontSize = textSize;
@@ -942,6 +1035,7 @@ void TextCastMember::setTextSize(int textSize, int start, int end) {
 	if (target) {
 		target->setTextSize(textSize, start, end);
 		_ftext = target->getTextChunk(0, 0, -1, -1, true);
+		_keptHeight = -1;
 		target->draw();
 	}
 	setModified(true);
@@ -972,6 +1066,7 @@ void TextCastMember::setTextStyle(const Common::String &textStyle) {
 	if (target) {
 		target->enforceTextSlant(slant);
 		_ftext = target->getTextChunk(0, 0, -1, -1, true);
+		_keptHeight = -1;
 		target->draw();
 	}
 	_textSlant = slant;
@@ -979,9 +1074,61 @@ void TextCastMember::setTextStyle(const Common::String &textStyle) {
 	redrawSpritesNow();
 }
 
+void TextCastMember::setScrollTop(int pos) {
+	_scroll = (int16)pos;
+
+	Movie *movie = g_director->getCurrentMovie();
+	Score *score = movie ? movie->getScore() : nullptr;
+	if (!score)
+		return;
+	for (auto &channel : score->_channels) {
+		if (!channel || !channel->_sprite || channel->_sprite->_cast != this || !channel->_widget)
+			continue;
+		((Graphics::MacText *)channel->_widget)->setScrollPos(_scroll);
+		channel->setNeedsDraw();
+	}
+}
+
+// scrollByLine, scrollByPage, linePosToLocV and locVToLinePos were measured in
+// real Windows D5, see T_SCRL01 in D5-unit.
+//
+// scrollByLine makes a line the first one, counted from the line that is there
+// now. Without such a line, it does nothing.
 void TextCastMember::scrollByLine(int count) {
-	Graphics::MacText *target = getWidget();
-	target->scroll(count);
+	const int locV = linePosToLocV(locVToLinePos(_scroll) + count);
+	if (locV >= 0)
+		setScrollTop(locV);
+}
+
+// scrollByPage goes on by the height of the text area, and then back to the
+// top of the line there. It does nothing if that is below the text.
+void TextCastMember::scrollByPage(int count) {
+	Graphics::MacText *text = getWidget();
+	const int page = text ? text->getViewRect().height() : _initialRect.height();
+	const int locV = linePosToLocV(locVToLinePos(_scroll + count * page));
+	if (locV >= 0)
+		setScrollTop(locV);
+}
+
+// The distance from the top of the text to a line, the first of which is 1.
+// Returns -1 if there is no such line.
+int TextCastMember::linePosToLocV(int line) {
+	Graphics::MacText *text = layOutText();
+	const int locV = (line >= 1 && line <= text->getLineCount()) ? text->getLineTop(line - 1) : -1;
+	delete text;
+	return locV;
+}
+
+// The line at a distance from the top of the text. Above the text that is the
+// first line, below it one more than the number of lines.
+int TextCastMember::locVToLinePos(int locV) {
+	Graphics::MacText *text = layOutText();
+	const int count = text->getLineCount();
+	int line = 1;
+	while (line <= count && locV >= text->getLineTop(line - 1) + text->getLineHeight(line - 1))
+		line++;
+	delete text;
+	return line;
 }
 
 void TextCastMember::setTextStyle(const Common::String &textStyle, int start, int end) {
@@ -990,6 +1137,7 @@ void TextCastMember::setTextStyle(const Common::String &textStyle, int start, in
 	if (target) {
 		target->setTextSlant(slant, start, end);
 		_ftext = target->getTextChunk(0, 0, -1, -1, true);
+		_keptHeight = -1;
 		target->draw();
 	}
 	setModified(true);
@@ -1098,6 +1246,7 @@ Graphics::MacText *TextCastMember::layOutText() {
 	Graphics::MacText *text = new Graphics::MacText(widgetText(_ftext), g_director->_wm, &macFont, getForeColor(), getBackColor(),
 		_initialRect.width(), getAlignment(), getInterLinear());
 	text->setFixedLineHeight(getFixedLineHeight());
+	text->setWordWrap(!(_textFlags & kTextFlagDoNotWrap));
 	text->setWindowsLayout(g_director->getPlatform() == Common::kPlatformWindows);
 	return text;
 }
@@ -1106,7 +1255,13 @@ Graphics::MacText *TextCastMember::layOutText() {
 // writes its lineHeight (L-Zone FUN_000262d6), which makes every line
 // that tall, whatever its fonts: TextEdit's TEGetHeight then gives
 // lines x textHeight, so an adjust-to-fit field follows it. 0 is unset.
+// The player for VideoWorks II movies sets it to the height of the member's
+// font without a style (version 2.2, 0x85b2).
 int TextCastMember::getFixedLineHeight() const {
+	if (takesSpriteSize()) {
+		const Graphics::Font *font = g_director->_wm->_fontMan->getFont(Graphics::MacFont(_fontId, _fontSize, 0));
+		return font ? font->getFontHeight() : 0;
+	}
 	return g_director->getVersion() < 400 ? _lineSpacing : 0;
 }
 
@@ -1118,6 +1273,9 @@ int TextCastMember::getInterLinear() const {
 // The height of the whole text as laid out in the member's width, one
 // line for an empty text (DIRAPI FUN_68094d83)
 int TextCastMember::getLaidOutHeight() {
+	if (_keptHeight >= 0)
+		return _keptHeight;
+
 	Graphics::MacText *text = layOutText();
 	int height = text->getTextHeight();
 	if (_ftext.empty() || height <= 0)
@@ -1203,16 +1361,14 @@ Datum TextCastMember::getField(int field) {
 		d = _borderSize;
 		break;
 	case kTheBoxDropShadow:
-		warning("STUB: TextCastMember::getField(): boxDropShadow not implemented");
-		d = 1;
+		d = _boxShadow;
 		break;
 	case kTheBoxType:
 		d = Common::String(textType2str(_textType));
 		d.type = SYMBOL;
 		break;
 	case kTheDropShadow:
-		warning("STUB: TextCastMember::getField(): dropShadow not implemented");
-		d = 1;
+		d = _textShadow;
 		break;
 	case kTheEditable:
 		d = (int)_editable;
@@ -1221,8 +1377,7 @@ Datum TextCastMember::getField(int field) {
 		d = getLineCount();
 		break;
 	case kTheMargin:
-		warning("STUB: TextCastMember::getField(): margin not implemented");
-		d = 0;
+		d = _gutterSize;
 		break;
 	case kThePageHeight:
 		warning("STUB: TextCastMember::getField(): pageHeight not implemented");
@@ -1232,8 +1387,7 @@ Datum TextCastMember::getField(int field) {
 		d = _scroll;
 		break;
 	case kTheWordWrap:
-		warning("STUB: TextCastMember::getField(): wordWrap not implemented");
-		d = 1;
+		d = (_textFlags & kTextFlagDoNotWrap) ? 0 : 1;
 		break;
 	case kTheButtonType:
 		switch (_buttonType) {
@@ -1320,7 +1474,8 @@ void TextCastMember::setField(int field, const Datum &d) {
 		setModified(true);
 		return;
 	case kTheBoxDropShadow:
-		warning("STUB: TextCastMember::setField(): boxDropShadow not implemented");
+		_boxShadow = d.asInt();
+		setModified(true);
 		return;
 	case kTheBoxType:
 		{
@@ -1333,7 +1488,8 @@ void TextCastMember::setField(int field, const Datum &d) {
 		}
 		return;
 	case kTheDropShadow:
-		warning("STUB: TextCastMember::setField(): dropShadow not implemented");
+		_textShadow = d.asInt();
+		setModified(true);
 		return;
 	case kTheEditable:
 		_editable = d.asInt();
@@ -1343,17 +1499,58 @@ void TextCastMember::setField(int field, const Datum &d) {
 		warning("BUILDBOT: TextCastMember::setField(): Attempt to set read-only field %s of cast %d", g_lingo->entity2str(field), _castId);
 		return;
 	case kTheMargin:
-		warning("STUB: TextCastMember::setField(): margin not implemented");
+		_gutterSize = d.asInt();
+		setModified(true);
 		return;
 	case kThePageHeight:
 		warning("BUILDBOT: TextCastMember::setField(): Attempt to set read-only field %s of cast %d", g_lingo->entity2str(field), _castId);
 		return;
+	case kTheRect:
+		// T_TEXT10 (real D5): the position is dropped, the text is wrapped to
+		// the new width, and the height only counts for a field which does
+		// not grow with its text
+		if (g_director->getVersion() >= 500 && (_type == kCastText || _type == kCastButton) &&
+				(d.type == RECT || (d.type == ARRAY && d.u.farr->arr.size() >= 4))) {
+			const DatumArray &rect = d.u.farr->arr;
+			if (_type == kCastText)
+				_maxHeight = MAX(rect[3].asInt() - rect[1].asInt(), 0);
+			_initialRect.setWidth(MAX(rect[2].asInt() - rect[0].asInt(), 0));
+			_keptHeight = -1;
+			_initialRect.setHeight(getLaidOutHeight());
+			setModified(true);
+			// The rects of its sprites follow at once, before they are drawn
+			if (g_director->getVersion() < 700 && (_type == kCastButton || growsWithText())) {
+				Common::Point size(_initialRect.width() + 2 * _borderSize + 2 * _gutterSize + _boxShadow,
+					_initialRect.height() + 2 * _borderSize + _gutterSize + _boxShadow);
+				if (_type == kCastButton)
+					size = Common::Point(_initialRect.width() + (_buttonType == kTypeButton ? 4 : 16),
+						_initialRect.height() + (_buttonType == kTypeButton ? 4 : 0));
+				for (Channel *channel : g_director->getCurrentMovie()->getScore()->_channels) {
+					if (channel->_sprite->_cast == this) {
+						channel->_sprite->_width = size.x;
+						channel->_sprite->_height = size.y;
+					}
+				}
+			}
+			return;
+		}
+		break;
 	case kTheScrollTop:
-		_scroll = d.asInt();
-		setModified(true);
+		setScrollTop(d.asInt());
+		_isChanged = true;
 		return;
 	case kTheWordWrap:
-		warning("STUB: TextCastMember::setField(): wordWrap not implemented");
+		// The text gets new lines, but only a new text or rect gets a new
+		// height (T_WRAP01, real D5)
+		if (_type == kCastText)
+			_keptHeight = getLaidOutHeight();
+		if (d.asInt())
+			_textFlags &= ~kTextFlagDoNotWrap;
+		else
+			_textFlags |= kTextFlagDoNotWrap;
+		if (Graphics::MacText *target = getWidget())
+			target->setWordWrap(!(_textFlags & kTextFlagDoNotWrap));
+		setModified(true);
 		return;
 	case kTheButtonType:
 		if (d.type == SYMBOL) {
@@ -1462,7 +1659,7 @@ void TextCastMember::writeCastData(Common::SeekableWriteStream *writeStream) {
 	writeStream->writeUint16BE(_bgpalinfo1);	// 8 bytes
 	writeStream->writeUint16BE(_bgpalinfo2);	// 10 bytes
 	writeStream->writeUint16BE(_bgpalinfo3);	// 12 bytes
-	writeStream->writeUint16BE(_scroll);		// 14 bytes
+	writeStream->writeSint16BE(_scroll);		// 14 bytes
 
 	Movie::writeRect(writeStream, _initialRect);	// (+8) 22 bytes
 	writeStream->writeUint16BE(_maxHeight);			// 24 bytes

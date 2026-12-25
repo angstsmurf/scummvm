@@ -147,7 +147,6 @@ struct MacShape {
 
 	Picture *tile;
 	const Common::Rect *tileRect;
-	Common::Point tileOrigin;	// tiles start at the sprite; patterns at the stage
 
 	Graphics::MacPlotData *pd;
 
@@ -215,9 +214,11 @@ public:
 
 	// graphics.cpp
 	bool hasFeature(EngineFeature f) const override;
+	void syncSoundSettings() override;
 
 	void addPalette(CastMemberID &id, const byte *palette, int length, const Common::Array<byte> &low = Common::Array<byte>());
 	bool setPalette(const CastMemberID &id);
+	void updateScreenDepth(const PaletteV4 *pal);
 	void setPalette(const byte *palette, uint16 count);
 	void shiftPalette(int startIndex, int endIndex, bool reverse);
 	void syncPalette();
@@ -239,19 +240,24 @@ public:
 	uint16 getPaletteColorCount() const { return _currentPaletteLength; }
 
 	void loadPatterns();
+	void loadBuiltinTiles();
 	Picture *getTile(int num);
 	const Common::Rect &getTileRect(int num);
 	uint32 transformColor(uint32 color);
 	uint32 reverseTransformColor(uint32 color);
 	uint32 findBlendColor(byte r, byte g, byte b);
+	uint32 findTextColor(byte r, byte g, byte b);
 	uint32 findBlendColor(byte r, byte g, byte b, const byte *pal, int count, bool truncate = false);
 	bool hasMacArithmeticInks() const;
 	bool hasWindowsD4Inks() const;
 	byte applyMacArithmeticInk(InkType ink, byte src, byte dst);
+	byte findMacColorIndex(byte r, byte g, byte b);
 	byte applyMacBlend(byte src, byte dst, byte blend);
 	byte applyMacColoredInk(InkType ink, byte src, byte dst, byte foreColor, byte backColor);
 	byte applyImlBlend(byte src, byte dst, byte blend);
 	bool hasWinBlend() const;
+	bool hasWindowsD3Inks() const;
+	byte applyWinD3Ink(InkType ink, byte src, byte dst);
 	byte applyWinBlend(byte src, byte dst, byte blend);
 	uint32 macColor16(int component) const { return (_currentPalette[component] << 8) | _currentPaletteLow[component]; }
 	Graphics::MacPatterns &getPatterns();
@@ -332,6 +338,7 @@ public:
 	bool _centerStage;
 	char _dirSeparator;
 	bool _fixStageSize;
+	bool _lingoDisabled; // The player has no Lingo, see Window::loadInitialMovie()
 	Common::SharedPtr<Archive> _mainArchive;
 	// The resource fork of a D4+ Mac projector, whose movie is in the data fork
 	Archive *_mainResFork = nullptr;
@@ -364,6 +371,7 @@ public:
 
 protected:
 	Common::Error run() override;
+	void pauseEngineIntern(bool pause) override;
 
 public:
 	const DirectorGameDescription *_gameDescription;
@@ -373,6 +381,9 @@ public:
 	uint32 _wmMode;
 	uint16 _wmWidth;
 	uint16 _wmHeight;
+	// The size of the computer's screen, for VideoWorks movies that don't have their own
+	uint16 _videoWorksWidth;
+	uint16 _videoWorksHeight;
 	CastMemberID _lastPalette;
 	CastMemberID _lastPuppetPalette;
 
@@ -397,11 +408,15 @@ private:
 	byte _currentPalette[768];
 	byte _currentPaletteLow[768];	// low bytes of the 16-bit Mac components
 	uint16 _currentPaletteLength;
+	bool _is16ColorScreen = false;
 	Common::Array<byte> _inverseTable;	// Windows Director's 15-bit colour lookup, built on demand
 	Common::Array<byte> _macInverseTable;	// QuickDraw's 12-bit colour lookup, built on demand
+	Common::Array<byte> _winD3InverseTable;	// The Windows D3 player's 15-bit colour lookup, built on demand
 	Common::Array<byte> _imlInverseTable;	// Director 7's 15-bit colour lookup on the Mac, built on demand
 	Common::Array<byte> _otherInverseTable;	// the same for a palette not on screen yet
 	Common::Array<byte> _otherInversePalette;
+	Common::Array<byte> _textInverseTable;	// QuickDraw's lookup for the first palette of a Mac D3 movie
+	Common::Array<byte> _textInversePalette;
 	bool _gammaCorrection;
 	Lingo *_lingo;
 	uint16 _version;
@@ -424,6 +439,7 @@ private:
 	PatternTile _builtinTiles[kNumBuiltinTiles];
 
 	Common::HashMap<CastMemberID, PaletteV4> _loadedPalettes;
+	byte _winD3Palettes[7][768]; // computed, referenced by _loadedPalettes
 	Common::HashMap<CastMemberID, PaletteV4> _loaded16Palettes;
 	PaletteV4 _loaded4Palette;
 
@@ -457,7 +473,9 @@ struct DirectorPlotData {
 	Graphics::ManagedSurface *srfMask = nullptr;
 	// A text field: srfMask has its glyphs, fieldBoxMask the boxes around its text
 	Graphics::ManagedSurface *fieldBoxMask = nullptr;
-	int fieldShadow = 0;
+	const Common::Array<uint32> *fieldBoxColors = nullptr;
+	int fieldShadow = 0;	// of the box
+	int textShadow = 0;	// of the text itself
 	// Mask ink with a deeper mask: the share of the destination per colour component
 	const Graphics::Surface *maskColor = nullptr;
 	MacShape *ms = nullptr;
@@ -485,6 +503,7 @@ struct DirectorPlotData {
 	void inkBlitShape(Common::Rect &srcRect);
 	void inkBlitSurface(Common::Rect &srcRect, const Graphics::Surface *mask);
 	void inkBlitField(const Common::Rect &srcRect);
+	void inkBlitAntiAliased(const Common::Rect &srcRect, const Graphics::Surface *mask, const Graphics::Surface *original, int level);
 
 	DirectorPlotData(DirectorEngine *d_, SpriteType s, InkType i, int a, uint32 b, uint32 f) : d(d_), sprite(s), ink(i), alpha(a), backColor(b), foreColor(f) {
 		colorWhite = d->_wm->_colorWhite;
@@ -515,6 +534,8 @@ struct DirectorPlotData {
 };
 
 // graphics.cpp
+void drawMacOval(Graphics::Primitives &primitives, const Common::Rect &rect, bool filled, uint32 color, void *data);
+void drawMacRoundRect(Graphics::Primitives &primitives, const Common::Rect &rect, int ovalWidth, int ovalHeight, bool filled, uint32 color, void *data);
 void drawWindowsOval(Graphics::Primitives &primitives, const Common::Rect &rect, int lineSize, bool filled, uint32 color, void *data);
 void drawWindowsRoundRect(Graphics::Primitives &primitives, const Common::Rect &r, int ovalWidth, int ovalHeight, int penSize, uint32 color, void *data);
 void buildImagingInverseTable(Common::Array<byte> &table, const byte *pal, int n);

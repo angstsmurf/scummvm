@@ -846,7 +846,12 @@ void DigitalVideoCastMember::startVideo() {
 		return;
 	}
 
-	if (_pausedAtStart) {
+	// D3 leaves a movie with a control bar to its play button, D4 starts it.
+	// Checked in D3 for Mac (0x4511c in the L-Zone projector) and in the code
+	// of D4 for Mac.
+	bool waitsForController = g_director->getVersion() < 400 && _showControls && _directToStage && _videoType == kDVQuickTime;
+
+	if (_pausedAtStart || waitsForController) {
 		// Only the first frame is shown, so the movie is stopped.
 		// Opera Fatal's instrument screens pick the play or pause
 		// cursor from the movieRate.
@@ -928,6 +933,23 @@ bool DigitalVideoCastMember::endOfVideo() {
 	return (_video->endOfVideo() ||
 			(_channel->_stopTime > 0 &&
 			 getMovieCurrentTimeMillis() >= (uint)(_channel->_stopTime*1000/getTimeScale())));
+}
+
+// D3 for Mac asks QuickTime to update a direct-to-stage movie when something
+// around it is redrawn (UpdateMovie at 0x44afc in the L-Zone projector). At the
+// very end of a movie QuickTime has no picture to show, so the box turns black.
+// Until then the last frame stays. Seen in Charles Chaplin in Modern Times with
+// QuickTime 2.1. Returns true if the picture changed.
+bool DigitalVideoCastMember::blankAtEnd() {
+	if (g_director->getPlatform() != Common::kPlatformMacintosh || g_director->getVersion() < 300 || g_director->getVersion() >= 400)
+		return false;
+	if (_videoType != kDVQuickTime || !_directToStage || !_enableVideo || _showControls || _looping)
+		return false;
+	if (!_video || !_channel || !_lastFrame || _getFirstFrame || _frameStale || !_video->endOfVideo())
+		return false;
+
+	_lastFrame->fillRect(Common::Rect(_lastFrame->w, _lastFrame->h), g_director->_wm->_colorBlack);
+	return true;
 }
 
 // The QuickTime Asset Xtra plays the QuickTime movies in D7 and later. Its rules

@@ -21,10 +21,13 @@
 
 #include "common/file.h"
 
+#include "graphics/macgui/macmenu.h"
 #include "graphics/macgui/macwindowmanager.h"
 
 #include "director/director.h"
+#include "director/archive.h"
 #include "director/cast.h"
+#include "director/channel.h"
 #include "director/debugger.h"
 #include "director/frame.h"
 #include "director/movie.h"
@@ -233,6 +236,7 @@ Lingo::Lingo(DirectorEngine *vm) : _vm(vm) {
 }
 
 Lingo::~Lingo() {
+	closeMidiSequencer();
 	cleanupLingo();
 	// Their state must not reach the next game started from the launcher
 	OpenXLibsHash openXLibs = _openXLibs;
@@ -910,8 +914,9 @@ void Lingo::resetLingoGo() {
 	// frame keeps them all (T_LING09).
 }
 
-void Lingo::cleanupLingo() {
-	g_director->_wm->removeMenu();
+void Lingo::cleanupLingo(bool keepMenu) {
+	if (!keepMenu)
+		g_director->_wm->removeMenu();
 	_menuScripts.clear();
 
 	while (_state->callstack.size()) {
@@ -921,7 +926,20 @@ void Lingo::cleanupLingo() {
 
 void Lingo::resetLingo() {
 	debugC(3, kDebugLingoExec, "Resetting Lingo!");
-	cleanupLingo();
+
+	// The player for VideoWorks II movies only hides the menu bar when another
+	// movie begins: the menu can't be clicked then, but its Command keys still
+	// work (version 2.2, 0xf870, 0x43b4 and 0x4520)
+	Movie *movie = g_director->getStage()->getCurrentMovie();
+	Graphics::MacMenu *menu = g_director->_wm->getMenu();
+	if (menu && movie && movie->getArchive() && movie->getArchive()->isVideoWorks()) {
+		menu->setVisible(false);
+		g_director->_wm->_mode |= Graphics::kWMModeFullscreen;
+		g_director->_wm->setFullRefresh(true);
+		cleanupLingo(true);
+	} else {
+		cleanupLingo();
+	}
 	resetLingoGo();
 }
 
@@ -1847,6 +1865,9 @@ void Lingo::runTests() {
 }
 
 void Lingo::executeImmediateScripts(Frame *frame) {
+	if (_vm->_lingoDisabled)
+		return;
+
 	for (uint16 i = 0; i <= _vm->getCurrentMovie()->getScore()->_numChannelsDisplayed; i++) {
 		Score *score = _vm->getCurrentMovie()->getScore();
 		if (!score->_immediateActions.contains(frame->_sprites[i]->_scriptId.member))
@@ -1856,9 +1877,16 @@ void Lingo::executeImmediateScripts(Frame *frame) {
 		Sprite *channelSprite = score->getSpriteById(i);
 		if (score->_immediateActions[frame->_sprites[i]->_scriptId.member] == kActionEditableText) {
 			frame->_sprites[i]->_editable = true;
-			if (channelSprite)
+			if (channelSprite) {
+				const bool wasEditable = channelSprite->_editable;
 				channelSprite->_editable = true;
-		} else {
+				// VideoWorks II selects the text and activates the field at
+				// once (version 3.8, 0x139f4 and 0x136c2; version 2.2,
+				// 0x03e50), as the movie can stay in this frame
+				if (!wasEditable && score->getMovie()->getArchive() && score->getMovie()->getArchive()->isVideoWorks())
+					score->_channels[i]->activateField();
+			}
+		} else if (score->_immediateActions[frame->_sprites[i]->_scriptId.member] == kActionMoveableSprite) {
 			frame->_sprites[i]->_moveable = true;
 			if (channelSprite)
 				channelSprite->_moveable = true;

@@ -45,6 +45,7 @@
 #include "director/sound.h"
 #include "director/channel.h"
 #include "director/sprite.h"
+#include "director/videoworks-window.h"
 #include "director/window.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/digitalvideo.h"
@@ -90,13 +91,14 @@ Score::Score(Movie *movie, bool haveInteractivity) {
 	_nextFrameTime = 0;
 	_nextFrameDelay = 0;
 	_startMovieState = nullptr;
-	_lastTempo = 0;
+	_restoreScoreTempo = true;
 	_waitForChannel = 0;
 	_waitForChannelCue = 0;
 	_waitForVideoChannel = 0;
 	_cursorDirty = false;
 	_waitForClick = false;
 	_waitForClickCursor = false;
+	_waitRestarted = false;
 	_activeFade = true; // A fade goes on in the next movie
 	_exitFrameCalled = false;
 	_stopPlayCalled = false;
@@ -162,7 +164,10 @@ void Score::setPuppetTempo(int16 puppetTempo) {
 		return;
 	}
 
-	_puppetTempo = puppetTempo;
+	// Before Director 6 this is the tempo of the next draw, whatever the score
+	// has there. The new rate then stays, see updateNextFrameTime(). It is the
+	// byte from the tempo channel, so -3 is a delay of three seconds.
+	_puppetTempo = (byte)puppetTempo;
 }
 
 void Score::setFrameRate(int16 frameRate) {
@@ -228,6 +233,13 @@ void Score::releasePuppetTempo() {
 
 // updateStage applies a puppetTempo at once
 void Score::updateStageTempo() {
+	if (_version < kFileVer600) {
+		if (_puppetTempo && _puppetTempo <= 120) {
+			setFrameRate(_puppetTempo);
+			_puppetTempo = 0;
+		}
+		return;
+	}
 	if (!hasD6PuppetTempo())
 		return;
 
@@ -247,6 +259,11 @@ void Score::updateStageTempo() {
 
 CastMemberID Score::getCurrentPalette() {
 	return hasPuppetPalette() ? _vm->_lastPuppetPalette : _vm->_lastPalette;
+}
+
+// The first palette, or nullptr before anything has been drawn
+const PaletteV4 *Score::peekFirstPalette() const {
+	return _firstPalette.isNull() ? nullptr : _vm->getPalette(_firstPalette);
 }
 
 CastMemberID Score::getFirstPalette() {
@@ -595,18 +612,58 @@ void Score::redrawActiveField() {
 	}
 }
 
+// The scroll bar of a field works at once, whatever the movie does
+void Score::trackFieldScrollBar() {
+	Graphics::MacText *text = (Graphics::MacText *)_vm->_wm->getScrollingWidget();
+	if (!text)
+		return;
+
+	for (Channel *channel : _channels) {
+		if (channel->_widget != text)
+			continue;
+
+		// The loop of the projectors asks for the button itself: a click that
+		// Lingo sent (UTLeftMouseDown) scrolls once and doesn't hold up the
+		// movie (T_WMOV01), a held button does (checked in real D4)
+		if (g_system->getEventManager()->getButtonState() == 0)
+			text->endScrolling();
+		else
+			text->stepScrollBar();
+		// The other sprites of the member scroll as well
+		if (channel->_sprite->_cast && channel->_sprite->_cast->_type == kCastText) {
+			TextCastMember *member = (TextCastMember *)channel->_sprite->_cast;
+			if (member->_scroll != text->getScrollPos())
+				member->setScrollTop(text->getScrollPos());
+		}
+		if (text->needsRedraw()) {
+			text->draw();
+			channel->setNeedsDraw();
+			_window->render();
+		}
+		if (!text->isTrackingScrollBar())
+			_vm->_wm->setScrollingWidget(nullptr);
+		break;
+	}
+}
+
 void Score::step() {
+	if (_playState == kPlayStopped)
+		return;
+
+	trackFieldScrollBar();
+
 	if (_playState == kPlayPaused)
 		return;
 
-	if (_playState == kPlayStopped)
-		return;
 	bool hasJump = (_nextFrame != 0) || _window->hasPendingMovieSwitch();
 
 	_fieldsRedrawn |= syncFieldFocus();
 
+	// The projectors stay in a loop while the mouse button is held down in the
+	// scroll bar of a field, also if the field can't be edited
+	Graphics::MacWidget *scrolling = _vm->_wm->getScrollingWidget();
 	if (!hasJump && !_window->frozenLingoStateCount() && _movie->_inputEventQueue.empty() &&
-			g_director->isTrackingFieldClick()) {
+			(g_director->isTrackingFieldClick() || (scrolling && scrolling->isTrackingScrollBar()))) {
 		// Only draw the selection
 		redrawActiveField();
 		return;
@@ -839,7 +896,7 @@ void Score::updateCurrentFrame() {
 			}
 			nextFrameNumberToLoad = ref.frameI;
 		} else {
-			if (debugChannelSet(-1, kDebugNoLoop)) {
+			if (debugChannelSet(-1, kDebugNoLoop) || window->_isVideoWorksPlayer || window->isPlayingMovieList()) {
 				_playState = kPlayStopped;
 				processFrozenScripts();
 				return;
@@ -864,6 +921,8 @@ void Score::updateCurrentFrame() {
 	bool reloadFrame = _curFrameNumber != nextFrameNumberToLoad ||
 		(jumping && jumpRebuildsFrame() && !_window->_playbackPaused && !_recording);
 
+	_restoreScoreTempo |= jumping;
+
 	if (reloadFrame) {
 		// Cache the previous bounding box for the purposes of rollOver.
 		// If the sprite is blank, D4 and below will use whatever the previous valid bounding
@@ -878,7 +937,7 @@ void Score::updateCurrentFrame() {
 
 		// Load the current sprite information into the _currentFrame data store.
 		// This copies in the frame data and updates _curFrameNumber.
-		const byte oldTempo = _currentFrame->_mainChannels.scoreCachedTempo;
+		const byte oldTempo = _currentFrame->_mainChannels.scoreCachedTempo ? _currentFrameRate : 0;
 		if (hasD6PuppetTempo())
 			writePuppetTempo();
 		loadFrame(nextFrameNumberToLoad, true);
@@ -916,6 +975,22 @@ void Score::updateCurrentFrame() {
 						next->_moveable |= cur->_moveable;
 					}
 				}
+			}
+		}
+
+		// The VideoWorks II players keep a field active for as long as its
+		// channel has the editable text action and the same rect (version 3.8,
+		// 0xea18; version 2.2, 0xf640; version 1.00, 0xade8). In a frame
+		// without the action, the field stops being active, and the next frame
+		// that has it selects the text again. The Macintosh Portable tour does
+		// that after a click outside the Save button.
+		if (_movie->getArchive() && _movie->getArchive()->isVideoWorks()) {
+			for (uint ch = 0; ch < _currentFrame->_sprites.size() && ch < _channels.size(); ch++) {
+				Sprite *cur = _channels[ch]->_sprite;
+				Sprite *next = _currentFrame->_sprites[ch];
+				next->_editable = cur->_editable && cur->_spriteType == kTextSprite && next->_spriteType == kTextSprite &&
+					_immediateActions.getValOrDefault(next->_scriptId.member) == kActionEditableText &&
+					cur->_startPoint == next->_startPoint && cur->_width == next->_width && cur->_height == next->_height;
 			}
 		}
 
@@ -991,13 +1066,22 @@ void Score::keepTempoAfterJump(byte oldTempo) {
 
 void Score::updateNextFrameTime() {
 	byte tempo = _currentFrame->_mainChannels.tempo;
-	if (!tempo && !hasD6PuppetTempo())
-		tempo = _currentFrame->_mainChannels.scoreCachedTempo;
-	// puppetTempo is overridden by changes in score tempo
-	if (_currentFrame->_mainChannels.tempo || tempo != _lastTempo) {
+	if (_version >= kFileVer600) {
+		if (!tempo && !hasD6PuppetTempo())
+			tempo = _currentFrame->_mainChannels.scoreCachedTempo;
+	} else {
+		// A puppetTempo is the tempo of the next frame that is drawn, even if
+		// the score has one there. The rate then stays until the score or
+		// Lingo sets another. A jump without a new puppetTempo goes back to the
+		// last rate in the score. Measured in Director 4.0.4 and 5.0
+		// (T_TMPO01). VideoWorks II has no tempo in the score, so the rate of
+		// TEMPO stays until the next one.
+		if (_puppetTempo)
+			tempo = _puppetTempo;
+		else if (!tempo && _restoreScoreTempo)
+			tempo = _currentFrame->_mainChannels.scoreCachedTempo;
 		_puppetTempo = 0;
-	} else if (_puppetTempo) {
-		tempo = _puppetTempo;
+		_restoreScoreTempo = false;
 	}
 
 	if (tempo) {
@@ -1099,10 +1183,194 @@ void Score::updateNextFrameTime() {
 	} else {
 		_nextFrameTime = getFrameEndTime();
 	}
-	_lastTempo = tempo;
 
 	if (debugChannelSet(-1, kDebugSlow))
 		_nextFrameTime += 1000;
+}
+
+// Whether a click or a key ends the frame's wait for a sound or a video. In the
+// Mac players of Director 3 before 3.1.3 both always do (0x3f835 in that of
+// Rosetta Stone, seen there). In 3.1.3 and 4 a click does while the menu bar is
+// shown, so if the movie installed a menu, and a key while the exitLock is off
+// (D3.1.3 0x35e28 and 0x3603e, D4 0x48c2e and 0x48f5a; only read in the
+// disassembly). Not so Director 4 and 5 for Windows (T_UPTW01).
+bool Score::inputEndsSoundWait(bool isKey) const {
+	if (_vm->getPlatform() != Common::kPlatformMacintosh || _version < kFileVer300 || _version >= kFileVer500)
+		return false;
+	if (_version < kFileVer400 && _vm->getDescriptionVersion() < 313)
+		return true;
+	return isKey ? !g_lingo->_exitLock : _vm->getMacWindowManager()->getMenu() != nullptr;
+}
+
+// A mouse click or a key ends the frame's wait for a click, and on the Mac
+// maybe that for a sound or a video. The event is still sent to Lingo: up to
+// Director 4 it only leaves the event queue in a movie without scripts.
+void Score::inputEndsWait(bool isKey) {
+	if (_waitForClick && (!isKey || keyEndsClickWait())) {
+		_waitForClick = false;
+		renderCursor(_window->getMousePos(), true);
+	}
+	if (inputEndsSoundWait(isKey)) {
+		_waitForChannel = 0;
+		_waitForVideoChannel = 0;
+	}
+}
+
+// Up to Director 4 the wait in the tempo channel is part of drawing the frame,
+// so an updateStage carries it out too, before it returns to Lingo. The seconds
+// count from the start of the drawing. Director 5 returns at once (T_UPTW01 in
+// Director 4.0.4 and 5.0 for Windows; D2 0x17ab6, D3 0x38214 and D4 0x491e2 in
+// Mac players). Rosetta Stone lights a button for as long as a sound plays.
+//
+// Clicks and keys that come during the wait reach Lingo afterwards. They end a
+// wait for a click, but not one for seconds. See inputEndsSoundWait() for the
+// wait for a sound or a video.
+void Score::waitInUpdateStage(uint32 startTime) {
+	if (_version < kFileVer200 || _version >= kFileVer600 || _playState != kPlayStarted)
+		return;
+
+	byte tempo = _currentFrame->_mainChannels.tempo;
+	if (tempo < 128)
+		return;
+
+	if (_version >= kFileVer500) {
+		// Director 5 only starts the wait again. An exitFrame that does this
+		// doesn't leave the frame, and is sent once more after the wait
+		// (T_UPTW01 in Director 5.0; Mac D5 0x1009cb00 and 0x1008d854).
+		if (!_nextFrame && !_window->hasPendingMovieSwitch()) {
+			updateNextFrameTime();
+			_waitRestarted = true;
+		}
+		return;
+	}
+
+	uint32 endTime = 0;
+	int soundChannel = 0;
+	int videoChannel = 0;
+	bool forClick = false;
+	// Director 2 only knows seconds and the wait for a click
+	const int maxDelay = _version < kFileVer300 ? 127 : _version < kFileVer400 ? 95 : 60;
+	if (tempo == 128)
+		forClick = true;
+	else if (tempo >= 256 - maxDelay)
+		endTime = startTime + (256 - tempo) * 1000;
+	else if (tempo == 134 || tempo == 135)
+		soundChannel = 136 - tempo;
+	else if (tempo >= 136 && tempo <= 135 + _numChannelsDisplayed)
+		videoChannel = tempo - 135;
+	else
+		return;
+
+	debugC(5, kDebugEvents, "Score::waitInUpdateStage(): tempo %d", tempo);
+
+	const bool clickEnds = forClick || (!endTime && inputEndsSoundWait(false));
+	const bool keyEnds = forClick || (!endTime && inputEndsSoundWait(true));
+	bool done = _movie->hasQueuedClickOrKey(clickEnds, keyEnds);
+	bool quit = false;
+	uint32 blinkTime = g_system->getMillis();
+	Common::Array<Common::Event> held;
+
+	if (forClick && !done) {
+		_waitForClick = true;
+		_waitForClickCursor = false;
+		renderCursor(_window->getMousePos());
+	}
+
+	while (!done) {
+		uint32 now = g_system->getMillis();
+		if (endTime && (int32)(now - endTime) >= 0)
+			break;
+		if (soundChannel && !_soundManager->isChannelActive(soundChannel))
+			break;
+		if (videoChannel) {
+			Channel *channel = _channels[videoChannel];
+			if (!channel->isActiveVideo() || channel->_movieRate == 0.0)
+				break;
+		}
+		if (forClick && now - blinkTime >= 1000) {
+			blinkTime = now;
+			_waitForClickCursor = !_waitForClickCursor;
+			renderCursor(_window->getMousePos());
+		}
+
+		Common::Event event;
+		while (!done && _vm->pollModalEvent(event, quit)) {
+			if (Window::isQueuedInputEvent(event)) {
+				if ((clickEnds && event.type == Common::EVENT_LBUTTONDOWN) || (keyEnds && event.type == Common::EVENT_KEYDOWN))
+					done = true;
+				// Only the last of several moves matters
+				if (event.type == Common::EVENT_MOUSEMOVE && !held.empty() && held.back().type == Common::EVENT_MOUSEMOVE)
+					held.back() = event;
+				else
+					held.push_back(event);
+			} else {
+				_vm->getMacWindowManager()->processEvent(event);
+			}
+		}
+		if (quit)
+			break;
+
+		if (_activeFade)
+			_activeFade = _soundManager->fadeChannels();
+		if (_movie->_videoPlayback) {
+			updateWidgets(true);
+			_window->render();
+		}
+		_vm->draw();
+		_vm->delayMillis(endTime ? CLIP<int32>((int32)(endTime - g_system->getMillis()), 0, 10) : 10);
+	}
+
+	// pollEvent returns these before new ones
+	for (uint i = 0; i < held.size(); i++)
+		_vm->_injectedEvents.insert_at(i, held[i]);
+
+	if (forClick && _waitForClick) {
+		_waitForClick = false;
+		renderCursor(_window->getMousePos(), true);
+	}
+}
+
+// Up to Director 4 a go or play in a handler also carries out the wait in the
+// tempo channel of the new frame, before that frame gets its enterFrame and
+// before the handler goes on (T_GOFL01 in Director 4.0.4 for Windows; D3
+// 0x1e83e and 0x35e74 in the Mac player of L-Zone).
+void Score::waitInGo(uint32 startTime) {
+	if (!_window->_goStartTick || _version < kFileVer200 || _version >= kFileVer500 || !(_waitForChannel || _waitForClick ||
+			_waitForVideoChannel || _currentFrame->_mainChannels.tempo > 128))
+		return;
+
+	_waitForChannel = 0;
+	_waitForVideoChannel = 0;
+	_waitForClick = false;
+	waitInUpdateStage(startTime);
+	_nextFrameTime = g_system->getMillis();
+}
+
+// If a go or play in a handler took more than a second, Director throws away
+// the mouse clicks that came in meanwhile, but not the keys: D2 0x1fe14, D3
+// 0x1ea2c, D4 0x5800e, D5 0x100265a0 in Mac players, T_GOFL01 in Director
+// 4.0.4 and 5.0 for Windows. The time includes loading, drawing, a transition
+// and the enterFrame handlers of the new frame, and up to Director 4 the wait
+// in its tempo channel. In Director 6 and 7 the clicks arrive (T_GOFL01).
+void Score::finishGo() {
+	const uint32 startTick = _window->_goStartTick;
+	_window->_goStartTick = 0;
+	if (startTick && _version < kFileVer600 && _vm->getMacTicks() - startTick > 60)
+		_movie->flushClicks();
+}
+
+// Sprites with action 9 are the places where VideoWorks II shows its window.
+// It looks for them after the frame's own action, which can set up the window
+// (version 3.8, 0x139ea and 0x136c6).
+void Score::showVideoWorksWindow() {
+	if (_immediateActions.empty() || _movie->_isEmbedded || _nextFrame || _window->hasPendingMovieSwitch())
+		return;
+
+	for (uint i = 1; i < _currentFrame->_sprites.size() && i < _channels.size(); i++) {
+		const Common::Rect bbox = _channels[i]->getBbox();
+		if (_immediateActions.getValOrDefault(_currentFrame->_sprites[i]->_scriptId.member, kActionNormal) == kActionVideoWorksWindow && !bbox.isEmpty())
+			_window->getVideoWorksWindow()->showAt(bbox);
+	}
 }
 
 void Score::update() {
@@ -1171,9 +1439,25 @@ void Score::update() {
 			_nextFrameDelay && !_window->frozenLingoStateCount();
 		if (_haveInteractivity && !_window->_skipFrameAdvance && (!_exitFrameCalled || exitFrameAgain)) {
 			// Exit the current frame. This can include scopeless ScoreScripts.
+			_waitRestarted = false;
 			_movie->processEvent(kEventExitFrame);
 			_exitFrameCalled = true;
 			_skipIdle = false;
+			showVideoWorksWindow();
+
+			// An updateStage started the frame's wait again (D5)
+			if (_waitRestarted && _playState != kPlayStopped) {
+				_waitRestarted = false;
+				if (_nextFrame || _window->hasPendingMovieSwitch()) {
+					_waitForChannel = 0;
+					_waitForVideoChannel = 0;
+					_waitForClick = false;
+					_nextFrameTime = g_system->getMillis();
+				} else if (isWaitingForNextFrame()) {
+					_exitFrameCalled = false;
+					return;
+				}
+			}
 		}
 	}
 
@@ -1323,12 +1607,15 @@ void Score::update() {
 	if (!_haveInteractivity)
 		return;
 
+	const uint32 drawTime = g_system->getMillis();
 	// Window is drawn between the prepareFrame and enterFrame events (Lingo in a Nutshell, p.100)
 	renderFrame(_curFrameNumber, kRenderModeNormal, sound1Changed, sound2Changed);
 
 	// A linked movie in this frame told this one to go to another movie
 	if (_playState == kPlayStopped && _window->hasPendingMovieSwitch())
 		return;
+
+	waitInGo(drawTime);
 
 	// then call the stepMovie hook (if one exists)
 	// D4 and above only call it if _allowOutdatedLingo is enabled.
@@ -1370,6 +1657,9 @@ void Score::update() {
 	_lingo->executeImmediateScripts(_currentFrame);
 	if (_window->frozenLingoStateCount() > count)
 		return;
+
+	if (!_nextFrame && !_window->hasPendingMovieSwitch())
+		finishGo();
 
 	// Attempt to thaw and continue any frozen execution after startMovie and enterFrame.
 	// If they don't complete (i.e. another freezing event like a "go to frame"),
@@ -1422,6 +1712,14 @@ void Score::renderFrame(uint16 frameId, RenderMode mode, bool sound1Changed, boo
 		incrementFilmLoops();
 		_skipTransition = false;
 	} else if (_skipTransition) {
+		// Without a fade, but the first frame of the first movie is shown in
+		// the palette of its palette channel, also when the movie stays there
+		// (T_TSHD01 held in frame 1 in Director 4 for the Mac)
+		setLastPalette();
+		if (scorePaletteActive() && !_currentFrame->_mainChannels.palette.paletteId.isNull() && !_vm->_lastPalette.isNull())
+			_vm->setPalette(_vm->_lastPalette);
+		getFirstPalette();
+		updateSprites(kRenderForceUpdate);
 		incrementFilmLoops();
 		_window->render();
 		_skipTransition = false;
@@ -1659,6 +1957,52 @@ void Score::updateSprites(RenderMode mode, bool withClean) {
 	}
 }
 
+// The number of steps, of one tick each, in a palette fade that takes place
+// between two frames
+int Score::getPaletteFadeFrames() const {
+	const PaletteInfo &palette = _currentFrame->_mainChannels.palette;
+	int frameRate = CLIP<int>(palette.speed, 1, 30);
+
+	if (debugChannelSet(-1, kDebugFast))
+		frameRate = 30;
+
+	if (_vm->_fpsLimit)
+		frameRate = MIN((int)_vm->_fpsLimit, frameRate);
+
+	if (_version >= kFileVer500)
+		return kFadeColorFramesD5[frameRate - 1];
+
+	// The Mac players take ten steps for each unit below 30, and half as many
+	// for each part of a fade through black or white. They have no timer, but
+	// every step waits for the screen refresh.
+	if (_vm->getPlatform() == Common::kPlatformMacintosh) {
+		int steps = (30 - frameRate) * 10;
+		if (!palette.normal)
+			steps /= 2;
+		return MAX(steps, 1);
+	}
+
+	return kFadeColorFrames[frameRate - 1];
+}
+
+// The palette in the middle of a fade through black or white
+const byte *Score::getPlainFadePalette() const {
+	const PaletteInfo &palette = _currentFrame->_mainChannels.palette;
+	if (!palette.fadeToBlack && !palette.fadeToWhite)
+		return nullptr;
+
+	// The D2 to D4 players for the Mac give every entry the same colour
+	if (_version < kFileVer500 && _vm->getPlatform() == Common::kPlatformMacintosh) {
+		static byte plain[768];
+		memset(plain, palette.fadeToBlack ? 0x00 : 0xff, sizeof(plain));
+		return plain;
+	}
+
+	// Otherwise entry 0 stays white in a fade to black, and entry 255 black
+	// in a fade to white
+	return palette.fadeToBlack ? kBlackPalette : kWhitePalette;
+}
+
 bool Score::renderPrePaletteCycle(RenderMode mode) {
 	if (!scorePaletteActive())
 		return false;
@@ -1671,18 +2015,8 @@ bool Score::renderPrePaletteCycle(RenderMode mode) {
 	if (!_currentFrame->_mainChannels.palette.colorCycling &&
 		!_currentFrame->_mainChannels.palette.overTime) {
 
-		int frameRate = CLIP<int>(_currentFrame->_mainChannels.palette.speed, 1, 30);
-
-		if (debugChannelSet(-1, kDebugFast))
-			frameRate = 30;
-
-		if (_vm->_fpsLimit)
-			frameRate = MIN((int)_vm->_fpsLimit, frameRate);
-
 		int frameDelay = 1000 / 60;
-		int fadeFrames = kFadeColorFrames[frameRate - 1];
-		if (_version >= kFileVer500)
-			fadeFrames = kFadeColorFramesD5[frameRate - 1];
+		int fadeFrames = getPaletteFadeFrames();
 		byte calcPal[768];
 
 		// Copy the current palette into the snapshot buffer
@@ -1693,6 +2027,7 @@ bool Score::renderPrePaletteCycle(RenderMode mode) {
 			warning("Unable to fetch palette %s", currentPalette.asString().c_str());
 			return false;
 		}
+		_vm->updateScreenDepth(destPal);
 
 		if (_currentFrame->_mainChannels.palette.normal) {
 			// If the target palette ID is the same as the previous palette ID,
@@ -1733,19 +2068,10 @@ bool Score::renderPrePaletteCycle(RenderMode mode) {
 			// For fade to black and fade to white palette transitions,
 			// the first half happens with the previous frame's layout.
 
-			const byte *fadePal = nullptr;
-			if (_currentFrame->_mainChannels.palette.fadeToBlack) {
-				// Fade everything except color index 0 to black
-				debugC(2, kDebugImages, "Score::renderPrePaletteCycle(): fading palette to black over %d frames", fadeFrames);
-				fadePal = kBlackPalette;
-			} else if (_currentFrame->_mainChannels.palette.fadeToWhite) {
-				// Fade everything except color index 255 to white
-				debugC(2, kDebugImages, "Score::renderPrePaletteCycle(): fading palette to white over %d frames", fadeFrames);
-				fadePal = kWhitePalette;
-			} else {
-				// Shouldn't reach here
-				return false;
-			}
+			const byte *fadePal = getPlainFadePalette();
+			if (!fadePal)
+				return false; // Shouldn't reach here
+			debugC(2, kDebugImages, "Score::renderPrePaletteCycle(): fading palette to %s over %d frames", _currentFrame->_mainChannels.palette.fadeToBlack ? "black" : "white", fadeFrames);
 
 			for (int i = 0; i < fadeFrames; i++) {
 				uint32 startTime = g_system->getMillis();
@@ -1851,24 +2177,27 @@ void Score::renderPaletteCycle(RenderMode mode) {
 	if (speed == 0)
 		return;
 
-	// Apply the global FPS limit if required
-	if (_vm->_fpsLimit)
-		speed = MIN((int)_vm->_fpsLimit, speed);
-
-	if (debugChannelSet(-1, kDebugFast))
-		speed = 30;
-
-	// 30 (the maximum) is actually unbounded
-	int delay = speed == 30 ? 10 : 1000 / speed;
 	if (_currentFrame->_mainChannels.palette.colorCycling) {
-		// Cycle the colors of a chosen palette
-		int firstColor = _currentFrame->_mainChannels.palette.firstColor;
-		int lastColor = _currentFrame->_mainChannels.palette.lastColor;
+		// Cycle the colors of a chosen palette. The first and the last entry
+		// of the palette, white and black, always stay in place.
+		int firstColor = MAX<int>(_currentFrame->_mainChannels.palette.firstColor, 1);
+		int lastColor = MIN<int>(_currentFrame->_mainChannels.palette.lastColor, 254);
+		bool autoReverse = _currentFrame->_mainChannels.palette.autoReverse;
+
+		// With auto reverse the direction changes after one step less than it
+		// takes to get back to the start
+		int turnSteps = lastColor - firstColor;
+		if (turnSteps < 1)
+			return;
 
 		if (_currentFrame->_mainChannels.palette.overTime) {
 			// Do a single color step in one frame transition
 			debugC(2, kDebugImages, "Score::renderPaletteCycle(): color cycle palette %s, from colors %d to %d, by 1 frame", currentPalette.asString().c_str(), firstColor, lastColor);
-			_vm->shiftPalette(firstColor, lastColor, false);
+			_vm->shiftPalette(firstColor, lastColor, !(autoReverse && (_paletteTransitionIndex / turnSteps) % 2));
+			_paletteTransitionIndex++;
+			// It starts again, forwards, after the given number of frames
+			if (_paletteTransitionIndex >= _currentFrame->_mainChannels.palette.frameCount)
+				_paletteTransitionIndex = 0;
 			_vm->draw();
 		} else {
 			// Short circuit for few frames renderer
@@ -1877,44 +2206,30 @@ void Score::renderPaletteCycle(RenderMode mode) {
 				return;
 			}
 
-			// Do a full color cycle in one frame transition
-			int steps = lastColor - firstColor + 1;
-			debugC(2, kDebugImages, "Score::renderPaletteCycle(): color cycle palette %s, from colors %d to %d, over %d steps %d times (delay: %d ms)", currentPalette.asString().c_str(), firstColor, lastColor, steps, _currentFrame->_mainChannels.palette.cycleCount, delay);
-			for (int i = 0; i < _currentFrame->_mainChannels.palette.cycleCount; i++) {
-				for (int j = 0; j < steps; j++) {
-					uint32 startTime = g_system->getMillis();
-					_vm->shiftPalette(firstColor, lastColor, false);
-					_vm->draw();
-					if (_activeFade) {
-						_activeFade = _soundManager->fadeChannels();
-					}
-					// On click, stop loop and reset palette
-					if (_vm->processSysEvents(true)) {
-						_vm->setPalette(currentPalette);
-						return;
-					}
-					uint32 endTime = g_system->getMillis();
-					int diff = (int)delay - (int)(endTime - startTime);
-					_vm->delayMillis(MAX(0, diff));
+			// Do a full color cycle in one frame transition. The original
+			// waits 30 - speed ticks after every step but the last. At full
+			// speed a step still takes a tick (a screen refresh on the Mac).
+			// This doesn't depend on the speed of the computer, so
+			// _fpsLimit does not apply.
+			int steps = (autoReverse ? 2 * turnSteps : turnSteps + 1) * _currentFrame->_mainChannels.palette.cycleCount;
+			int ticks = MAX(30 - speed, 1);
+			debugC(2, kDebugImages, "Score::renderPaletteCycle(): color cycle palette %s, from colors %d to %d, %d steps of %d ticks", currentPalette.asString().c_str(), firstColor, lastColor, steps, ticks);
+			uint32 startTime = g_system->getMillis();
+			for (int i = 0; i < steps; i++) {
+				_vm->shiftPalette(firstColor, lastColor, !(autoReverse && (i / turnSteps) % 2));
+				_vm->draw();
+				if (_activeFade) {
+					_activeFade = _soundManager->fadeChannels();
 				}
-				if (_currentFrame->_mainChannels.palette.autoReverse) {
-					for (int j = 0; j < steps; j++) {
-						uint32 startTime = g_system->getMillis();
-						_vm->shiftPalette(firstColor, lastColor, true);
-						_vm->draw();
-						if (_activeFade) {
-							_activeFade = _soundManager->fadeChannels();
-						}
-						// On click, stop loop and reset palette
-						if (_vm->processSysEvents(true)) {
-							_vm->setPalette(currentPalette);
-							return;
-						}
-						uint32 endTime = g_system->getMillis();
-						int diff = (int)delay - (int)(endTime - startTime);
-						_vm->delayMillis(MAX(0, diff));
-					}
+				if (i == steps - 1)
+					break;
+				// On click, stop loop and reset palette
+				if (_vm->processSysEvents(true)) {
+					_vm->setPalette(currentPalette);
+					return;
 				}
+				int diff = (int)(startTime + (uint32)(i + 1) * ticks * 1000 / 60 - g_system->getMillis());
+				_vm->delayMillis(MAX(0, diff));
 			}
 		}
 	} else {
@@ -1924,6 +2239,7 @@ void Score::renderPaletteCycle(RenderMode mode) {
 			warning("Score::renderPaletteCycle(): no match for palette id %s", currentPalette.asString().c_str());
 			return;
 		}
+		_vm->updateScreenDepth(destPal);
 		int frameCount = _currentFrame->_mainChannels.palette.frameCount;
 		byte calcPal[768];
 
@@ -1950,17 +2266,9 @@ void Score::renderPaletteCycle(RenderMode mode) {
 				// then to the new palette
 				int halfway = frameCount / 2;
 
-				const byte *fadePal = nullptr;
-				if (_currentFrame->_mainChannels.palette.fadeToBlack) {
-					// Fade everything except color index 0 to black
-					fadePal = kBlackPalette;
-				} else if (_currentFrame->_mainChannels.palette.fadeToWhite) {
-					// Fade everything except color index 255 to white
-					fadePal = kWhitePalette;
-				} else {
-					// Shouldn't reach here
-					return;
-				}
+				const byte *fadePal = getPlainFadePalette();
+				if (!fadePal)
+					return; // Shouldn't reach here
 
 				if (_paletteTransitionIndex < halfway) {
 					lerpPalette(
@@ -1994,29 +2302,11 @@ void Score::renderPaletteCycle(RenderMode mode) {
 			// Do a full cycle in one frame transition
 			// For normal mode, we've already faded the palette in renderPrePaletteCycle
 			if (!_currentFrame->_mainChannels.palette.normal) {
-				const byte *fadePal = nullptr;
-				if (_currentFrame->_mainChannels.palette.fadeToBlack) {
-					// Fade everything except color index 0 to black
-					fadePal = kBlackPalette;
-				} else if (_currentFrame->_mainChannels.palette.fadeToWhite) {
-					// Fade everything except color index 255 to white
-					fadePal = kWhitePalette;
-				} else {
-					// Shouldn't reach here
-					return;
-				}
-				int frameRate = CLIP<int>(_currentFrame->_mainChannels.palette.speed, 1, 30);
-
-				if (debugChannelSet(-1, kDebugFast))
-					frameRate = 30;
-
-				if (_vm->_fpsLimit)
-					frameRate = MIN((int)_vm->_fpsLimit, frameRate);
-
+				const byte *fadePal = getPlainFadePalette();
+				if (!fadePal)
+					return; // Shouldn't reach here
 				int frameDelay = 1000 / 60;
-				int fadeFrames = kFadeColorFrames[frameRate - 1];
-				if (_version >= kFileVer500)
-					fadeFrames = kFadeColorFramesD5[frameRate - 1];
+				int fadeFrames = getPaletteFadeFrames();
 
 				// Wait for a fixed time
 				_vm->setPalette(fadePal, 256);
@@ -2873,7 +3163,7 @@ Common::Array<Channel *> Score::getSpriteIntersections(const Common::Rect &r) {
 
 	for (uint n = 0; n < order.size(); n++) {
 		uint i = order[n];
-		if (!_channels[i]->isEmpty() && !r.findIntersectingRect(_channels[i]->getBbox()).isEmpty()) {
+		if (!_channels[i]->isEmpty() && !r.findIntersectingRect(_channels[i]->getDrawnRect()).isEmpty()) {
 			// Editable text sprites will (more or less) always be rendered in front of other sprites,
 			// regardless of their order in the channel list.
 			if (_channels[i]->getEditable()) {
@@ -2911,7 +3201,7 @@ Common::Rect Score::getChannelDirtyRectBounds() {
 		if (it->_needsDraw) {
 			if (!it->_lastRenderedBbox.isEmpty())
 				dirtyRects.push_back(it->_lastRenderedBbox);
-			Common::Rect bbox = it->getBbox();
+			Common::Rect bbox = it->getDrawnRect();
 			if (!bbox.isEmpty())
 				dirtyRects.push_back(bbox);
 		}
@@ -3003,6 +3293,36 @@ Channel *Score::getChannelById(uint16 id) {
 	return _channels[id];
 }
 
+// VideoWorks II takes any menu whose number + 0x200 is a CSND resource (Touring
+// Engine 0x620c). The Sounds file of the Adobe Illustrator 88 tour goes up to
+// 16, and that of the Music Publisher tour to 17.
+static bool isSampledMenu(byte type, uint16 version) {
+	const byte last = version < kFileVer200 ? kMaxSampledMenu : version < kFileVer300 ? 16 : 15;
+	return type >= kMinSampledMenu && type <= last;
+}
+
+// In Director 3 for the Mac, pause stops the sounds of the score and forgets
+// them, so that they start again from the beginning on continue, or in the
+// next frame with a sound. Sound channels taken over by Lingo go on.
+// (Accelerator Driver of Player 3.0, 0xec3d in CPU Demo Movie, and of 3.1.1,
+// 0x10930 in ModernTimes; both compared with the players)
+void Score::stopSoundsForPause() {
+	if (g_director->getPlatform() != Common::kPlatformMacintosh || _version < kFileVer300 || _version >= kFileVer400)
+		return;
+
+	DirectorSound *sound = _window->getSoundManager();
+	for (int i = 1; i <= 2; i++) {
+		if (!sound->isChannelPuppet(i, _window))
+			sound->stopSound(i);
+	}
+	_soundsStoppedByPause = true;
+}
+
+void Score::restartSoundsAfterPause() {
+	if (_soundsStoppedByPause && _currentFrame)
+		playSoundChannel(false, false, false);
+}
+
 void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Changed) {
 	DirectorSound *sound = _window->getSoundManager();
 	CastMemberID sound1 = _currentFrame->_mainChannels.sound1;
@@ -3023,9 +3343,9 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 		// frame it loops back to, which is silent in the original.
 		const byte type1 = _currentFrame->_mainChannels.soundType1;
 		const byte type2 = _currentFrame->_mainChannels.soundType2;
-		if (type1 != 0x17 && !(type1 >= kMinSampledMenu && type1 <= kMaxSampledMenu))
+		if (type1 != 0x17 && !isSampledMenu(type1, _version))
 			sound1 = CastMemberID();
-		if (type2 != 0x17 && !(type2 >= kMinSampledMenu && type2 <= kMaxSampledMenu))
+		if (type2 != 0x17 && !isSampledMenu(type2, _version))
 			sound2 = CastMemberID();
 	}
 	for (int i = (int)_channels.size() - 1; i >= 0; i--) {
@@ -3061,6 +3381,17 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 		}
 	}
 
+	if (!puppetOnly && _soundsStoppedByPause) {
+		if (_window->_playbackPaused) {
+			// The frame is only drawn again
+			puppetOnly = true;
+		} else {
+			_soundsStoppedByPause = false;
+			sound1Changed |= !sound1.isNull();
+			sound2Changed |= !sound2.isNull();
+		}
+	}
+
 	if (!puppetOnly) {
 		if (sound->applyPendingStop(1, _window) && !sound1.isNull())
 			sound1Changed = true;
@@ -3071,7 +3402,7 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 	if (sound->isChannelPuppet(1, _window)) {
 		sound->playPuppetSound(1, _window);
 	} else if (!puppetOnly && sound1Changed) {
-		if (_currentFrame->_mainChannels.soundType1 >= kMinSampledMenu && _currentFrame->_mainChannels.soundType1 <= kMaxSampledMenu) {
+		if (isSampledMenu(_currentFrame->_mainChannels.soundType1, _version)) {
 			sound->playExternalSound(_currentFrame->_mainChannels.soundType1, _currentFrame->_mainChannels.sound1.member, 1);
 		} else {
 			sound->playCastMember(sound1, 1, false, _window);
@@ -3081,7 +3412,7 @@ void Score::playSoundChannel(bool puppetOnly, bool sound1Changed, bool sound2Cha
 	if (sound->isChannelPuppet(2, _window)) {
 		sound->playPuppetSound(2, _window);
 	} else if (!puppetOnly && sound2Changed) {
-		if (_currentFrame->_mainChannels.soundType2 >= kMinSampledMenu && _currentFrame->_mainChannels.soundType2 <= kMaxSampledMenu) {
+		if (isSampledMenu(_currentFrame->_mainChannels.soundType2, _version)) {
 			sound->playExternalSound(_currentFrame->_mainChannels.soundType2, _currentFrame->_mainChannels.sound2.member, 2);
 		} else {
 			sound->playCastMember(sound2, 2, false, _window);
@@ -3133,18 +3464,15 @@ void Score::loadFrames(Common::SeekableReadStreamEndian &stream, uint16 version,
 	_frameDataOffset = 0;
 	_maxChannelsUsed = 0;
 
-	if (version < kFileVer100) {
-		_framesStreamSize = _framesStream->readUint32();
-		_numChannelsDisplayed = 24;
-
-		_firstFramePosition = _framesStream->pos();
-	} else if (version < kFileVer400) {
+	if (version < kFileVer400) {
 		_framesStreamSize = _framesStream->readUint32();
 		// A D3 frame has room for 30 sprite records, but the player only
 		// knows 24 channels: L-Zone 3.1.3 maps sprite n to slot n + 5,
 		// rejects numbers above 24 (FUN_00014efe) and draws slots 6-29
 		// (FUN_00035326). The Seven Colors player leaves channel 25 blank.
-		_numChannelsDisplayed = 24;
+		// Movies for VideoWorks can have 31. They have versions below 1.0.
+		const bool isVideoWorks = _movie && _movie->getArchive() && _movie->getArchive()->isVideoWorks();
+		_numChannelsDisplayed = isVideoWorks ? 31 : 24;
 
 		_firstFramePosition = _framesStream->pos();
 	} else if (version >= kFileVer600) {
@@ -3704,7 +4032,7 @@ void Score::loadActions(Common::SeekableReadStreamEndian &stream) {
 	// reading "editableSprite", and a type-2 script of "zzz" works as well
 	// in MacroMind Player 2.0.1.
 	for (uint16 i = 1; i <= count; i++) {
-		if (subId == kActionEditableText || subId == kActionMoveableSprite)
+		if (subId == kActionEditableText || subId == kActionMoveableSprite || subId == kActionVideoWorksWindow)
 			_immediateActions[i] = static_cast<ActionType>(subId);
 
 		uint16 nextId = stream.readByte();

@@ -85,11 +85,13 @@ public:
 
 	int getTextHeight();
 	bool growsWithText() const;
+	bool takesSpriteSize() const;
 	Common::Point getFixedFieldSize();
 	int getFixedLineHeight() const;
 	int getInterLinear() const;
 	Graphics::MacText *layOutText();
 	int getLaidOutHeight();
+	int getLocChar(const Common::Point &loc);
 
 	Common::String getTextFont();
 	Common::String getTextFont(int start, int end);
@@ -106,7 +108,13 @@ public:
 	void setTextStyle(const Common::String &textStyle);
 	void setTextStyle(const Common::String &textStyle, int start, int end);
 
-	void scrollByLine(int count);
+	// The member keeps the scroll position, for all of its sprites. As in the
+	// projectors, it isn't limited to the length of the text.
+	void setScrollTop(int pos);
+	void scrollByLine(int count) override;
+	void scrollByPage(int count) override;
+	int linePosToLocV(int line);
+	int locVToLinePos(int locV);
 
 	Common::String formatInfo() override;
 
@@ -140,7 +148,9 @@ public:
 	TextType _textType;
 	TextAlignType _textAlign;
 	uint8 _textShadow;
-	uint16 _scroll;
+	int16 _scroll;
+	// Setting the wordWrap keeps the height that the text had, -1 if not set
+	int _keptHeight = -1;
 	byte _textSlant;
 	byte _textFlags;
 	uint16 _bgpalinfo1, _bgpalinfo2, _bgpalinfo3;
@@ -165,6 +175,7 @@ public:
 private:
 	// The width of a scrolling field's scroll bar in the D3 to D6 projectors
 	static const int kFieldScrollBarWidth = 16;
+	static const int kFieldScrollBarMinHeight = 31;
 
 	Common::Rect computeFieldDims(const Common::Rect &bbox);
 	Graphics::MacWidget *createWindowOrWidget(Common::Rect &bbox, Common::Rect dims, Graphics::MacFont *macFont);

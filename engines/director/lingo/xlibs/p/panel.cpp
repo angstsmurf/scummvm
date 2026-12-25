@@ -118,6 +118,10 @@ static const Graphics::Font *systemFont() {
 	return g_director->_wm->_fontMan->getFont(Graphics::MacFont(Graphics::kMacFontSystem, 12));
 }
 
+static const Graphics::Font *applicationFont() {
+	return g_director->_wm->_fontMan->getFont(Graphics::MacFont(Graphics::kMacFontApplication, 12));
+}
+
 void PanelXObject::changed() {
 	if (_window)
 		_window->redraw();
@@ -133,32 +137,20 @@ void PanelXObject::draw(Graphics::ManagedSurface *surface) {
 	const Graphics::Font *font = systemFont();
 	Common::Rect r = _rect;
 	bool hilited = _tracking || _hilite == 1;
+	const Common::U32String title(_title, Common::kUtf8);
+	Graphics::MacPlotData pd(surface, nullptr, &wm->getPatterns(), 1, 0, 0, Common::Point(1, 1), white);
 
 	switch (_kind) {
 	case kPanelPushButton: {
-		// Standard button CDEF: round rect, title centered
-		surface->drawRoundRect(r, 8, white, true);
-		surface->drawRoundRect(r, 8, black, false);
-		int textW = font->getStringWidth(_title);
+		// Standard button CDEF: round rect with corners of half the height,
+		// title centered
+		const int oval = r.height() / 2;
+		drawMacRoundRect(wm->getDrawPrimitives(), r, oval, oval, true, hilited ? black : white, &pd);
+		drawMacRoundRect(wm->getDrawPrimitives(), r, oval, oval, false, black, &pd);
+		int textW = font->getStringWidth(title);
 		int x = r.left + (r.width() - textW) / 2;
 		int y = r.top + (r.height() - font->getFontHeight()) / 2;
-		font->drawString(surface, _title, x, y, r.right - x, black);
-		if (hilited) {
-			Common::Rect in(r.left, r.top, r.right, r.bottom);
-			Graphics::ManagedSurface mask(r.width(), r.height(), surface->format);
-			mask.clear(white);
-			mask.drawRoundRect(Common::Rect(r.width(), r.height()), 8, black, true);
-			for (int py = 0; py < r.height(); py++) {
-				for (int px = 0; px < r.width(); px++) {
-					if (mask.getPixel(px, py) != black)
-						continue;
-					if (!surface->getBounds().contains(r.left + px, r.top + py))
-						continue;
-					uint32 c = surface->getPixel(r.left + px, r.top + py);
-					surface->setPixel(r.left + px, r.top + py, c == black ? white : black);
-				}
-			}
-		}
+		font->drawString(surface, title, x, y, r.right - x, hilited ? white : black);
 		break;
 	}
 	case kPanelCheckBox:
@@ -174,21 +166,24 @@ void PanelXObject::draw(Graphics::ManagedSurface *surface) {
 				surface->drawLine(box.left, box.bottom - 1, box.right - 1, box.top, black);
 			}
 		} else {
-			surface->drawEllipse(box.left, box.top, box.right - 1, box.bottom - 1, black, false);
+			drawMacOval(wm->getDrawPrimitives(), box, false, black, &pd);
 			if (hilited)
-				surface->drawEllipse(box.left + 1, box.top + 1, box.right - 2, box.bottom - 2, black, false);
+				drawMacOval(wm->getDrawPrimitives(), Common::Rect(box.left + 1, box.top + 1, box.right - 1, box.bottom - 1), false, black, &pd);
 			if (_value)
-				surface->drawEllipse(box.left + 3, box.top + 3, box.right - 4, box.bottom - 4, black, true);
+				drawMacOval(wm->getDrawPrimitives(), Common::Rect(box.left + 3, box.top + 3, box.right - 3, box.bottom - 3), true, black, &pd);
 		}
 		int y = r.top + (r.height() - font->getFontHeight()) / 2;
-		font->drawString(surface, _title, r.left + 17, y, MAX(0, (int)r.right - (r.left + 17)), black);
+		font->drawString(surface, title, r.left + 17, y, MAX(0, (int)r.right - (r.left + 17)), black);
 		break;
 	}
 	case kPanelStaticText: {
-		// TextBox: erase, then wrap the text left-justified
+		// TextBox: erase, then wrap the text left-justified. It uses the font
+		// of the window, which NewWindow sets to the application font (read
+		// from the memory of the D3.1.3 projector)
+		font = applicationFont();
 		surface->fillRect(r, white);
-		Common::Array<Common::String> lines;
-		font->wordWrapText(_title, r.width(), lines);
+		Common::Array<Common::U32String> lines;
+		font->wordWrapText(title, r.width(), lines);
 		int y = r.top;
 		for (uint i = 0; i < lines.size() && y < r.bottom; i++) {
 			Graphics::ManagedSurface sub(*surface, Common::Rect(r.left, y, r.right, MIN<int>(r.bottom, y + font->getFontHeight())));

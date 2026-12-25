@@ -65,6 +65,21 @@ static Common::U32String nexttok(const Common::u32char_type_t *s, const Common::
 	return res;
 }
 
+// The Japanese versions of Director take these full-width characters for the
+// plain ones. This is the list in their CMAP resources 385 and 386; others,
+// such as the full-width comma, are errors there too.
+static Common::u32char_type_t fullWidthToPlain(Common::u32char_type_t c) {
+	if (c == 0x3000) // Ideographic space
+		return ' ';
+	if (c == 0x2212) // Minus sign, one of the two ways to decode 0x817C
+		return '-';
+	if (c < 0xFF01 || c > 0xFF5E)
+		return c;
+
+	Common::u32char_type_t plain = c - 0xFF01 + '!';
+	return (Common::isAlnum(plain) || strchr("./()+-=<>#&*", (char)plain)) ? plain : c;
+}
+
 Common::U32String LingoCompiler::codePreprocessor(const Common::U32String &code, LingoArchive *archive, ScriptType type, CastMemberID id, uint32 flags) {
 	const Common::u32char_type_t *s = code.c_str();
 	Common::U32String res;
@@ -131,6 +146,7 @@ Common::U32String LingoCompiler::codePreprocessor(const Common::U32String &code,
 
 	// Strip comments
 	bool inString = false;
+	bool japanese = g_director->getLanguage() == Common::JA_JPN;
 	while (*s) {
 		if (*s == '"')
 			inString = !inString;
@@ -146,7 +162,7 @@ Common::U32String LingoCompiler::codePreprocessor(const Common::U32String &code,
 		if (*s == '\r')
 			res += '\n';
 		else if (*s)
-			res += *s;
+			res += (japanese && !inString) ? fullWidthToPlain(*s) : *s;
 
 		if (*s)
 			s++;

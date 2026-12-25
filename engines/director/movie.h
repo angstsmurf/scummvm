@@ -161,8 +161,9 @@ public:
 	void queueInputEvent(LEvent event, int targetId = 0, Common::Point pos = Common::Point(-1, -1));
 	bool processInputEvent(LEvent event, int targetId = 0, Common::Point pos = Common::Point(-1, -1));
 	Channel *getDraggedChannel() const { return _currentDraggedChannel; }
-	bool hasQueuedClickOrKey() const;
+	bool hasQueuedClickOrKey(bool clicks = true, bool keys = true) const;
 	void flushInputEvents(uint16 eventMask);
+	void flushClicks();
 
 	Common::String formatMovieInfo();
 
@@ -193,10 +194,14 @@ public:
 	bool _mouseDownInField;
 	bool _clickedField;        // D7: the button went down in an editable field
 	bool _holdOldSelection;    // D7: its release is still being handled
+	bool _dropMouseUp;         // the next release is not for Lingo, see flushClicks()
 	CastMemberID _currentKeyDownCastID;
 	CastMemberID _currentKeyDownSpriteScriptID;
 	bool _currentKeyDownSpriteImmediate;
 	uint16 _currentEditableTextChannel;
+	// The first two numbers of "dialogstyle" in VideoWorks II movies
+	bool _videoWorksFieldKeys = true;
+	bool _videoWorksFieldFrame = true;
 	uint32 _lastEventTime;
 	uint32 _lastRollTime;
 	uint32 _lastClickTime;
@@ -219,6 +224,8 @@ public:
 	bool _videoPlayback;
 
 	int _nextEventId;
+	// The mouse or key event that was last sent to Lingo
+	int _sentInputEventId;
 	Common::Queue<LingoEvent> _inputEventQueue;
 
 	int _selStart;

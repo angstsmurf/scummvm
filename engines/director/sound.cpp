@@ -331,6 +331,10 @@ void DirectorSound::playMCI(Audio::SeekableAudioStream *stream, uint32 from, uin
 	_mixer->playStream(Audio::Mixer::kSFXSoundType, &_scriptSound, subSeekStream, -1, mixerVolume(Audio::Mixer::kMaxChannelVolume));
 }
 
+bool DirectorSound::isMCIPlaying(Audio::SeekableAudioStream *stream) const {
+	return _mciStream == stream && _mixer->isSoundHandleActive(_scriptSound);
+}
+
 void DirectorSound::stopMCI(Audio::SeekableAudioStream *stream) {
 	if (_mciStream != stream)
 		return;
@@ -594,6 +598,11 @@ void DirectorSound::forgetPuppets(Window *window) {
 	}
 }
 
+// Whether this is a movie for the Macintosh player of Director 2 or older
+static bool isMacD2() {
+	return g_director->getVersion() < 300 && g_director->getPlatform() == Common::kPlatformMacintosh;
+}
+
 void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool forPuppet, Window *source, const SoundRange *range) {
 	if (!assertChannel(soundChannel))
 		return;
@@ -614,7 +623,11 @@ void DirectorSound::playCastMember(CastMemberID memberID, int soundChannel, bool
 		if (g_director->getVersion() >= 400 && g_director->getVersion() < 500 &&
 				_channels[soundChannel]->lastPlayedWindow != source)
 			return;
-		if (shouldStopOnZero(soundChannel)) {
+		// The Mac D2 player also cuts a looping sound at once (Warlock demo
+		// OVWD 103, 0xab6, sends restCmd; measured in System 7 Smash)
+		if (shouldStopOnZero(soundChannel) || (isMacD2() &&
+				_channels[soundChannel]->lastPlayedSound.type == kSoundCast &&
+				_channels[soundChannel]->lastPlayedSound.u.cast.member != 0)) {
 			stopSound(soundChannel);
 		} else if (g_director->getVersion() >= 300 && !_channels[soundChannel]->fromLastMovie) {
 			// A looping sound ends after the current loop iteration, from D3
@@ -1041,6 +1054,57 @@ bool DirectorSound::assertChannel(int soundChannel) {
 	return true;
 }
 
+// The sampled sounds of the Sound menu are in a file of their own. A movie
+// names it in STR 1024, otherwise it is called "Sounds" (STR# 1002 of the
+// MacroMind Player 3.0). The player opens it with the movie, from the movie's
+// folder or else its own, and closes the one of the movie before.
+void DirectorSound::openSoundsFile() {
+	Movie *movie = _window->getCurrentMovie();
+	if (g_director->getPlatform() != Common::kPlatformMacintosh || g_director->getVersion() >= 400 || !movie || movie == _soundsFileMovie)
+		return;
+	_soundsFileMovie = movie;
+
+	if (!_soundsFile.empty()) {
+		g_director->_allOpenResFiles.remove(_soundsFile);
+		_soundsFile.clear();
+	}
+
+	Common::String name;
+	const uint32 tag = MKTAG('S', 'T', 'R', ' ');
+	Common::SharedPtr<Archive> movieArchive = movie->getArchive();
+	if (movieArchive && movieArchive->hasResource(tag, 1024)) {
+		Common::ScopedPtr<Common::SeekableReadStreamEndian> stream(movieArchive->getResource(tag, 1024));
+		if (stream && stream->size())
+			name = stream->readPascalString();
+	}
+	if (name.empty())
+		name = "Sounds";
+
+	Common::Path path = findPath(name, true, true, false, nullptr, _window->getCurrentPath());
+	if (path.empty()) {
+		debugC(1, kDebugSound, "DirectorSound::openSoundsFile(): no file '%s'", name.c_str());
+		return;
+	}
+	// Opened by somebody else, who will also close it
+	for (auto &it : g_director->_allOpenResFiles) {
+		if (it == path)
+			return;
+	}
+
+	if (g_director->_allSeenResFiles.contains(path)) {
+		g_director->addArchiveToOpenList(path);
+	} else {
+		Common::SharedPtr<Archive> arch(new MacArchive());
+		if (!arch->openFile(path)) {
+			warning("DirectorSound::openSoundsFile(): cannot open '%s'", path.toString().c_str());
+			return;
+		}
+		g_director->registerResFile(path, arch);
+	}
+	debugC(1, kDebugSound, "DirectorSound::openSoundsFile(): opened '%s'", path.toString().c_str());
+	_soundsFile = path;
+}
+
 void DirectorSound::loadSampleSounds(uint type) {
 	if (type < kMinSampledMenu || type > kMaxSampledMenu) {
 		warning("DirectorSound::loadSampleSounds: Invalid menu number %d", type);
@@ -1049,6 +1113,8 @@ void DirectorSound::loadSampleSounds(uint type) {
 
 	if (!_sampleSounds[type - kMinSampledMenu].empty())
 		return;
+
+	openSoundsFile();
 
 	// trying to load external sample sounds
 	// lazy loading
@@ -1155,6 +1221,14 @@ void DirectorSound::changingMovie() {
 			disablePuppetSound(it._key); // disable puppet sound
 		}
 
+		// The Mac D2 player stops the sound before it loads the next movie
+		// (Warlock demo 0x1eefa; the intro music of System 7 Smash)
+		if (isMacD2() && !it._value->fromFPlay) {
+			if (isChannelActive(it._key))
+				stopSound(it._key);
+			continue;
+		}
+
 		if (isChannelActive(it._key)) {
 			// Don't stop this sound until there's a new, non-zero sound in this channel.
 			it._value->stopOnZero = false;
@@ -1180,6 +1254,7 @@ void DirectorSound::changingMovie() {
 		}
 	}
 	unloadSampleSounds(); // TODO: we can possibly keep this between movies
+	_soundsFileMovie = nullptr;
 }
 
 void DirectorSound::setLastPlayedSound(int soundChannel, SoundID soundId, bool stopOnZero) {

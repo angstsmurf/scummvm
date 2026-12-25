@@ -322,6 +322,13 @@ bool Movie::processSysEvent(Common::Event &event) {
 	if (!_isEmbedded && _window->getVideoControllers()->processEvent(event))
 		return true;
 
+	if (_window->_isVideoWorksPlayer) {
+		// A click only offers to stop, and keys do nothing (0x2830)
+		if (event.type == Common::EVENT_LBUTTONDOWN && _window->askVideoWorksStop())
+			getScore()->_playState = kPlayStopped;
+		return true;
+	}
+
 	Score *sc = getScore();
 	if (sc->getCurrentFrameNum() > sc->getFramesNum()) {
 		warning("Movie::processSysEvent: request to access frame %d of %d", sc->getCurrentFrameNum(), sc->getFramesNum());
@@ -415,15 +422,7 @@ bool Movie::processSysEvent(Common::Event &event) {
 	case Common::EVENT_LBUTTONDOWN:
 	case Common::EVENT_RBUTTONDOWN:
 		pos = event.mouse;
-		if (sc->_waitForClick) {
-			// The click ends a wait for a click. D4 for Mac takes it out
-			// of the event queue; the D5, D6 and D7 event dispatchers end
-			// the wait and then handle the mouseDown as usual.
-			sc->_waitForClick = false;
-			sc->renderCursor(pos, true);
-			if (g_director->getVersion() < 500)
-				return result;
-		}
+		sc->inputEndsWait(false);
 
 		{
 			if (g_director->getVersion() >= 600) {
@@ -517,7 +516,11 @@ bool Movie::processSysEvent(Common::Event &event) {
 			_holdOldSelection = _clickedField;
 			_clickedField = false;
 
-			result = processInputEvent(ev, 0, pos);
+			if (_dropMouseUp)
+				debugC(3, kDebugEvents, "Movie::processSysEvent(): Lingo doesn't get this mouseUp");
+			else
+				result = processInputEvent(ev, 0, pos);
+			_dropMouseUp = false;
 			if (_inputEventQueue.empty())
 				_holdOldSelection = false;
 
@@ -573,15 +576,8 @@ bool Movie::processSysEvent(Common::Event &event) {
 
 		debugC(1, kDebugEvents, "Movie::processEvent(): movie '%s', keycode: %d", _macName.c_str(), _vm->_keyCode);
 
-		// D4+ end a wait for a click on a key too. D4 for Mac takes the
-		// key out of the event queue; D5 and later still send it to Lingo
-		// (T_KEYW01).
-		if (sc->_waitForClick && sc->keyEndsClickWait()) {
-			sc->_waitForClick = false;
-			sc->renderCursor(_window->getMousePos(), true);
-			if (g_director->getVersion() < 500)
-				return true;
-		}
+		// A key ends a wait for a click too (T_KEYW01)
+		sc->inputEndsWait(true);
 
 		_lastEventTime = g_director->getMacTicks();
 		_lastKeyTime = _lastEventTime;
@@ -602,7 +598,7 @@ bool Movie::processSysEvent(Common::Event &event) {
 				result = false;
 			} else if (result && widgetSpriteId) {
 				Channel *channel = sc->getChannelById(widgetSpriteId);
-				if (channel && channel->dropsTypedKey(event.kbd))
+				if (channel && (channel->dropsTypedKey(event.kbd) || !_videoWorksFieldKeys))
 					result = false;
 			}
 		}

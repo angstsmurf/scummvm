@@ -43,8 +43,8 @@
  * disk to choose from here, so the two dialogs answer as if they were
  * cancelled, and the game goes on reading from the CD.
  *
- * 11TDRES also has CreateFolder, GetDir, FullSFPack and Switch, which the
- * game never calls.
+ * 11TDRES also has CreateFolder, GetDir (see getdirxfcn.cpp), FullSFPack and
+ * Switch, which the game never calls.
  */
 
 #include "director/director.h"

@@ -39,6 +39,7 @@
 #include "director/sprite.h"
 #include "director/stxt.h"
 #include "director/util.h"
+#include "director/videoworks-window.h"
 #include "director/window.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/bitmap.h"
@@ -249,6 +250,7 @@ static const BuiltinProto builtins[] = {
 	{ "unLoadMember",	LB::b_unLoadCast,	0, 2, 500, CBLTIN },	//				D5 c
 	{ "unLoadMovie",	LB::b_unLoadMovie,	1, 1, 500, CBLTIN },	//				D5 c
 	{ "updateStage",	LB::b_updateStage,	0, 0, 200, CBLTIN },	// D2 c
+	{ "videoWorksWindow", LB::b_videoWorksWindow, -1,0, 200, CBLTIN },	// not in Director, for converted VideoWorks II movies
 	{ "zoomBox",		LB::b_zoomBox,		-1,0, 200, CBLTIN },	// D2 c
 	{"immediateSprite", LB::b_immediateSprite,-1,0,200,CBLTIN },	// D2 c
 	// Score recording
@@ -496,7 +498,8 @@ void Lingo::initBuiltIns() {
 
 void Lingo::initBuiltIns(const BuiltinProto protos[]) {
 	for (const BuiltinProto *blt = protos; blt->name; blt++) {
-		if (blt->version > _vm->getVersion())
+		// The actions of the movies before D2 are translated to D2 Lingo
+		if (blt->version > MAX<int>(_vm->getVersion(), 200))
 			continue;
 
 		Symbol sym;
@@ -2409,7 +2412,11 @@ void LB::b_cancelIdleLoad(int nargs) {
 }
 
 void LB::b_continue(int nargs) {
-	g_director->getCurrentWindow()->_playbackPaused = false;
+	Window *window = g_director->getCurrentWindow();
+	const bool wasPaused = window->_playbackPaused;
+	window->_playbackPaused = false;
+	if (wasPaused && window->getCurrentMovie())
+		window->getCurrentMovie()->getScore()->restartSoundsAfterPause();
 }
 
 void LB::b_dontPassEvent(int nargs) {
@@ -2555,7 +2562,10 @@ void LB::b_pass(int nargs) {
 }
 
 void LB::b_pause(int nargs) {
-	g_director->getCurrentWindow()->_playbackPaused = true;
+	Window *window = g_director->getCurrentWindow();
+	window->_playbackPaused = true;
+	if (window->getCurrentMovie())
+		window->getCurrentMovie()->getScore()->stopSoundsForPause();
 }
 
 // Calls a sprite method of an Asset Xtra member, as sprite(n).play() does
@@ -2969,7 +2979,15 @@ void LB::b_shutDown(int nargs) {
 }
 
 void LB::b_startTimer(int nargs) {
-	g_director->getCurrentMovie()->_lastTimerReset = g_director->getMacTicks();
+	// This also restarts the lastClick, the lastKey, the lastRoll and with
+	// them the lastEvent: VideoWorks 2.2 0x12a06, Director 4 for Mac
+	// 0x577a8, DIRAPI of Director 8.5 0x68012380.
+	Movie *movie = g_director->getCurrentMovie();
+	movie->_lastTimerReset = g_director->getMacTicks();
+	movie->_lastClickTime = movie->_lastTimerReset;
+	movie->_lastKeyTime = movie->_lastTimerReset;
+	movie->_lastRollTime = movie->_lastTimerReset;
+	movie->_lastEventTime = movie->_lastTimerReset;
 }
 
 void LB::b_stopEvent(int nargs) {
@@ -3550,6 +3568,7 @@ void LB::b_installMenu(int nargs) {
 	if (memberID.member == 0) {
 		debugC(3, kDebugLoading, "LB::b_installMenu(): removing menu");
 		g_director->_wm->removeMenu();
+		g_director->_wm->setFullRefresh(true);
 		return;
 	}
 	// FIXME: it might be possible for other windows than the stage to create and use menus.
@@ -3578,6 +3597,18 @@ void LB::b_installMenu(int nargs) {
 	int commandId = 100;
 
 	menu->setCommandsCallback(menuCommandsCallback, g_director);
+
+	// The player for VideoWorks II movies draws the menu bar over the stage
+	// for as long as there is a menu (version 2.2, 0xedee and 0x12592), and so
+	// does the D2 player (0x20d32), also with movies of later versions. The
+	// Mac D3 player does the same (0x1b2be). There the bar belongs to the
+	// screen, so it only covers the stage if that is as high as the screen.
+	// TODO: D4 on the Mac has the same code, but was not compared yet.
+	const bool isVideoWorks = movie->getArchive() && movie->getArchive()->isVideoWorks();
+	const bool isMacD3 = g_director->getPlatform() == Common::kPlatformMacintosh &&
+		g_director->getDescriptionVersion() < 400 && movie->_movieRect.height() >= 480;
+	if (isVideoWorks || g_director->getDescriptionVersion() < 300 || isMacD3)
+		g_director->_wm->_mode &= ~Graphics::kWMModeFullscreen;
 
 	debugC(3, kDebugLoading, "LB::b_installMenu(): installing menu - '%s'", Common::toPrintable(menuStxt).c_str());
 
@@ -3681,7 +3712,10 @@ void LB::b_installMenu(int nargs) {
 		submenuText += text;
 
 		if (!submenuText.empty()) {
-			if (!command.empty()) {
+			if (isVideoWorks) {
+				// These are the numbers of lines, see parseVideoWorksMenuBars()
+				submenuText += Common::String::format("[%d];", kVideoWorksMenuScript + atoi(command.c_str()));
+			} else if (!command.empty()) {
 				while (mainArchive->getScriptContext(kEventScript, commandId)) {
 					commandId++;
 				}
@@ -4385,6 +4419,31 @@ void LB::b_unLoadMovie(int nargs) {
 	g_lingo->dropStack(nargs);
 }
 
+void LB::b_videoWorksWindow(int nargs) {
+	Common::Array<Datum> args(nargs);
+	for (int i = nargs - 1; i >= 0; i--)
+		args[i] = g_lingo->pop();
+	if (args.empty())
+		return;
+
+	VideoWorksWindow *window = g_director->getCurrentWindow()->getVideoWorksWindow();
+	const Common::String what = args[0].asString();
+	if (what == "hide") {
+		window->hide();
+	} else if (what == "title" && nargs == 2) {
+		window->setWindowTitle(args[1].asString());
+	} else if (what == "cast" && nargs == 2) {
+		window->displayCast(args[1].asInt());
+	} else if (what == "style" && nargs == 7) {
+		const int numbers[3] = { args[4].asInt(), args[5].asInt(), args[6].asInt() };
+		window->setStyle(args[1].asInt(), args[2].asInt(), args[3].asInt(), numbers);
+	} else if (what == "field" && nargs == 3) {
+		Movie *movie = g_director->getCurrentMovie();
+		movie->_videoWorksFieldKeys = args[1].asInt() != 0;
+		movie->_videoWorksFieldFrame = args[2].asInt() != 0;
+	}
+}
+
 void LB::b_zoomBox(int nargs) {
 	// zoomBox startSprite, endSprite [, delatTicks]
 	//   ticks are in 1/60th, default 1
@@ -4416,7 +4475,11 @@ void LB::b_zoomBox(int nargs) {
 
 	// Looks for endSprite in the current frame, otherwise
 	// Looks for endSprite in the next frame
-	Common::Rect endRect = score->_channels[endSpriteId]->getBbox();
+	// A VideoWorks II movie always takes it from the next frame ("Touring
+	// Engine" 2.2, 0xab12)
+	Common::Rect endRect;
+	if (!g_director->getCurrentMovie()->getArchive()->isVideoWorks())
+		endRect = score->_channels[endSpriteId]->getBbox();
 	if (endRect.isEmpty()) {
 		if ((uint)curFrame + 1 < score->getFramesNum()) {
 			Frame *nextFrame = score->getFrameData(curFrame + 1);
@@ -4523,6 +4586,11 @@ void LB::b_updateStage(int nargs) {
 			if (it->_visible && it->_sprite && it->_sprite->_cast)
 				it->_sprite->_cast->setUnloaded(false);
 	}
+	// A pending puppetTempo takes the place of the frame's wait, and before
+	// Director 4 so does a transition
+	const uint32 startTime = g_system->getMillis();
+	const bool frameWait = !score->hasPendingPuppetTempo() &&
+		(g_director->getVersion() >= 400 || !window->_puppetTransition);
 	score->updateStageTempo();
 	score->notifyVideosOfUpdate();
 	score->updateWidgets(movie->_videoPlayback);
@@ -4553,6 +4621,9 @@ void LB::b_updateStage(int nargs) {
 	}
 
 	g_director->draw();
+
+	if (frameWait)
+		score->waitInUpdateStage(startTime);
 
 	if (debugChannelSet(-1, kDebugFewFramesOnly)) {
 		g_director->_framesRan++;
@@ -5883,59 +5954,62 @@ void LB::b_linePosToLocV(int nargs) {
 		return;
 	}
 
-	// MacText line numbers start at 0, Lingo line numbers at 1
-	int y = 0;
-	for (int i = 0; i < lineNum.asInt() - 1; i++)
-		y += ((TextCastMember *)member)->getLineHeight(i);
-
-	g_lingo->push(y);
+	g_lingo->push(((TextCastMember *)member)->linePosToLocV(lineNum.asInt()));
 }
 
 void LB::b_locToCharPos(int nargs) {
-	g_lingo->printSTUBWithArglist("b_locToCharPos", nargs);
-	g_lingo->dropStack(nargs);
-	Datum res(0);
-	g_lingo->push(res);
+	Datum loc = g_lingo->pop();
+	Datum memberRef = g_lingo->pop();
+
+	CastMember *member = g_director->getCurrentMovie()->getCastMember(memberRef.asMemberID());
+	if (!member || member->_type != kCastText) {
+		g_lingo->lingoError("b_locToCharPos: %s is not a field", memberRef.asString().c_str());
+		g_lingo->push(0);
+		return;
+	}
+
+	g_lingo->push(((TextCastMember *)member)->getLocChar(loc.asPoint()));
 }
 
 void LB::b_locVToLinePos(int nargs) {
-	g_lingo->printSTUBWithArglist("b_locVToLinePos", nargs);
-	g_lingo->dropStack(nargs);
-	Datum res(0);
-	g_lingo->push(res);
+	Datum locV = g_lingo->pop();
+	Datum memberRef = g_lingo->pop();
+
+	CastMember *member = g_director->getCurrentMovie()->getCastMember(memberRef.asMemberID());
+	if (!member || member->_type != kCastText) {
+		g_lingo->lingoError("b_locVToLinePos: %s is not a field", memberRef.asString().c_str());
+		g_lingo->push(0);
+		return;
+	}
+
+	g_lingo->push(((TextCastMember *)member)->locVToLinePos(locV.asInt()));
+}
+
+static CastMember *popScrollMember(const char *caller, int &count) {
+	count = g_lingo->pop().asInt();
+	CastMemberID id = g_lingo->pop().asMemberID();
+	CastMember *member = g_director->getCurrentMovie()->getCastMember(id);
+	if (!member) {
+		g_lingo->lingoError("%s: Could not resolve cast member %s", caller, id.asString().c_str());
+	} else if (!member->hasField(kTheScrollTop)) {
+		g_lingo->lingoError("%s: Expected cast member %s to be text, got %s", caller, id.asString().c_str(), castType2str(member->_type));
+		return nullptr;
+	}
+	return member;
 }
 
 void LB::b_scrollByLine(int nargs) {
 	ARGNUMCHECK(2);
-	Datum count = g_lingo->pop();
-	Datum member = g_lingo->pop();
-	CastMemberID id = member.asMemberID();
-	Movie *movie = g_director->getCurrentMovie();
-	CastMember *cast = movie->getCastMember(id);
-	if (!cast) {
-		g_lingo->lingoError("b_scrollByLine: Could not resolve cast member %s", id.asString().c_str());
-	} else if (cast->_type != kCastText) {
-		if (cast->hasField(kTheScrollTop)) {
-			cast->scrollByLine(count.asInt());
-			return;
-		}
-		g_lingo->lingoError("b_scrollByLine: Expected cast member %s to be text, got %s", id.asString().c_str(), castType2str(cast->_type));
-	} else {
-		((TextCastMember *)cast)->scrollByLine(count.asInt());
-	}
-
+	int count;
+	if (CastMember *member = popScrollMember("b_scrollByLine", count))
+		member->scrollByLine(count);
 }
 
 void LB::b_scrollByPage(int nargs) {
 	ARGNUMCHECK(2);
-	const CastMemberID id = g_lingo->peek(1).asMemberID();
-	CastMember *cast = g_director->getCurrentMovie()->getCastMember(id);
-	if (cast && cast->_type != kCastText && cast->hasField(kTheScrollTop)) {
-		cast->scrollByPage(g_lingo->peek(0).asInt());
-	} else {
-		g_lingo->printSTUBWithArglist("b_scrollByPage", nargs);
-	}
-	g_lingo->dropStack(nargs);
+	int count;
+	if (CastMember *member = popScrollMember("b_scrollByPage", count))
+		member->scrollByPage(count);
 }
 
 void LB::b_lineHeight(int nargs) {

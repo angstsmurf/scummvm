@@ -62,6 +62,7 @@ Movie::Movie(Window *window) {
 	_lastRollTime = _lastEventTime;
 	_lastTimerReset = _lastEventTime;
 	_nextEventId = 0;
+	_sentInputEventId = -1;
 
 	_videoPlayback = false;
 
@@ -80,6 +81,7 @@ Movie::Movie(Window *window) {
 	_mouseDownInField = false;
 	_clickedField = false;
 	_holdOldSelection = false;
+	_dropMouseUp = false;
 	_lastEnteredChannelId = 0;
 	_currentHoveredSpriteId = 0;
 

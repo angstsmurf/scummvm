@@ -101,6 +101,8 @@
  * ------------------------------------------------
  */
 
+#include "image/cicn.h"
+
 #include "director/director.h"
 #include "director/archive.h"
 #include "director/window.h"
@@ -192,6 +194,10 @@ void PopUpMenuXObject::freePopUp() {
 	_popup = nullptr;
 }
 
+static Common::CodePage getMenuEncoding() {
+	return g_director->_wm->_fontMan->getFontEncoding(Graphics::kMacFontSystem);
+}
+
 void PopUpMenuXObj::m_new(int nargs) {
 	PopUpMenuXObject *me = static_cast<PopUpMenuXObject *>(g_lingo->_state->me.u.obj);
 
@@ -199,6 +205,8 @@ void PopUpMenuXObj::m_new(int nargs) {
 	Common::String menuList = g_lingo->pop().asString();
 
 	me->freePopUp();
+	// Lingo strings are UTF-8, the menu takes the encoding of its font
+	menuList = Common::U32String(menuList, Common::kUtf8).encode(getMenuEncoding());
 	me->_popup = new Graphics::MacPopUp(menuId, g_director->_wm->getScreenBounds(), g_director->_wm, menuList.c_str());
 	me->_menuId = menuId;
 	me->_mark = 0x12;	// checkMark
@@ -267,7 +275,8 @@ void PopUpMenuXObj::m_popText(int nargs) {
 
 	int selected = doPopMenu(me, left, top, itemNum);
 	Graphics::MacPopUp *menu = getPopUp(me);
-	Common::String selectedText = selected > 0 && menu ? menu->getItemText(selected) : "";
+	Common::String selectedText = selected > 0 && menu ?
+		menu->getItemText(selected).decode(getMenuEncoding()).encode(Common::kUtf8) : "";
 
 	g_lingo->push(Datum(selectedText));
 }
@@ -282,26 +291,58 @@ void PopUpMenuXObj::m_setItemMark(int nargs) {
 	me->_mark = g_lingo->pop().asInt() & 0xff;
 }
 
-// ICON resources are 32x32 1-bit images, looked up like GetResource does
-static Graphics::ManagedSurface *loadIcon(uint16 id) {
-	const uint32 tag = MKTAG('I', 'C', 'O', 'N');
-	Common::SeekableReadStreamEndian *stream = nullptr;
-
+// Looked up like GetResource does
+static Common::SeekableReadStreamEndian *getIconResource(uint32 tag, uint16 id) {
 	for (auto &it : g_director->_allOpenResFiles) {
 		Archive *archive = g_director->_allSeenResFiles[it].get();
-		if (archive && archive->hasResource(tag, id)) {
-			stream = archive->getResource(tag, id);
-			break;
+		if (archive && archive->hasResource(tag, id))
+			return archive->getResource(tag, id);
+	}
+
+	Archive *archive = g_director->getMainResourceFork();
+	if (archive && archive->hasResource(tag, id))
+		return archive->getResource(tag, id);
+
+	return nullptr;
+}
+
+static Graphics::ManagedSurface *loadColorIcon(uint16 id) {
+	Common::ScopedPtr<Common::SeekableReadStreamEndian> stream(getIconResource(MKTAG('c', 'i', 'c', 'n'), id));
+	Image::CicnDecoder decoder;
+	if (!stream || !decoder.loadStream(*stream) || !decoder.getMask())
+		return nullptr;
+
+	const Graphics::Surface *surface = decoder.getSurface();
+	const Graphics::Surface *mask = decoder.getMask();
+	const Graphics::Palette &palette = decoder.getPalette();
+	const Graphics::PixelFormat format(4, 8, 8, 8, 8, 24, 16, 8, 0);
+
+	Graphics::ManagedSurface *icon = new Graphics::ManagedSurface(surface->w, surface->h, format);
+	icon->clear(0);
+	for (int y = 0; y < MIN(surface->h, mask->h); y++) {
+		for (int x = 0; x < MIN(surface->w, mask->w); x++) {
+			const uint color = surface->getPixel(x, y);
+			if (!mask->getPixel(x, y) || color >= palette.size())
+				continue;
+			byte r, g, b;
+			palette.get(color, r, g, b);
+			icon->setPixel(x, y, format.ARGBToColor(0xff, r, g, b));
 		}
 	}
-	if (!stream) {
-		Archive *archive = g_director->getMainResourceFork();
-		if (archive && archive->hasResource(tag, id))
-			stream = archive->getResource(tag, id);
-	}
+	return icon;
+}
+
+static Graphics::ManagedSurface *loadIcon(uint16 id) {
+	// The Menu Manager prefers a colour icon with the same ID
+	Graphics::ManagedSurface *colorIcon = loadColorIcon(id);
+	if (colorIcon)
+		return colorIcon;
+
+	Common::SeekableReadStreamEndian *stream = getIconResource(MKTAG('I', 'C', 'O', 'N'), id);
 	if (!stream)
 		return nullptr;
 
+	// ICON resources are 32x32 1-bit images
 	if (stream->size() < 128) {
 		delete stream;
 		return nullptr;

@@ -39,7 +39,6 @@ namespace Graphics {
 
 MacTextCanvas::~MacTextCanvas() {
 	delete _surface;
-	delete _shadowSurface;
 	delete _glyphMask;
 	delete _charBoxMask;
 
@@ -78,12 +77,29 @@ void MacTextCanvas::chopChunk(const Common::U32String &str, int *curLinePtr, int
 		return;
 	}
 
+	if (!_wordWrap) {
+		chunk->text += str;
+		// Recalc dims
+		getLineWidth(curLine, true);
+
+		return;
+	}
+
+	// wordWrapText() keeps the last pixel free, as Mac TextEdit does. On
+	// Windows, text as wide as the field still fits (T_TEXT10, real
+	// Director 5).
+	if (_windowsLayout)
+		maxWidth++;
+
 	Common::Array<Common::U32String> text;
 	Common::Array<bool> lineContinuations;
 
-	uint32 wrapMode = kWordWrapOnExplicitNewLines;
+	// Mac TextEdit and Windows never start a line with the spaces at a break
+	uint32 wrapMode = kWordWrapOnExplicitNewLines | kWordWrapHangingSpaces | kWordWrapBetweenCJK;
 	if (_wrapAfterHyphens)
 		wrapMode |= kWordWrapAfterHyphens;
+	if (!_windowsLayout)
+		wrapMode |= kWordWrapRoundLongWords;
 
 	int w = getLineWidth(curLine, true);
 	D(9, "** chopChunk before wrap \"%s\"", Common::toPrintable(str.encode()).c_str());
@@ -120,6 +136,11 @@ void MacTextCanvas::chopChunk(const Common::U32String &str, int *curLinePtr, int
 	for (int i = 0; i < (int)text.size(); i++) {
 		D(9, "** chopChunk result %d \"%s\"", i, toPrintable(text[i].encode()).c_str());
 	}
+
+	// The run did not fit behind the one before it: the line ends between two
+	// runs, without a space or a return taken out of it
+	if (text.size() > 1 && text[0].empty() && w > 0 && !Common::isSpace(str[0]) && !lineContinuations.empty())
+		lineContinuations[0] = true;
 
 	chunk->text += text[0];
 
@@ -357,6 +378,18 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 
 			D(9, "\n** splitString, chunk: \"%s\"", Common::toPrintable(tmp.encode()).c_str());
 
+			// An empty line only has the run of the return which ends it, and
+			// is as high as that
+			bool emptyLine = endOfLine && !inTable && tmp.empty();
+			for (uint i = 0; emptyLine && i < curTextLine->chunks.size(); i++) {
+				if (!curTextLine->chunks[i].text.empty())
+					emptyLine = false;
+			}
+			if (emptyLine) {
+				curTextLine->chunks.clear();
+				curTextLine->chunks.push_back(chunk);
+			}
+
 			// Okay, now we are either at the end of the line, or in the next
 			// chunk definition. That means, that we have to store the previous chunk
 			chopChunk(tmp, &curLine, indentSize, _maxWidth > 0 ? _maxWidth - indentSize : _maxWidth);
@@ -440,7 +473,7 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 					chunk.palinfo1 = (palinfo1 & 0xff) * 0x101;
 					chunk.palinfo2 = (palinfo2 & 0xff) * 0x101;
 					chunk.palinfo3 = (palinfo3 & 0xff) * 0x101;
-					chunk.fgcolor  = _wm->findBestColor(palinfo1 & 0xff, palinfo2 & 0xff, palinfo3 & 0xff);
+					chunk.fgcolor  = _wm->findTextColor(palinfo1 & 0xff, palinfo2 & 0xff, palinfo3 & 0xff);
 					chunk.fgcolorFromRGB = true;
 
 					D(9, "** splitString[: %08x", chunk.fgcolor);
@@ -658,7 +691,8 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 			curTextLine->firstLineIndent = firstLineIndent;
 
 			// Push new formatting
-			curTextLine->chunks.push_back(chunk);
+			if (!emptyLine)
+				curTextLine->chunks.push_back(chunk);
 
 			// If we reached end of paragraph, go to outer loop
 			if (endOfLine)
@@ -706,43 +740,61 @@ const Common::U32String::value_type *MacTextCanvas::splitString(const Common::U3
 }
 
 
+// The outline and the shadow of the letters in the last line can go below it.
+// QuickDraw draws them there if the field has room
+int MacTextCanvas::getInkHeight() {
+	int height = _textMaxHeight;
+	if (_text.empty())
+		return height;
+
+	MacTextLine &last = _text.back();
+	for (auto &chunk : last.chunks) {
+		if (!chunk.text.empty() && (chunk.textSlant & (kMacFontOutline | kMacFontShadow)))
+			height = MAX(height, last.y + last.extraAbove + chunk.getFont()->getFontHeight());
+	}
+	return height;
+}
+
+// The value that stands for a text color in _charBoxMask. The numbers stay
+// below MacText::kMaskFrame
+byte MacTextCanvas::getCharBoxIndex(uint32 color) {
+	for (uint i = 0; i < _charBoxColors.size(); i++) {
+		if (_charBoxColors[i] == color)
+			return i + 1;
+	}
+	if (_charBoxColors.size() >= MacText::kMaskFrame - 1)
+		return 0xff;
+	_charBoxColors.push_back(color);
+	return _charBoxColors.size();
+}
+
 void MacTextCanvas::reallocSurface() {
 	// round to closest 10
 	//TODO: work out why this rounding doesn't correctly fill the entire width
 	//int requiredH = (_text.size() + (_text.size() * 10 + 9) / 10) * lineH
 
+	int height = getInkHeight();
+
 	if (!_surface) {
-		_surface = new ManagedSurface(_maxWidth, _textMaxHeight, _wm->_pixelformat);
-		_charBoxMask = new ManagedSurface(_maxWidth, _textMaxHeight, Graphics::PixelFormat::createFormatCLUT8());
-		_glyphMask = new ManagedSurface(_maxWidth, _textMaxHeight, Graphics::PixelFormat::createFormatCLUT8());
+		_surface = new ManagedSurface(_maxWidth, height, _wm->_pixelformat);
+		_charBoxMask = new ManagedSurface(_maxWidth, height, Graphics::PixelFormat::createFormatCLUT8());
+		_glyphMask = new ManagedSurface(_maxWidth, height, Graphics::PixelFormat::createFormatCLUT8());
 
 		_charBoxMask->clear(0);
 		_glyphMask->clear(0);
-
-		if (_textShadow)
-			_shadowSurface = new ManagedSurface(_maxWidth, _textMaxHeight, _wm->_pixelformat);
+		_surface->clear(_tbgcolor);
 
 		return;
 	}
 
-	if (_surface->w < _maxWidth || _surface->h < _textMaxHeight) {
+	if (_surface->w < _maxWidth || _surface->h < height) {
 		// realloc surface and copy old content
-		ManagedSurface *n = new ManagedSurface(_maxWidth, _textMaxHeight, _wm->_pixelformat);
+		ManagedSurface *n = new ManagedSurface(_maxWidth, height, _wm->_pixelformat);
 		n->clear(_tbgcolor);
 		n->blitFrom(*_surface, Common::Point(0, 0));
 
 		delete _surface;
 		_surface = n;
-
-		// same as shadow surface
-		if (_textShadow) {
-			ManagedSurface *newShadowSurface = new ManagedSurface(_maxWidth, _textMaxHeight, _wm->_pixelformat);
-			newShadowSurface->clear(_tbgcolor);
-			newShadowSurface->blitFrom(*_shadowSurface, Common::Point(0, 0));
-
-			delete _shadowSurface;
-			_shadowSurface = newShadowSurface;
-		}
 	}
 }
 
@@ -867,21 +919,22 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 			int x1 = xOffset;
 
 			// The surface clips the text. An italic letter at the end can lean
-			// over the width of the line and would be left out otherwise
+			// over the width of the line and would be left out otherwise. The
+			// spaces at the end of a wrapped line can go over it too.
 
 			if (chunks[j].plainByteMode()) {
 				Common::String str = chunks[j].getEncodedText();
 
 				if (!bboxesOnly)
-					chunks[j].getFont()->drawString(surface, str, xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, true, true);
+					chunks[j].getFont()->drawString(surface, str, xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, false, true);
 
 				xOffset += chunks[j].getFont()->getStringWidth(str);
 			} else {
 				if (!bboxesOnly) {
 					if (_wm->_language == Common::HE_ISR)
-						chunks[j].getFont()->drawString(surface, convertBiDiU32String(chunks[j].text, Common::BIDI_PAR_RTL), xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, true, true);
+						chunks[j].getFont()->drawString(surface, convertBiDiU32String(chunks[j].text, Common::BIDI_PAR_RTL), xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, false, true);
 					else
-						chunks[j].getFont()->drawString(surface, convertBiDiU32String(chunks[j].text), xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, true, true);
+						chunks[j].getFont()->drawString(surface, convertBiDiU32String(chunks[j].text), xOffset, _text[i].y + yOffset, w, target ? fillColor : chunks[j].fgcolor, kTextAlignLeft, 0, false, true);
 				}
 				xOffset += chunks[j].getFont()->getStringWidth(chunks[j].text);
 			}
@@ -906,7 +959,10 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 						x2 = x1 + chunks[j].getFont()->getStringWidth(Common::U32String(t.c_str(), len));
 					}
 				}
-				Common::Rect bbox(x1, _text[i].y + yOffset, x2, _text[i].y + yOffset + chunks[j].font->getFontHeight());
+				// QuickDraw's box is as high as the font's ascent and descent,
+				// the leading is not part of it
+				Common::Rect bbox(x1, _text[i].y + yOffset, x2,
+					_text[i].y + yOffset + chunks[j].font->getFontHeight() - MAX(0, chunks[j].font->getFontLeading()));
 				// Windows fills the whole height of the line, and a pixel
 				// more at both ends (measured in Director 4)
 				if (_windowsLayout) {
@@ -915,7 +971,7 @@ void MacTextCanvas::render(int from, int to, ManagedSurface *target, uint32 fill
 					bbox.top = _text[i].y;
 					bbox.bottom = _text[i].y + MAX<int>(_text[i].height, yOffset + chunks[j].font->getFontHeight());
 				}
-				surface->fillRect(bbox, 0xff);
+				surface->fillRect(bbox, getCharBoxIndex(chunks[j].fgcolor));
 			}
 		}
 	}
@@ -931,11 +987,10 @@ void MacTextCanvas::render(int from, int to) {
 	to = MIN<int>(to, _text.size() - 1);
 
 	// Clear the screen
-	_surface->fillRect(Common::Rect(0, _text[from].y, _surface->w, _text[to].y + getLineHeight(to)), _tbgcolor);
-
-	// render the shadow surface;
-	if (_textShadow)
-		render(from, to, _shadowSurface, _wm->_colorBlack);
+	int bottom = _text[to].y + getLineHeight(to);
+	if (to == (int)_text.size() - 1)
+		bottom = MAX<int>(bottom, _surface->h);
+	_surface->fillRect(Common::Rect(0, _text[from].y, _surface->w, bottom), _tbgcolor);
 
 	render(from, to, _glyphMask, 0xff);
 	render(from, to, _charBoxMask, 0xff, true);
@@ -1178,9 +1233,10 @@ int MacTextCanvas::getLineWidth(int lineNum, bool enforce, int col) {
 				chunkHeight = lineHeight;
 		}
 		// A run with no text, such as the one in the default font at the
-		// start of a line, leaves the height to the runs that have text
+		// start of a line, leaves the height to the runs that have text. In
+		// an empty line the last run counts.
 		if (line->chunks[i].text.empty())
-			emptyHeight = MAX(emptyHeight, chunkHeight);
+			emptyHeight = chunkHeight;
 		else
 			height = MAX(height, chunkHeight);
 	}
@@ -1292,13 +1348,47 @@ int MacTextCanvas::getJustifyWidth(int row, int col) {
 }
 
 int MacTextCanvas::getAlignOffset(int row) {
-	int alignOffset = 0;
-	const int align = _text[row].align == -1 ? (int)_textAlignment : _text[row].align;
-	if (align == kTextAlignRight)
-		alignOffset = MAX<int>(0, _maxWidth - getLineWidth(row) - 1);
-	else if (align == kTextAlignCenter)
-		alignOffset = (_maxWidth / 2) - (getLineWidth(row) / 2);
-	return alignOffset;
+	MacTextLine &line = _text[row];
+	const int align = line.align == -1 ? (int)_textAlignment : line.align;
+	if (align != kTextAlignRight && align != kTextAlignCenter)
+		return 0;
+
+	int width = getLineWidth(row);
+
+	// Mac TextEdit, as patched by System 6 and 7.5: a centered line is measured
+	// up to the start of the next one, with the space or the return in between,
+	// which are not part of our lines. A line aligned to the right is measured
+	// without the blanks at its end. Windows does the same, but the return has
+	// no width there and the text ends one pixel further right (measured in
+	// Director 5).
+	if (align == kTextAlignCenter) {
+		if (row + 1 < (int)_text.size() && !line.chunks.empty()) {
+			const Font *font = line.chunks.back().getFont();
+			if (line.paragraphEnd)
+				width += _windowsLayout ? 0 : font->getCharWidth('\r');
+			else if (!line.wordContinuation)
+				width += font->getCharWidth(' ');
+		}
+		return _windowsLayout ? (_maxWidth - width) / 2 : (_maxWidth - width - 1) >> 1;
+	}
+
+	for (int i = (int)line.chunks.size() - 1; i >= 0; i--) {
+		MacFontRun &chunk = line.chunks[i];
+		uint len = chunk.text.size();
+		while (len > 0 && chunk.text[len - 1] <= ' ')
+			len--;
+		if (len < chunk.text.size())
+			width -= getStringWidth(chunk, chunk.text.substr(len));
+		if (len > 0)
+			break;
+	}
+	// In Mac TextEdit, a line which is too wide starts left of the text's rect
+	if (!_windowsLayout && _maxWidth > 0)
+		return _maxWidth - width - 1;
+	// Windows does that only without word wrap (T_WRAP01, real Director 5)
+	if (!_wordWrap && _maxWidth > 0)
+		return _maxWidth - width;
+	return MAX<int>(0, _maxWidth - width - (_windowsLayout ? 0 : 1));
 }
 
 // If adjacent chunks have same format, then skip the format definition

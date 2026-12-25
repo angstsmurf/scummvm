@@ -31,6 +31,8 @@ MODULE_OBJS = \
 	transitions.o \
 	types.o \
 	util.o \
+	videoworks.o \
+	videoworks-window.o \
 	videocontroller.o \
 	window.o \
 	castmember/bitmap.o \
@@ -118,6 +120,7 @@ MODULE_OBJS = \
 	lingo/xlibs/f/fsutil.o \
 	lingo/xlibs/g/gammaxobj.o \
 	lingo/xlibs/g/genutils.o \
+	lingo/xlibs/g/getdirxfcn.o \
 	lingo/xlibs/g/getpath.o \
 	lingo/xlibs/g/getram.o \
 	lingo/xlibs/g/getscreenrectsxfcn.o \
@@ -185,6 +188,7 @@ MODULE_OBJS = \
 	lingo/xlibs/q/quicktime.o \
 	lingo/xlibs/q/quitdialogxfcn.o \
 	lingo/xlibs/r/readpics.o \
+	lingo/xlibs/r/record22k.o \
 	lingo/xlibs/r/registercomponent.o \
 	lingo/xlibs/r/remixxcmd.o \
 	lingo/xlibs/r/rinaldixcmds.o \

@@ -28,6 +28,8 @@
 
 #include "audio/audiostream.h"
 #include "audio/decoders/wave.h"
+#include "audio/midiparser.h"
+#include "audio/midiplayer.h"
 
 #include "common/macresman.h"
 
@@ -38,6 +40,245 @@
 #include "director/window.h"
 
 namespace Director {
+
+/**
+ * The MCI "sequencer" device. It holds the songs that are open, by alias, and
+ * plays one of them at a time, as the MIDI port can only be used once.
+ */
+class MidiSequencer : public Audio::MidiPlayer {
+public:
+	MidiSequencer();
+	~MidiSequencer() override;
+
+	bool hasSong(const Common::String &alias) const { return _songs.contains(alias); }
+	bool open(const Common::String &alias, Common::SeekableReadStream &file);
+	void close(const Common::String &alias);
+	// Positions are in sixteenth notes. A negative one means the place where
+	// the song was stopped.
+	bool play(const Common::String &alias, int from);
+	void stopSong(const Common::String &alias);
+	void pauseSong(const Common::String &alias);
+	void resumeSong(const Common::String &alias);
+	const char *getMode(const Common::String &alias);
+	// For the pause of the whole engine
+	void hold(bool on);
+
+	void stop() override;
+
+protected:
+	void endOfTrack() override;
+	void onTimer() override;
+	void sendToChannel(byte ch, uint32 b) override;
+
+private:
+	struct Song {
+		Common::Array<byte> data;
+		uint ticksPerSixteenth = 1;
+		uint32 tick = 0;
+		bool paused = false;
+		bool isDualMode = false;
+	};
+
+	static bool isDualMode(const Common::Array<byte> &data);
+	bool isCurrent(const Common::String &alias) const { return _parser && _current.equalsIgnoreCase(alias); }
+
+	Common::HashMap<Common::String, Song, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _songs;
+	Common::String _current;
+	bool _isHeld = false;
+	bool _skipBaseLevel = false;
+};
+
+MidiSequencer::MidiSequencer() {
+	createDriver();
+	if (_driver->open() != 0)
+		warning("MidiSequencer: Could not open the MIDI driver");
+	_driver->setTimerCallback(this, &timerCallback);
+	syncVolume();
+}
+
+MidiSequencer::~MidiSequencer() {
+	stop();
+}
+
+bool MidiSequencer::open(const Common::String &alias, Common::SeekableReadStream &file) {
+	Song song;
+	song.data.resize(file.size());
+	if (song.data.size() < 14 || file.read(song.data.data(), song.data.size()) != song.data.size())
+		return false;
+
+	// .rmi files wrap the song in a RIFF chunk
+	uint header = 0;
+	if (!memcmp(song.data.data(), "RIFF", 4))
+		header = 20;
+	if (song.data.size() < header + 14 || memcmp(song.data.data() + header, "MThd", 4))
+		return false;
+	song.data.erase(song.data.begin(), song.data.begin() + header);
+
+	uint16 division = READ_BE_UINT16(song.data.data() + 12);
+	if (!(division & 0x8000))
+		song.ticksPerSixteenth = MAX(division / 4, 1);
+
+	song.isDualMode = isDualMode(song.data);
+	_songs[alias] = song;
+	return true;
+}
+
+// Songs written by the Windows 3.1 guidelines hold the music twice: channels 1
+// to 10 are for "extended" synthesizers and channels 13 to 16 have a simpler
+// version for "base-level" ones, each with its drums on the last channel. The
+// MIDI Mapper let only one of the two through. BODYPARK's MOUT.MID is one.
+bool MidiSequencer::isDualMode(const Common::Array<byte> &data) {
+	uint16 channels = 0;
+	uint pos = 8 + READ_BE_UINT32(&data[4]);
+
+	while (pos < data.size() && data.size() - pos >= 8) {
+		const bool isTrack = !memcmp(&data[pos], "MTrk", 4);
+		const uint32 size = READ_BE_UINT32(&data[pos + 4]);
+		pos += 8;
+		const uint end = pos + MIN<uint32>(size, data.size() - pos);
+		byte status = 0;
+
+		auto readVLQ = [&]() {
+			uint32 value = 0;
+			for (int i = 0; i < 4 && pos < end; i++) {
+				const byte b = data[pos++];
+				value = (value << 7) | (b & 0x7F);
+				if (!(b & 0x80))
+					break;
+			}
+			return value;
+		};
+
+		while (isTrack && pos < end) {
+			readVLQ(); // delta time
+			if (pos >= end)
+				break;
+			if (data[pos] & 0x80)
+				status = data[pos++];
+
+			if (status >= 0xF0) {
+				if (status == 0xFF)
+					pos++; // meta event type
+				const uint32 length = readVLQ();
+				if (pos >= end || length > end - pos)
+					break;
+				pos += length;
+			} else if (status >= 0x80) {
+				if ((status & 0xF0) == 0x90)
+					channels |= 1 << (status & 0x0F);
+				pos += ((status & 0xE0) == 0xC0) ? 1 : 2;
+			} else {
+				break;
+			}
+		}
+		pos = end;
+	}
+
+	const uint16 bothDrums = (1 << 9) | (1 << 15);
+	const uint16 unused = (1 << 10) | (1 << 11);
+	return (channels & bothDrums) == bothDrums && !(channels & unused);
+}
+
+void MidiSequencer::close(const Common::String &alias) {
+	stopSong(alias);
+	_songs.erase(alias);
+}
+
+bool MidiSequencer::play(const Common::String &alias, int from) {
+	// Another song has the MIDI port
+	if (_isPlaying && !isCurrent(alias))
+		return false;
+
+	stopSong(alias);
+	stop();
+
+	Song &song = _songs[alias];
+	if (from >= 0)
+		song.tick = from * song.ticksPerSixteenth;
+
+	Common::StackLock lock(_mutex);
+	_parser = MidiParser::createParser_SMF();
+	if (!_parser->loadMusic(song.data.data(), song.data.size())) {
+		warning("MidiSequencer: Could not read the song %s", alias.c_str());
+		delete _parser;
+		_parser = nullptr;
+		return false;
+	}
+	_parser->setMidiDriver(this);
+	_parser->setTimerRate(_driver->getBaseTempo());
+	_parser->setTrack(0);
+	_current = alias;
+	_skipBaseLevel = song.isDualMode;
+	// Beyond the end there is nothing left to play
+	_isPlaying = !song.tick || _parser->jumpToTick(song.tick, true, true, true);
+	return true;
+}
+
+void MidiSequencer::stop() {
+	Common::StackLock lock(_mutex);
+	if (_parser && _songs.contains(_current) && _isPlaying)
+		_songs[_current].tick = _parser->getTick();
+	Audio::MidiPlayer::stop();
+}
+
+void MidiSequencer::stopSong(const Common::String &alias) {
+	if (isCurrent(alias))
+		stop();
+	if (_songs.contains(alias))
+		_songs[alias].paused = false;
+}
+
+void MidiSequencer::pauseSong(const Common::String &alias) {
+	if (!isCurrent(alias) || !_isPlaying)
+		return;
+	stop();
+	_songs[alias].paused = true;
+}
+
+void MidiSequencer::resumeSong(const Common::String &alias) {
+	if (_songs[alias].paused)
+		play(alias, -1);
+}
+
+const char *MidiSequencer::getMode(const Common::String &alias) {
+	if (isCurrent(alias) && _isPlaying)
+		return "playing";
+	return _songs[alias].paused ? "paused" : "stopped";
+}
+
+void MidiSequencer::hold(bool on) {
+	Common::StackLock lock(_mutex);
+	_isHeld = on;
+	if (!_parser || !_isPlaying)
+		return;
+	if (on)
+		_parser->pausePlaying();
+	else
+		_parser->resumePlaying();
+}
+
+void MidiSequencer::endOfTrack() {
+	// Called by the parser, which can't be deleted here
+	if (_songs.contains(_current))
+		_songs[_current].tick = _parser->getTick();
+	_isPlaying = false;
+}
+
+void MidiSequencer::onTimer() {
+	if (!_isHeld)
+		Audio::MidiPlayer::onTimer();
+}
+
+void MidiSequencer::sendToChannel(byte ch, uint32 b) {
+	if (_skipBaseLevel && ch >= 12)
+		return;
+
+	const bool isNew = !_channelsTable[ch];
+	Audio::MidiPlayer::sendToChannel(ch, b);
+	// Channels whose song sets no volume follow the volume setting as well
+	if (isNew && _channelsTable[ch] && (b & 0xFFF0) != 0x07B0)
+		_channelsTable[ch]->volume(_channelsVolume[ch] * _masterVolume / 255);
+}
 
 enum MCITokenType {
 	MCI_PLAY,
@@ -305,11 +546,15 @@ static MCIError parseMCICommand(const Common::String &name, MCICommand &parsedCm
 	int i_table = 0;
 	int tableStart = -1, tableEnd = -1;
 
+	// Every command names a device
+	if (token_list.size() < 2)
+		return MCIERR_STRING_PARSE;
+
 	Common::String &verb = token_list[0];
 
 	/* Find the table section corresponding to the command's verb. */
 	for (auto& cmd : table) {
-		if ((tableStart < 0) && (cmd.data_type == MCI_COMMAND_HEAD) && (cmd.keystr == verb)) {
+		if ((tableStart < 0) && (cmd.data_type == MCI_COMMAND_HEAD) && verb.equalsIgnoreCase(cmd.keystr)) {
 			tableStart = i_table;
 		} else if ((tableStart >= 0) && (cmd.data_type == MCI_END_COMMAND)) {
 			tableEnd = i_table;
@@ -363,7 +608,7 @@ static MCIError parseMCICommand(const Common::String &name, MCICommand &parsedCm
 				break;
 			}
 
-			if (token != table[i_table].keystr)
+			if (!token.equalsIgnoreCase(table[i_table].keystr))
 				continue;
 
 			found = true;
@@ -432,6 +677,40 @@ static MCIError parseMCICommand(const Common::String &name, MCICommand &parsedCm
 	return MCIERR_NO_ERROR;
 }
 
+// The number of "status X mode" in the table above
+static const int kMCIStatusMode = 4;
+
+static void func_mciSequencer(MidiSequencer &sequencer, MCICommand &cmd) {
+	switch (cmd.id) {
+	case MCI_PLAY:
+		if (cmd.parameters.contains("to"))
+			warning("func_mciSequencer(): Playing up to a position is not supported");
+		if (!sequencer.play(cmd.device, cmd.parameters.contains("from") ? cmd.parameters["from"].integer : -1))
+			g_lingo->_theResult = Datum(Common::String::format("MCI Error: Could not play %s", cmd.device.c_str()));
+		break;
+	case MCI_STOP:
+		sequencer.stopSong(cmd.device);
+		break;
+	case MCI_PAUSE:
+		sequencer.pauseSong(cmd.device);
+		break;
+	case MCI_RESUME:
+		sequencer.resumeSong(cmd.device);
+		break;
+	case MCI_CLOSE:
+		sequencer.close(cmd.device);
+		break;
+	case MCI_STATUS:
+		if (cmd.parameters.contains("") && cmd.parameters[""].integer == kMCIStatusMode)
+			g_lingo->_theResult = Datum(sequencer.getMode(cmd.device));
+		else
+			warning("func_mciSequencer(): Unhandled status request for %s", cmd.device.c_str());
+		break;
+	default:
+		warning("func_mciSequencer(): Unhandled MCI command: %d", cmd.id);
+	}
+}
+
 void Lingo::closeAudioAlias(const Common::String &alias) {
 	if (!_audioAliases.contains(alias))
 		return;
@@ -442,10 +721,25 @@ void Lingo::closeAudioAlias(const Common::String &alias) {
 	delete stream;
 }
 
+void Lingo::closeMidiSequencer() {
+	delete _midiSequencer;
+	_midiSequencer = nullptr;
+}
+
+void Lingo::syncMidiVolume() {
+	if (_midiSequencer)
+		_midiSequencer->syncVolume();
+}
+
+void Lingo::pauseMidi(bool pause) {
+	if (_midiSequencer)
+		_midiSequencer->hold(pause);
+}
+
 void Lingo::func_mci(const Common::String &name) {
 
 	MCICommand parsedCmd;
-	parseMCICommand(name, parsedCmd);
+	MCIError err = parseMCICommand(name, parsedCmd);
 
 	// b_mci() is a command that doesn't return anything, but it does set the value of
 	// "the result" to any output string from the MCI driver.
@@ -453,6 +747,16 @@ void Lingo::func_mci(const Common::String &name) {
 	// a string representation of an integer for integer return types,
 	// a string for string return types, or an error message starting with "MCI Error: "
 	g_lingo->_theResult = Datum("");
+
+	if (err != MCIERR_NO_ERROR) {
+		g_lingo->_theResult = Datum(Common::String::format("MCI Error: Could not understand %s", name.c_str()));
+		return;
+	}
+
+	if (_midiSequencer && parsedCmd.id != MCI_OPEN && _midiSequencer->hasSong(parsedCmd.device)) {
+		func_mciSequencer(*_midiSequencer, parsedCmd);
+		return;
+	}
 
 	switch (parsedCmd.id) {
 	case MCI_OPEN: {
@@ -472,6 +776,8 @@ void Lingo::func_mci(const Common::String &name) {
 		// Without a type, MCI picks the device from the file extension
 		if (type.empty() && parsedCmd.device.hasSuffixIgnoreCase(".wav"))
 			type = "waveaudio";
+		else if (type.empty() && (parsedCmd.device.hasSuffixIgnoreCase(".mid") || parsedCmd.device.hasSuffixIgnoreCase(".rmi")))
+			type = "sequencer";
 
 		if (type == "waveaudio") {
 			Audio::SeekableAudioStream *sound = Audio::makeWAVStream(file, DisposeAfterUse::YES);
@@ -482,6 +788,22 @@ void Lingo::func_mci(const Common::String &name) {
 			} else {
 				delete sound;
 			}
+		} else if (type == "sequencer") {
+			// Without an alias, the file name is the name of the device
+			Common::String alias = parsedCmd.device;
+			if (parsedCmd.parameters.contains("alias"))
+				alias = parsedCmd.parameters["alias"].string;
+
+			if (!_midiSequencer)
+				_midiSequencer = new MidiSequencer();
+			if (_midiSequencer->hasSong(alias)) {
+				// MCI leaves the song that is open alone
+				g_lingo->_theResult = Datum(Common::String::format("MCI Error: Alias %s is already in use", alias.c_str()));
+			} else if (!_midiSequencer->open(alias, *file)) {
+				warning("func_mci(): %s is not a MIDI file", parsedCmd.device.c_str());
+				g_lingo->_theResult = Datum(Common::String::format("MCI Error: Failed to open %s", parsedCmd.device.c_str()));
+			}
+			delete file;
 		} else {
 			warning("func_mci(): Unhandled audio type %s", type.c_str());
 			delete file;
@@ -518,13 +840,15 @@ void Lingo::func_mci(const Common::String &name) {
 		break;
 
 	case MCI_STATUS: {
-		warning("func_mci(): MCI get status: %s", parsedCmd.device.c_str());
-
 		if (!_audioAliases.contains(parsedCmd.device)) {
 			warning("func_mci(): Unknown alias %s", parsedCmd.device.c_str());
 			g_lingo->_theResult = Datum(Common::String::format("MCI Error: Unknown alias %s", parsedCmd.device.c_str()));
 			return;
 		}
+		if (parsedCmd.parameters.contains("") && parsedCmd.parameters[""].integer == kMCIStatusMode)
+			g_lingo->_theResult = Datum(_vm->getCurrentWindow()->getSoundManager()->isMCIPlaying(_audioAliases[parsedCmd.device]) ? "playing" : "stopped");
+		else
+			warning("func_mci(): Unhandled status request for %s", parsedCmd.device.c_str());
 		}
 		break;
 	default:

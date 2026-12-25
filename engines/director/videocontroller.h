@@ -72,17 +72,19 @@ private:
 		byte volume;
 		bool playing;
 		Part pressed;
+		int missingSpeaker;	// width of the speaker button a silent movie lacks
 
 		bool operator==(const Bar &b) const {
 			return rect == b.rect && popup == b.popup && thumb == b.thumb && volume == b.volume &&
-				playing == b.playing && pressed == b.pressed;
+				playing == b.playing && pressed == b.pressed && missingSpeaker == b.missingSpeaker;
 		}
 	};
 
 	static DigitalVideoCastMember *getVideo(Channel *channel);
 	static bool windowsLook();
 	static Common::Rect getBarRect(Channel *channel);
-	static Part getPart(const Common::Rect &bar, const Common::Point &pos);
+	static int getMissingSpeakerWidth(DigitalVideoCastMember *video);
+	static Part getPart(Channel *channel, const Common::Point &pos);
 
 	Bar getBar(uint channelId);
 	void draw(Graphics::ManagedSurface *target, const Bar &bar);

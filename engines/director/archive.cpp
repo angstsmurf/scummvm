@@ -121,9 +121,21 @@ bool Archive::hasResource(uint32 tag, int id) const {
 		return false;
 
 	if (id == -1)
-		return true;
+		return _movieNumber == 0 || !getResourceIDList(tag).empty();
 
 	return _types[tag].contains(resKey(id));
+}
+
+// Only the resources that a movie finds by their type are told apart here. Cast
+// members look theirs up by ID, which already contains the movie's offset.
+bool Archive::isInSelectedMovie(uint32 tag, uint32 id) const {
+	if (_movieNumber == 0)
+		return true;
+	if ((tag >> 16) != MKTAG16('V', 'W') && tag != MKTAG('S', 'T', 'X', 'T') && tag != MKTAG('S', 'T', 'R', ' '))
+		return true;
+
+	const uint32 firstId = 1024 + (_movieNumber - 1) * 1000;
+	return id >= firstId && id < firstId + 1000;
 }
 
 bool Archive::hasResource(uint32 tag, const Common::String &resName) const {
@@ -254,8 +266,10 @@ Common::Array<uint32> Archive::getResourceIDList(uint32 type) const {
 
 	const ResourceMap &resMap = _types[type];
 
-	for (ResourceMap::const_iterator it = resMap.begin(); it != resMap.end(); it++)
-		idList.push_back(it->_key);
+	for (ResourceMap::const_iterator it = resMap.begin(); it != resMap.end(); it++) {
+		if (isInSelectedMovie(type, it->_key))
+			idList.push_back(it->_key);
+	}
 
 	return idList;
 }
@@ -331,6 +345,7 @@ void MacArchive::close() {
 	Archive::close();
 	delete _resFork;
 	_resFork = nullptr;
+	_converted.clear();
 }
 
 bool MacArchive::openFile(const Common::Path &path) {
@@ -352,6 +367,15 @@ bool MacArchive::openFile(const Common::Path &path) {
 	}
 
 	readTags();
+
+	// The prefix is 01ffffff, 00ffffff or 00000000, so go by the layout
+	Common::ScopedPtr<Common::SeekableReadStream> dataFork(Common::MacResManager::openFileOrDataFork(path));
+	if (dataFork && dataFork->size() > 0 && !hasResource(MKTAG('V', 'W', 'C', 'R'), -1) && !hasResource(MKTAG('V', 'W', 'S', 'C'), -1)) {
+		// The first VideoWorks, from 1985, had another file type
+		Common::MacFinderInfo info;
+		const bool is1985 = Common::MacResManager::getFileFinderInfo(path, info) && info.type == MKTAG('V', 'W', 'S', 'C');
+		convertVideoWorks(*dataFork, is1985);
+	}
 
 	return true;
 }
@@ -425,6 +449,14 @@ void MacArchive::readTags() {
 
 Common::SeekableReadStreamEndian *MacArchive::getResource(uint32 tag, uint32 id) {
 	assert(_resFork);
+	if (_converted.contains(tag) && _converted[tag].contains(id)) {
+		const Common::Array<byte> &data = _converted[tag][id];
+		byte *copy = (byte *)malloc(MAX<uint>(data.size(), 1));
+		if (data.size())
+			memcpy(copy, &data[0], data.size());
+		_types[tag][id].accessed = true;
+		return new Common::MemoryReadStreamEndian(copy, data.size(), true, DisposeAfterUse::YES);
+	}
 	Common::SeekableReadStream *stream = _resFork->getResource(tag, id);
 
 	if (stream == nullptr) {

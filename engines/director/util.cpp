@@ -859,8 +859,40 @@ Common::Path resolvePartialPath(const Common::String &path, const Common::Path &
 	return result;
 }
 
+// Before D5 a '/' in a path is part of the name on the Mac. Most archives and
+// file systems can't hold it, and tools write '_' there instead: the movie
+// "New Features/Tools" of the Adobe Illustrator 88 demo.
+static Common::String replaceMacSlashes(const Common::String &path) {
+	Common::String res = path;
+	if (g_director->getPlatform() == Common::kPlatformMacintosh && g_director->getVersion() < 500 && !path.hasPrefix("@/"))
+		res.replace('/', '_');
+	return res;
+}
+
+// Windows drops the dots at the end of a file name, so a Mac file that was
+// unpacked there has lost them: the movie "Add Design Cap." of the Aldus
+// FreeHand 2.0 demo.
+static Common::String stripTrailingDots(const Common::String &path) {
+	Common::String res = path;
+	if (g_director->getPlatform() != Common::kPlatformMacintosh)
+		return res;
+	while (res.size() > 1 && res.lastChar() == '.')
+		res.deleteLastChar();
+	return res;
+}
+
 Common::Path resolvePathWithFuzz(const Common::String &path, const Common::Path &base, bool directory, const char **exts) {
 	Common::Path result = resolvePath(path, base, directory, exts);
+	if (result.empty()) {
+		Common::String newPath = replaceMacSlashes(path);
+		if (newPath != path)
+			result = resolvePath(newPath, base, directory, exts);
+	}
+	if (result.empty()) {
+		Common::String newPath = stripTrailingDots(path);
+		if (newPath != path)
+			result = resolvePath(newPath, base, directory, exts);
+	}
 	if (result.empty()) {
 		// Try again with all non-FAT compatible characters stripped
 		Common::String newPath = stripMacPath(path.c_str());
@@ -878,6 +910,16 @@ Common::Path resolvePathWithFuzz(const Common::String &path, const Common::Path 
 
 Common::Path resolvePartialPathWithFuzz(const Common::String &path, const Common::Path &base, bool directory, const char **exts) {
 	Common::Path result = resolvePartialPath(path, base, directory, exts);
+	if (result.empty()) {
+		Common::String newPath = replaceMacSlashes(path);
+		if (newPath != path)
+			result = resolvePartialPath(newPath, base, directory, exts);
+	}
+	if (result.empty()) {
+		Common::String newPath = stripTrailingDots(path);
+		if (newPath != path)
+			result = resolvePartialPath(newPath, base, directory, exts);
+	}
 	if (result.empty()) {
 		// Try again with all non-FAT compatible characters stripped
 		Common::String newPath = stripMacPath(path.c_str());

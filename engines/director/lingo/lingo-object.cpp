@@ -83,6 +83,7 @@
 #include "director/lingo/xlibs/f/flushmousexfcn.h"
 #include "director/lingo/xlibs/g/gammaxobj.h"
 #include "director/lingo/xlibs/g/genutils.h"
+#include "director/lingo/xlibs/g/getdirxfcn.h"
 #include "director/lingo/xlibs/g/getpath.h"
 #include "director/lingo/xlibs/g/getram.h"
 #include "director/lingo/xlibs/g/getscreenrectsxfcn.h"
@@ -149,6 +150,7 @@
 #include "director/lingo/xlibs/q/quitdialogxfcn.h"
 #include "director/lingo/xlibs/q/quicktime.h"
 #include "director/lingo/xlibs/r/readpics.h"
+#include "director/lingo/xlibs/r/record22k.h"
 #include "director/lingo/xlibs/r/registercomponent.h"
 #include "director/lingo/xlibs/r/remixxcmd.h"
 #include "director/lingo/xlibs/r/rinaldixcmds.h"
@@ -393,6 +395,7 @@ static const struct XLibProto {
 	XLIBDEF(GLU32Xtra,			kXtraObj,					500),	// D5
 	XLIBDEF(GammaXObj,			kXObj,			400),	// D4
 	XLIBDEF(GenUtilsXObj,		kXObj,			400),	// D4
+	XLIBDEF(GetDirXFCN,			kXObj,			300),	// D3
 	XLIBDEF(GetDirXtra,			kXtraObj,					500),	// D5
 	XLIBDEF(GetPathXObj,			kXObj,					400),	// D4
 	XLIBDEF(GetScreenRectsXFCN,	kXObj,			300),	// D3
@@ -473,6 +476,7 @@ static const struct XLibProto {
 	XLIBDEF(QuitDialogXFCN,		kXObj,			300),	// D3
 	XLIBDEF(ReadPICSXObj,		kXObj,			400),	// D4
 	XLIBDEF(RearWindowXObj,		kXObj,			300),	// D3
+	XLIBDEF(Record22k,			kXObj,			300),	// D3
 	XLIBDEF(RedEyeXSoundXObj,	kXObj,			400),	// D4
 	XLIBDEF(RegisterComponent,	kXObj,			400),	// D4
 	XLIBDEF(RegistryReaderXtra,			kXtraObj,					500),	// D5

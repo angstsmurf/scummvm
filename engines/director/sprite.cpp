@@ -26,6 +26,7 @@
 #include "director/movie.h"
 #include "director/score.h"
 #include "director/sprite.h"
+#include "director/castmember/bitmap.h"
 #include "director/castmember/castmember.h"
 #include "director/castmember/digitalvideo.h"
 #include "director/castmember/movie.h"
@@ -697,7 +698,7 @@ bool Sprite::isUnsizedQDShape() {
 // member's box, whatever size the score gives the sprite
 bool Sprite::isFixedField() {
 	return _cast && _cast->_type == kCastText && !isButtonSprite(_spriteType) &&
-		!((TextCastMember *)_cast)->growsWithText();
+		!((TextCastMember *)_cast)->growsWithText() && !((TextCastMember *)_cast)->takesSpriteSize();
 }
 
 int Sprite::getDrawnWidth() {
@@ -775,6 +776,42 @@ static Common::Rect getQuadBounds(const double (&quad)[4][2]) {
 	return Common::Rect((int16)floor(left), (int16)floor(top), (int16)ceil(right), (int16)ceil(bottom));
 }
 
+// Where the mask of a Mask ink sprite lies, relative to the registration point
+// of the picture. The first Mac players line up the top left corners of the two
+// paint windows (version 2.2, 0x7992), later ones the registration points.
+Common::Rect Sprite::getMaskRect(const BitmapCastMember *picture, BitmapCastMember *mask) {
+	if (!usesQuickDrawScaling())
+		return mask->getBbox();
+
+	Common::Rect rect = mask->_initialRect;
+	rect.translate(picture->_boundingRect.left - picture->_regX - mask->_boundingRect.left,
+		picture->_boundingRect.top - picture->_regY - mask->_boundingRect.top);
+	return rect;
+}
+
+// Up to D6, the box of a Mask ink sprite holds both the picture and the mask,
+// see getMaskRect(). Where the mask reaches outside the
+// picture, the sprite is white (T_MASK01 in D4-unit and D5-unit; VideoWorks II
+// 2.2 does so at 0x79f0). A mask that isn't 1-bit is ignored. Director 7 keeps
+// to the picture. The result is empty when the picture's own box is enough.
+Common::Rect Sprite::getMaskBounds() {
+	if (g_director->getVersion() >= 700 || _ink != kInkTypeMask || !_cast || _cast->_type != kCastBitmap)
+		return Common::Rect();
+
+	Movie *movie = _movie ? _movie : g_director->getCurrentMovie();
+	CastMember *member = movie ? movie->getCastMember(CastMemberID(_castId.member + 1, _castId.castLib)) : nullptr;
+	if (!member || member->_type != kCastBitmap)
+		return Common::Rect();
+	BitmapCastMember *mask = (BitmapCastMember *)member;
+	const Common::Rect own = _cast->getBbox(), other = getMaskRect((const BitmapCastMember *)_cast, mask);
+	if (mask->_bitsPerPixel != 1 || !mask->_picture || own.isEmpty() || other.isEmpty() || own.contains(other))
+		return Common::Rect();
+
+	Common::Rect bounds = own;
+	bounds.extend(other);
+	return bounds;
+}
+
 // The bounds of the sprite on the stage, or with unstretched its box before
 // it is rotated, skewed or flipped
 Common::Rect Sprite::getBbox(bool unstretched) {
@@ -791,6 +828,13 @@ Common::Rect Sprite::getBbox(bool unstretched) {
 	// so we start with a rect containing the correct registration offset.
 	if (_cast)
 		result = _cast->getBbox(width, height);
+
+	// A stretched sprite keeps its size, and picture and mask are squeezed into it
+	if (usesMemberSize()) {
+		const Common::Rect bounds = getMaskBounds();
+		if (!bounds.isEmpty())
+			result = bounds;
+	}
 
 	// The origin of the rect should be at the registration offset,
 	// e.g. for bitmap sprites this defaults to the centre.
@@ -950,6 +994,16 @@ bool Sprite::checkSpriteType() {
 		if (debugChannelSet(4, kDebugImages))
 			warning("Sprite::checkSpriteType: Didn't render sprite due to the sprite type mismatch with cast type");
 		return false;
+	}
+
+	// Picture members (PICT) are kept as bitmap members here, but before D5
+	// they have a sprite type of their own, and neither type draws a member of
+	// the other kind (the "Where am I?" pages in the demo of Anatomy &
+	// Anaesthesia of the Mandibular Nerve).
+	if (g_director->getVersion() < 500 && (_spriteType == kBitmapSprite || _spriteType == kPictSprite)) {
+		bool isPicture = _cast->_type == kCastBitmap && ((BitmapCastMember *)_cast)->_isPict;
+		if (isPicture != (_spriteType == kPictSprite))
+			return false;
 	}
 
 	// D5 scores give every member sprite type 16, and the D5 player draws

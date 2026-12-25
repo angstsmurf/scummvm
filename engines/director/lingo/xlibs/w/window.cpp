@@ -195,11 +195,24 @@ void WindowXObject::create(int procID, const Common::String &title) {
 	_window->setBorderType(procID);
 	_window->setTitle(title);
 	_window->setCallback(windowCallback, this);
-	_window->setInnerDimensions(Common::Rect(100, 100, 200, 200));
+	// The frame of a dialog box has 3 more white pixels inside its two lines
+	_margin = procID == 1 ? 3 : 0;
+	setContentRect(Common::Rect(100, 100, 200, 200));
 	redraw();
 
 	windows().push_back(this);
 	incRefCount();
+}
+
+Common::Rect WindowXObject::getContentRect() const {
+	Common::Rect r = _window->getInnerDimensions();
+	r.grow(-_margin);
+	return r;
+}
+
+void WindowXObject::setContentRect(Common::Rect r) {
+	r.grow(_margin);
+	_window->setInnerDimensions(r);
 }
 
 void WindowXObject::destroy() {
@@ -248,8 +261,13 @@ void WindowXObject::redraw() {
 
 	Graphics::ManagedSurface *surface = _window->getWindowSurface();
 	surface->fillRect(Common::Rect(surface->w, surface->h), g_director->_wm->_colorWhite);
-	for (uint i = 0; i < _panels.size(); i++)
-		static_cast<PanelXObject *>(_panels[i].u.obj)->draw(surface);
+	Common::Rect content(surface->w, surface->h);
+	content.grow(-_margin);
+	if (!content.isEmpty()) {
+		Graphics::ManagedSurface inner(*surface, content);
+		for (uint i = 0; i < _panels.size(); i++)
+			static_cast<PanelXObject *>(_panels[i].u.obj)->draw(&inner);
+	}
 	_window->setContentDirty(true);
 }
 
@@ -315,7 +333,7 @@ static bool windowCallback(Graphics::WindowClick click, Common::Event &event, vo
 		return false;
 
 	const Common::Rect &dims = me->_window->getDimensions();
-	const Common::Rect &inner = me->_window->getInnerDimensions();
+	const Common::Rect inner = me->getContentRect();
 	// The event comes relative to the outer window rect
 	Common::Point local(event.mouse.x + dims.left - inner.left, event.mouse.y + dims.top - inner.top);
 
@@ -545,9 +563,9 @@ void WindowXObj::m_move(int nargs) {
 	if (!me->_window)
 		return;
 	// MoveWindow: h, v is the global top left of the content area
-	Common::Rect inner = me->_window->getInnerDimensions();
+	Common::Rect inner = me->getContentRect();
 	inner.moveTo(h, v);
-	me->_window->setInnerDimensions(inner);
+	me->setContentRect(inner);
 }
 
 void WindowXObj::m_size(int nargs) {
@@ -556,10 +574,10 @@ void WindowXObj::m_size(int nargs) {
 	int width = g_lingo->pop().asInt();
 	if (!me->_window)
 		return;
-	Common::Rect inner = me->_window->getInnerDimensions();
+	Common::Rect inner = me->getContentRect();
 	inner.setWidth(MAX(width, 0));
 	inner.setHeight(MAX(height, 0));
-	me->_window->setInnerDimensions(inner);
+	me->setContentRect(inner);
 	me->redraw();
 }
 

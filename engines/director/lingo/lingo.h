@@ -32,6 +32,7 @@ class SeekableReadStreamEndian;
 
 namespace Director {
 
+class MidiSequencer;
 struct ChunkReference;
 struct ColorRef;
 struct MenuReference;
@@ -425,7 +426,7 @@ public:
 	~Lingo();
 
 	void resetLingo();
-	void cleanupLingo();
+	void cleanupLingo(bool keepMenu = false);
 	void resetLingoGo();
 
 	int getMenuNum();
@@ -530,6 +531,9 @@ public:
 
 	void func_mci(const Common::String &name);
 	void closeAudioAlias(const Common::String &alias);
+	void closeMidiSequencer();
+	void syncMidiVolume();
+	void pauseMidi(bool pause);
 	void func_mciwait(const Common::String &name);
 	void func_beep(int repeats);
 	void func_goto(Datum &frame, Datum &movie, bool commandgo = false );
@@ -662,7 +666,9 @@ public:
 public:
 	Common::HashMap<uint32, const char *> _eventHandlerTypes;
 	Common::HashMap<Common::String, uint32, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _eventHandlerTypeIds;
-	Common::HashMap<Common::String, Audio::SeekableAudioStream *> _audioAliases;
+	// MCI doesn't care about upper and lower case
+	Common::HashMap<Common::String, Audio::SeekableAudioStream *, Common::IgnoreCase_Hash, Common::IgnoreCase_EqualTo> _audioAliases;
+	MidiSequencer *_midiSequencer = nullptr;
 
 	DatumHash _globalvars;
 

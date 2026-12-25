@@ -2236,8 +2236,13 @@ void LC::c_hilite() {
 
 	Channel *channel = score->getChannelById(spriteId);
 	if (channel->_sprite->_cast && channel->_sprite->_cast->_type == kCastText && channel->_widget) {
+		// A change that waits for the next update would undo the highlight
+		if (channel->_sprite->_cast->isModified())
+			score->updateWidgets(false);
 		((Graphics::MacText *)channel->_widget)->setSelection(start, true);
 		((Graphics::MacText *)channel->_widget)->setSelection(end, false);
+		channel->_widget->draw();
+		channel->setNeedsDraw();
 	}
 }
 

@@ -77,6 +77,7 @@ public:
 	void stopVideo();
 	void rewindVideo();
 	bool endOfVideo();
+	bool blankAtEnd();
 	bool playsWithQuickTimeAsset();
 	bool hasActiveStopTime();
 	bool keepsRateAtEnd();

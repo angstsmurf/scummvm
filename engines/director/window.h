@@ -42,6 +42,7 @@ class Channel;
 class VideoControllers;
 class MacArchive;
 class Window;
+class VideoWorksWindow;
 struct MacShape;
 struct LingoState;
 
@@ -133,6 +134,7 @@ public:
 	~Window();
 
 	bool render(bool forceRedraw = false, Graphics::ManagedSurface *blitTo = nullptr);
+	void drawVideoWorksFieldFrame(Graphics::ManagedSurface *blitTo);
 	void renderChannel(Channel *channel, const Common::Rect &rect, Graphics::ManagedSurface *blitTo = nullptr, bool invert = false);
 	void renderRect(const Common::Rect &rect, Graphics::ManagedSurface *blitTo, Channel *trailChannel, Channel *invertedChannel, const Common::Array<Channel *> *leftOut = nullptr);
 	void invertChannel(Channel *channel, const Common::Rect &destRect);
@@ -152,6 +154,7 @@ public:
 	void stepTransition(TransParams &t, int step);
 	void waitForTransitionStep(TransParams &t, uint step);
 	bool checkTransitionAbort(TransParams &t);
+	static bool isQueuedInputEvent(const Common::Event &event);
 	void playTransition(uint frame, RenderMode mode, uint16 transDuration, uint8 transArea, uint8 transChunkSize, TransitionType transType, CastMemberID paletteId);
 	void initTransParams(TransParams &t, Common::Rect &clipRect);
 	void dissolveTrans(TransParams &t, Common::Rect &clipRect, Graphics::ManagedSurface *tmpSurface);
@@ -217,6 +220,24 @@ public:
 	void zoom();
 
 	bool step();
+
+	// The player of 1985 VideoWorks movies
+	bool _isVideoWorksPlayer = false;
+
+	// The movies that a player from before Director 4 plays one after the other
+	uint _movieListSize = 0;
+	uint _movieListIndex = 0; // counted from 1
+	bool _movieListRepeats = false;
+	bool _movieListAdvanced = false; // the next movie is one from the list
+	Common::Path _movieListPath; // the file of the current one
+	Common::StringArray _movieListNames; // empty if they are in the player's file
+	bool isPlayingMovieList() const;
+	bool nextMovieInList();
+	bool chooseVideoWorksMovie();
+	bool askVideoWorksStop();
+	// The window that VideoWorks II movies can open
+	VideoWorksWindow *getVideoWorksWindow();
+
 	bool loadNextMovie();
 	void loadNewSharedCast(Cast *previousSharedCast);
 
@@ -271,6 +292,7 @@ public:
 	// resource.cpp
 	Common::Error loadInitialMovie();
 	void probeResources(Archive *archive);
+	void loadMovieList(Archive *archive);
 	void loadMacResForkLibs(const Common::Path &pathName);
 	void loadMacResForkXLibs(const Common::Path &pathName);
 	void loadINIStream();
@@ -308,6 +330,7 @@ public:
 	bool _updateLock = false;
 	bool _behindStage = false;	// Moved to the back and not shown in front since
 	bool _skipFrameAdvance;
+	uint32 _goStartTick;	// when Lingo last called go or play, 0 if that frame is done
 	bool _resetScreen;
 	bool _playbackPaused;
 
@@ -338,6 +361,8 @@ private:
 	Common::String _soundsFilenameHint;
 
 private:
+	VideoWorksWindow *_videoWorksWindow = nullptr;
+
 	static void drawChannelBox(Director::Movie *currentMovie, Graphics::ManagedSurface *blitTo, int selectedChannel);
 	void drawFrameCounter(Graphics::ManagedSurface *blitTo);
 

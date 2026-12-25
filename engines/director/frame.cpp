@@ -419,7 +419,7 @@ void readSpriteDataD2(Common::SeekableReadStreamEndian &stream, Sprite &sprite, 
 				sprite._moveable = false;
 			}
 			sprite._castId = castId;
-			sprite._copyBackMask |= kSCBCastId;
+			sprite._copyBackMask |= kSCBPattern | kSCBCastId;
 			break;
 		}
 		case 8:
@@ -2212,7 +2212,7 @@ Common::String Frame::formatChannelInfo() {
 	Common::String result;
 	result += Common::String::format("TMPO:   tempo: %d, skipFrameFlag: %d, blend: %d\n",
 		_mainChannels.tempo, _mainChannels.skipFrameFlag, _mainChannels.blend);
-	if (_mainChannels.palette.paletteId.isNull()) {
+	if (!_mainChannels.palette.paletteId.isNull()) {
 		result += Common::String::format("PAL:    paletteId: %s, firstColor: %d, lastColor: %d, flags: %d, cycleCount: %d, speed: %d, frameCount: %d, fade: %d, delay: %d, style: %d\n",
 			_mainChannels.palette.paletteId.asString().c_str(), _mainChannels.palette.firstColor, _mainChannels.palette.lastColor, _mainChannels.palette.flags,
 			_mainChannels.palette.cycleCount, _mainChannels.palette.speed, _mainChannels.palette.frameCount,

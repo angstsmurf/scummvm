@@ -38,6 +38,10 @@ enum {
 #define kQuirksCacheArchive "quirks"
 #define kSavedFilesArchive "saved"
 
+enum {
+	kVideoWorksMenuScript = 1000	// and the line of the menu item, see b_installMenu()
+};
+
 enum MovieFlag {
 	kMovieFlagRemapPalettesWhenNeeded =  (1 << 6),
 	kMovieFlagAllowOutdatedLingo	= (1 << 8)
@@ -162,6 +166,7 @@ enum ActionType {
 	kActionEditableText = 2,
 	kActionPause = 3,
 	kActionMoveableSprite = 5,
+	kActionVideoWorksWindow = 0x80,	// only in converted VideoWorks II movies
 };
 
 enum SpriteType {

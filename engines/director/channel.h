@@ -68,6 +68,10 @@ public:
 	// Return the area of screen to be used for drawing content.
 	inline Common::Rect getBbox(bool unstretched = false) { return _hasMemberlessBbox ? _memberlessBbox : _sprite->getBbox(unstretched); };
 	Common::Rect getRollOverBbox();
+	Common::Rect getDrawnRect();	// what the sprite changes on the stage
+	int getAntiAlias() const;	// Mac D3 and D4: 0 off, 1 low, 2 middle, 3 high
+	bool isEnlargedByAntiAlias() const;
+	bool ignoresBlendFlag() const;
 
 	CastMember *getReportedSizeMember();
 	bool isStretched();
@@ -110,17 +114,23 @@ public:
 	void sizeSpriteFromWidget();
 	bool needsSrcAlpha(const Graphics::ManagedSurface *srf) const;
 	void updateTextCast();
+	void activateField();
 
 	bool isTrail();
 
 	void updateGlobalAttr();
 
+	bool needsNewTextSize(const Sprite *sprite) const;
+	int getStretchMode();
 	bool canKeepWidget(CastMemberID castId);
 	bool canKeepWidget(Sprite *currentSprite, Sprite *nextSprite);
 
 	bool dropsTypedKey(const Common::KeyState &kbd);
 
 	CastMemberID _widgetCastId;	// member the widget was built from
+	int _widgetStretch;	// getStretchMode() when it was built
+	bool _widgetEnlarged;	// isEnlargedByAntiAlias() when it was built
+	Common::Rect _widgetMaskBounds;	// Sprite::getMaskBounds() when it was built
 
 	int getMouseChar(int x, int y);
 	int getMouseWord(int x, int y);
@@ -174,6 +184,7 @@ public:
 	bool _hasMemberlessBbox;
 	Common::Rect _memberlessBbox;
 	bool _lastTrail;
+	bool _lastVideoKept = false;	// a video that later sprites don't erase
 	// The member of the last draw, and whether its text or picture has changed
 	// since, see keepsOldArea()
 	CastMemberID _lastRenderedCastId;
@@ -196,6 +207,7 @@ public:
 private:
 	Graphics::MacText *mouseTextWidget(const char *query);
 	Graphics::ManagedSurface *getSurface();
+	bool isPlainPicture() const;
 	const Graphics::Surface *getSourceMask(bool forceMatte, int w = 0, int h = 0);
 	Movie *getSpriteMovie() const;
 	void buildQuad(Graphics::ManagedSurface *srf, bool forceMatte);

@@ -164,6 +164,8 @@ public:
 	int getDrawnWidth();
 	int getDrawnHeight();
 	Common::Rect getBbox(bool unstretched);
+	static Common::Rect getMaskRect(const BitmapCastMember *picture, BitmapCastMember *mask);
+	Common::Rect getMaskBounds();
 	bool isFixedField();
 	void setBbox(int l, int t, int r, int b);
 	bool setTransformedBbox(int l, int t, int r, int b);
