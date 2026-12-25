@@ -345,6 +345,9 @@ public:
 
 	MacWidget *getActiveWidget() { return _activeWidget; }
 	MacWidget *getLockedWidget() { return _lockedWidget; }
+	// The text whose scroll bar is being used, also if it can't be edited
+	MacWidget *getScrollingWidget() { return _scrollingWidget; }
+	void setScrollingWidget(MacWidget *widget) { _scrollingWidget = widget; }
 
 	Common::Rect getScreenBounds() { return _screen ? _screen->getBounds() : _screenDims; }
 
@@ -388,6 +391,14 @@ public:
 	void setOutputColorTable(const byte *table);
 	void copyRectToScreen(const void *buf, int pitch, int x, int y, int w, int h);
 	uint32 findBestColor(byte cr, byte cg, byte cb);
+
+	/**
+	 * Match the RGB color of text to the palette. This is findBestColor()
+	 * unless the engine has set a lookup of its own.
+	 */
+	uint32 findTextColor(byte cr, byte cg, byte cb);
+	typedef uint32 (*TextColorLookup)(byte cr, byte cg, byte cb);
+	void setTextColorLookup(TextColorLookup lookup) { _textColorLookup = lookup; }
 	void setDesktopColor(byte, byte, byte);
 
 	byte inverter(byte src);
@@ -517,6 +528,7 @@ private:
 
 	MacWidget *_activeWidget;
 	MacWidget *_lockedWidget;
+	MacWidget *_scrollingWidget = nullptr;
 	BaseMacWindow *_mouseCaptureWindow;
 	MacWindow *_backgroundWindow;
 
@@ -524,6 +536,7 @@ private:
 
 	Common::Array<ZoomBox *> _zoomBoxes;
 	Graphics::PaletteLookup _paletteLookup;
+	TextColorLookup _textColorLookup = nullptr;
 	const byte *_outputColorTable;
 	uint32 _outputColorLUT[3][256];
 	uint32 _outputColorKeepMask;

@@ -44,7 +44,7 @@ enum {
 	kMenuLeftMargin = 7,
 	kMenuSpacing = 13,
 	kMenuPadding = 16,
-	kMenuLeftDropdownPadding = 17,
+	kMenuLeftDropdownPadding = 15,
 	kMenuRightDropdownPadding = 11,
 	kMenuDropdownItemHeight = 16,
 	kMenuIconTextGap = 4,
@@ -571,7 +571,7 @@ void MacMenu::calcDimensions() {
 	int x = 18;
 
 	for (uint i = 0; i < _items.size(); i++) {
-		int w = _items[i]->unicode ? _font->getStringWidth(_items[i]->unicodeText) : _font->getStringWidth(_items[i]->text);
+		int w = _items[i]->unicode ? _font->getStringWidth(_items[i]->unicodeText) : getTextWidth(_font, _items[i]->text);
 
 		if (_items[i]->bbox.bottom == 0) {
 			_items[i]->bbox.left = x - kMenuLeftMargin;
@@ -660,16 +660,59 @@ void MacMenu::setItemIcon(MacMenuSubMenu *submenu, int item, ManagedSurface *ico
 	delete submenu->items[item]->icon;
 	submenu->items[item]->icon = icon;
 
-	// The Mac menu definition makes an icon item 4 pixels taller than its
-	// icon. Here all items share one height, so the whole menu grows.
-	int height = 0;
-	for (auto *it : submenu->items) {
-		if (it->icon)
-			height = MAX<int>(height, it->icon->h + 4);
-	}
-	submenu->itemHeight = height > _menuDropdownItemHeight ? height : 0;
 	_dimensionsDirty = true;
 	_contentIsDirty = true;
+}
+
+// The Mac menu definition makes an icon item 4 pixels taller than its icon
+static int getIconItemHeight(const MacMenuItem *item, int height) {
+	return item->icon ? MAX<int>(height, item->icon->h + 4) : height;
+}
+
+int MacMenu::getItemHeight(const MacMenuSubMenu *submenu) const {
+	int height = _menuDropdownItemHeight;
+	for (auto *it : submenu->items)
+		height = getIconItemHeight(it, height);
+	return height;
+}
+
+int MacMenu::getItemHeight(const MacMenuSubMenu *submenu, int item) const {
+	if (submenu->ownHeights)
+		return getIconItemHeight(submenu->items[item], _menuDropdownItemHeight);
+	return getItemHeight(submenu);
+}
+
+int MacMenu::getItemTop(const MacMenuSubMenu *submenu, int item) const {
+	if (!submenu->ownHeights)
+		return (item - submenu->visStart - submenu->scroll) * getItemHeight(submenu);
+
+	int top = 0;
+	for (int i = 0; i < item; i++)
+		top += getItemHeight(submenu, i);
+	return top;
+}
+
+int MacMenu::getItemAt(const MacMenuSubMenu *submenu, int y) const {
+	const int last = (int)submenu->items.size() - 1;
+	y -= submenu->bbox.top;
+	if (!submenu->ownHeights)
+		return MIN<int>(y / getItemHeight(submenu), last);
+
+	int item = 0;
+	while (item < last && y >= getItemTop(submenu, item + 1))
+		item++;
+	return item;
+}
+
+int MacMenu::getMaxVisibleItems(const MacMenuSubMenu *submenu) const {
+	return submenu->ownHeights ? submenu->items.size() : submenu->bbox.height() / getItemHeight(submenu);
+}
+
+void MacMenu::chooseItemHeights(MacMenuSubMenu *submenu, int y) {
+	submenu->ownHeights = true;
+	if (submenu->visStart || submenu->visEnd || submenu->scroll || y < 0 ||
+			y + getItemTop(submenu, submenu->items.size()) > _composeSurface->h)
+		submenu->ownHeights = false;
 }
 
 void MacMenu::setCheckMark(MacMenuItem *menuItem, bool checkMark) {
@@ -759,11 +802,11 @@ void MacMenu::appendMenu(MacMenuSubMenu *submenu, const Common::String &string, 
 
 			const char *p = strrchr(item.c_str(), '[');
 
-			p++;
-
-			if (p == NULL) {
+			if (p == nullptr) {
 				error("MacMenu::createSubMenuFromString(): Malformed menu item: '%s', bad format for actionId", item.c_str());
 			}
+
+			p++;
 
 			commandId = atoi(p);
 
@@ -863,6 +906,25 @@ Common::CodePage MacMenu::getMenuEncoding() const {
 #endif
 
 	return _wm->_fontMan->getFontEncoding(kMacFontSystem);
+}
+
+// The texts of Japanese menus are UTF-8, see japaneseModeAliases
+bool MacMenu::isMultiByteText() const {
+	if (_wm->_mode & kWMModeWin95 && !(_wm->_mode & kWMModeForceMacFontsInWin95))
+		return false;
+
+	return getMenuEncoding() == Common::kUtf8;
+}
+
+int MacMenu::getTextWidth(const Font *font, const Common::String &text) const {
+	return isMultiByteText() ? font->getStringWidth(text.decode(Common::kUtf8)) : font->getStringWidth(text);
+}
+
+void MacMenu::drawText(ManagedSurface *dst, const Font *font, const Common::String &text, int x, int y, int w, uint32 color) const {
+	if (isMultiByteText())
+		font->drawString(dst, text.decode(Common::kUtf8), x, y, w, color, kTextAlignLeft, 0, true);
+	else
+		font->drawString(dst, text, x, y, w, color, kTextAlignLeft, 0, true);
 }
 
 const Common::String MacMenu::getAcceleratorString(MacMenuItem *item, const char *prefix) {
@@ -975,7 +1037,7 @@ int MacMenu::calcSubMenuWidth(MacMenuSubMenu *submenu) {
 			Common::String acceleratorText(getAcceleratorString(item, "  "));
 
 			const Font *font = getMenuFont(item->style);
-			int width = font->getStringWidth(text);
+			int width = getTextWidth(font, text);
 
 			if (item->icon)
 				width += item->icon->w + kMenuIconTextGap;
@@ -1015,8 +1077,9 @@ void MacMenu::calcSubMenuBounds(MacMenuSubMenu *submenu, int x, int y, int paren
 	int x1 = x;
 	int y1 = y;
 	int x2 = x1 + maxWidth + _menuLeftDropdownPadding + _menuRightDropdownPadding - 4;
+	chooseItemHeights(submenu, y1);
 	int itemHeight = getItemHeight(submenu);
-	int y2 = y1 + submenu->items.size() * itemHeight + 2;
+	int y2 = y1 + (submenu->ownHeights ? getItemTop(submenu, submenu->items.size()) : submenu->items.size() * itemHeight) + 2;
 
 	if (parentLeft != -1) {
 		// Move a nested submenu up when it doesn't fit below its item. One
@@ -1028,7 +1091,8 @@ void MacMenu::calcSubMenuBounds(MacMenuSubMenu *submenu, int x, int y, int paren
 		}
 	}
 
-	y2 = MIN(y2, y1 + ((_composeSurface->h - y1) / itemHeight) * itemHeight + 2);
+	if (!submenu->ownHeights)
+		y2 = MIN(y2, y1 + ((_composeSurface->h - y1) / itemHeight) * itemHeight + 2);
 
 	if (x2 > (_bbox.width()-_menuRightDropdownPadding)) {
 		int dx = x2 - (_bbox.width()-_menuRightDropdownPadding);
@@ -1055,7 +1119,6 @@ void MacMenu::calcSubMenuBounds(MacMenuSubMenu *submenu, int x, int y, int paren
 }
 
 void MacMenu::calcNestedMenuBounds(MacMenuSubMenu *submenu) {
-	int itemHeight = getItemHeight(submenu);
 	int x1 = submenu->bbox.left;
 	int x2 = submenu->bbox.right;
 
@@ -1069,7 +1132,7 @@ void MacMenu::calcNestedMenuBounds(MacMenuSubMenu *submenu) {
 		MacMenuSubMenu *menu = submenu->items[i]->submenu;
 
 		if (menu != nullptr)
-			calcSubMenuBounds(menu, x2 - 4, submenu->bbox.top + (i - submenu->visStart - submenu->scroll) * itemHeight + 1, x1);
+			calcSubMenuBounds(menu, x2 - 4, submenu->bbox.top + getItemTop(submenu, i) + 1, x1);
 	}
 }
 
@@ -1207,7 +1270,10 @@ bool MacMenu::draw(ManagedSurface *g, bool forceRedraw) {
 					font = getMenuFont(it->style);
 				}
 
-				font->drawString(s, text, tx, ty, it->bbox.width(), color, Graphics::kTextAlignLeft, 0, true);
+				if (it->text == "\xf0") // One character of the symbol font
+					font->drawString(s, text, tx, ty, it->bbox.width(), color, Graphics::kTextAlignLeft, 0, true);
+				else
+					drawText(s, font, text, tx, ty, it->bbox.width(), color);
 			}
 
 			if (!it->enabled) {
@@ -1250,19 +1316,18 @@ void MacMenu::renderSubmenu(MacMenuSubMenu *menu, bool recursive) {
 
 	_composeSurface->fillRect(*r, _wm->_colorWhite);
 	_composeSurface->frameRect(*r, _wm->_colorBlack);
-	_composeSurface->vLine(r->right, r->top + 3, r->bottom + 1, _wm->_colorBlack);
-	_composeSurface->vLine(r->right + 1, r->top + 3, r->bottom + 1, _wm->_colorBlack);
-	_composeSurface->hLine(r->left + 3, r->bottom, r->right + 1, _wm->_colorBlack);
-	_composeSurface->hLine(r->left + 3, r->bottom + 1, r->right + 1, _wm->_colorBlack);
+	// The Mac's shadow is one pixel wide
+	const int shadow = (_wm->_mode & kWMModeWin95) ? 2 : 1;
+	for (int i = 0; i < shadow; i++) {
+		_composeSurface->vLine(r->right + i, r->top + 3, r->bottom + shadow - 1, _wm->_colorBlack);
+		_composeSurface->hLine(r->left + 3, r->bottom + i, r->right + shadow - 1, _wm->_colorBlack);
+	}
 
 	int y = r->top + 1;
 	int x = _align == kTextAlignRight ? -_menuRightDropdownPadding: _menuLeftDropdownPadding;
 	x += r->left;
 
-	int itemHeight = getItemHeight(menu);
-	// Taller items (with icons) center their text
-	int textOffset = (itemHeight - _menuDropdownItemHeight) / 2;
-	int maxVis = menu->bbox.height() / itemHeight;
+	int maxVis = getMaxVisibleItems(menu);
 	int numVis = menu->items.size() - menu->visStart - menu->visEnd + ABS(menu->scroll);
 	numVis = MIN(numVis, maxVis);
 
@@ -1270,6 +1335,10 @@ void MacMenu::renderSubmenu(MacMenuSubMenu *menu, bool recursive) {
 	int ovBot = menu->items.size() - ovTop - numVis; // Number of items overflowing from bottom
 
 	for (int i = menu->visStart + menu->scroll; i < (int)menu->items.size(); i++) {
+		int itemHeight = getItemHeight(menu, i);
+		// Taller items (with icons) center their text
+		int textOffset = (itemHeight - _menuDropdownItemHeight) / 2;
+
 		if ((ovTop && i == menu->visStart + menu->scroll) ||
 			(ovBot && i == numVis - 1 + menu->scroll + menu->visStart)) {
 			int direction = (i == menu->visStart + menu->scroll) ? 1 : -1;
@@ -1335,10 +1404,19 @@ void MacMenu::renderSubmenu(MacMenuSubMenu *menu, bool recursive) {
 			if (icon) {
 				int iy = ty - textOffset + (itemHeight - icon->h) / 2;
 				for (int py = 0; py < icon->h; py++) {
-					const byte *src = (const byte *)icon->getBasePtr(0, py);
-					for (int px = 0; px < icon->w; px++) {
-						if (src[px] && tx + px < s->w && iy + py >= 0 && iy + py < s->h)
-							s->setPixel(tx + px, iy + py, color);
+					if (iy + py < 0 || iy + py >= s->h)
+						continue;
+					for (int px = 0; px < icon->w && tx + px < s->w; px++) {
+						if (icon->format.isCLUT8()) {
+							if (icon->getPixel(px, py))
+								s->setPixel(tx + px, iy + py, color);
+						} else {
+							// Colour icons look the same in a highlighted item
+							byte a, cr, cg, cb;
+							icon->format.colorToARGB(icon->getPixel(px, py), a, cr, cg, cb);
+							if (a)
+								s->setPixel(tx + px, iy + py, _wm->findBestColor(cr, cg, cb));
+						}
 					}
 				}
 				textX += icon->w + kMenuIconTextGap;
@@ -1351,7 +1429,7 @@ void MacMenu::renderSubmenu(MacMenuSubMenu *menu, bool recursive) {
 			} else {
 				const Font *font = getMenuFont(menu->items[i]->style);
 
-				font->drawString(s, text, textX, ty, r->width(), color, Graphics::kTextAlignLeft, 0, true);
+				drawText(s, font, text, textX, ty, r->width(), color);
 			}
 
 			if (menu->items[i]->checked) {
@@ -1477,7 +1555,7 @@ static void scrollCallback(void *data) {
 	MacMenu *menu = (MacMenu *)data;
 	MacMenuSubMenu *subMenu = menu->_menustack.back();
 
-	int maxVis = subMenu->bbox.height() / menu->getItemHeight(subMenu);
+	int maxVis = menu->getMaxVisibleItems(subMenu);
 	int numVis = subMenu->items.size() - subMenu->visStart - subMenu->visEnd + ABS(subMenu->scroll);
 	numVis = MIN(numVis, maxVis);
 
@@ -1542,7 +1620,7 @@ bool MacMenu::mouseClick(int x, int y) {
 
 	if (_menustack.size() > 0 && _menustack.back()->bbox.contains(x, y)) {
 		MacMenuSubMenu *menu = _menustack.back();
-		int numSubItem = menu->ytoItem(y, getItemHeight(menu));
+		int numSubItem = getItemAt(menu, y);
 		int selectedOption = numSubItem;
 		numSubItem += menu->visStart + menu->scroll;
 		numSubItem = MIN((uint)numSubItem, menu->items.size() - 1);
@@ -1553,7 +1631,7 @@ bool MacMenu::mouseClick(int x, int y) {
 					_wm->copyRectToScreen(_wm->_screenCopy->getPixels(), _wm->_screenCopy->pitch, 0, 0, _wm->_screenCopy->w, _wm->_screenCopy->h);
 			}
 
-			int maxVis = menu->bbox.height() / getItemHeight(menu);
+			int maxVis = getMaxVisibleItems(menu);
 			int numItemsVisible = menu->items.size() - menu->visStart - menu->visEnd + ABS(menu->scroll);
 			numItemsVisible = MIN(numItemsVisible, maxVis);
 
@@ -1561,7 +1639,7 @@ bool MacMenu::mouseClick(int x, int y) {
 			int ovBot = menu->items.size() - ovTop - numItemsVisible;
 
 			// If the user clicks on the "Scroll Up Arrow" or the "Scroll Down Arrow" then ignore the selection
-			if (!(ovTop && selectedOption == 0) && !(ovBot && numItemsVisible == maxVis && menu->ytoItem(y, getItemHeight(menu)) == numItemsVisible - 1)) {
+			if (!(ovTop && selectedOption == 0) && !(ovBot && numItemsVisible == maxVis && getItemAt(menu, y) == numItemsVisible - 1)) {
 				_activeSubItem = numSubItem;
 				menu->highlight = _activeSubItem;
 			}
@@ -1639,7 +1717,7 @@ bool MacMenu::mouseClick(int x, int y) {
 
 			MacMenuSubMenu *menu = _menustack.back();
 
-			_activeSubItem = MIN<int>(menu->ytoItem(y, getItemHeight(menu)) + menu->visStart + menu->scroll, menu->items.size() - 1);
+			_activeSubItem = MIN<int>(getItemAt(menu, y) + menu->visStart + menu->scroll, menu->items.size() - 1);
 			menu->highlight = _activeSubItem;
 
 			_contentIsDirty = true;

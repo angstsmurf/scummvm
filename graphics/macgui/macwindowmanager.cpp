@@ -421,6 +421,9 @@ void MacWindowManager::clearWidgetRefs(MacWidget *widget) {
 
 	if (widget == _activeWidget)
 		_activeWidget = nullptr;
+
+	if (widget == _scrollingWidget)
+		_scrollingWidget = nullptr;
 }
 
 MacWindow *MacWindowManager::addWindow(bool scrollable, bool resizable, bool editable) {
@@ -1668,6 +1671,10 @@ uint32 MacWindowManager::findBestColor(byte cr, byte cg, byte cb) {
 		return _pixelformat.RGBToColor(cr, cg, cb);
 
 	return _paletteLookup.findBestColor(cr, cg, cb);
+}
+
+uint32 MacWindowManager::findTextColor(byte cr, byte cg, byte cb) {
+	return _textColorLookup ? _textColorLookup(cr, cg, cb) : findBestColor(cr, cg, cb);
 }
 
 void MacWindowManager::getPaletteEntry(uint32 color, byte& r, byte& g, byte& b) {

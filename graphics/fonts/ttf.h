@@ -107,6 +107,16 @@ enum TTFSizeMode {
 Font *loadTTFFont(Common::SeekableReadStream *stream, DisposeAfterUse::Flag disposeAfterUse, int size, TTFSizeMode sizeMode = kTTFSizeModeCharacter, uint xdpi = 0, uint ydpi = 0, TTFRenderMode renderMode = kTTFRenderModeLight, const uint32 *mapping = 0, bool stemDarkening = false);
 
 /**
+ * Overrides the line metrics of a font made by loadTTFFont(). Some systems
+ * did not use the ones in the font file.
+ *
+ * @param font       A font that loadTTFFont() returned.
+ * @param ascent     The distance from the top of a line to its baseline.
+ * @param height     The height of a line.
+ */
+void setTTFFontMetrics(Font *font, int ascent, int height);
+
+/**
  * Loads a TTF font file from the common fonts archive.
  *
  * @param filename   The name of the font to load.

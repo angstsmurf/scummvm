@@ -19,6 +19,8 @@
  */
 
 #include "common/archive.h"
+#include "common/memstream.h"
+#include "common/ptr.h"
 #include "common/stream.h"
 #include "common/compression/unzip.h"
 #include "common/macresman.h"
@@ -121,11 +123,24 @@ static const char *const fontStyleSuffixes[] = {
 	"Extend"
 };
 
+// Looks for a style as a word of its own: "Condensed" is part of the name of a
+// typeface, not the style Condense
+static const char *findStyleSuffix(const char *fontname, const char *suffix) {
+	const char *pos = fontname;
+	while ((pos = strstr(pos, suffix))) {
+		pos += strlen(suffix);
+		if (!Common::isLower(*pos))
+			return pos - strlen(suffix);
+	}
+
+	return nullptr;
+}
+
 int parseSlant(const Common::String &fontname) {
 	int res = 0;
 
 	for (int i = 1; i < 7; i++)
-		if (fontname.contains(fontStyleSuffixes[i]))
+		if (findStyleSuffix(fontname.c_str(), fontStyleSuffixes[i]))
 			res |= (1 << (i - 1));
 
 	return res;
@@ -135,7 +150,7 @@ Common::String cleanFontName(const Common::String &fontname) {
 	const char *pos;
 	Common::String f = fontname;
 	for (int i = 0; i < 7; i++) {
-		if ((pos = strstr(f.c_str(), fontStyleSuffixes[i]))) {
+		if ((pos = findStyleSuffix(f.c_str(), fontStyleSuffixes[i]))) {
 			while (pos > f.c_str() && *(pos - 1) == '-')
 				pos--;
 
@@ -344,6 +359,215 @@ void MacFontManager::loadFonts() {
 	delete dat;
 }
 
+#ifdef USE_FREETYPE2
+/**
+ * Find the table of glyphs for full-width kana in a Mac TrueType font: for each
+ * glyph, the number of the one to draw in its place. It has to be a plain array.
+ *
+ * @return offset in the file, or 0 if there is none
+ */
+static uint32 findFullWidthKana(const byte *data, uint32 morx, uint32 morxSize, uint numGlyphs) {
+	const uint kKanaSpacing = 25, kFullWidthKana = 0, kNonContextual = 4;
+
+	// Only the first chain. Its header comes after that of the table
+	if (morxSize < 24)
+		return 0;
+	const byte *chain = data + morx + 8;
+	const uint32 numFeatures = READ_BE_UINT32(chain + 8), numSubtables = READ_BE_UINT32(chain + 12);
+	if (numFeatures > (morxSize - 24) / 12)
+		return 0;
+
+	uint32 flags = 0;
+	for (uint32 i = 0; i < numFeatures; i++) {
+		const byte *feature = chain + 16 + 12 * i;
+		if (READ_BE_UINT16(feature) == kKanaSpacing && READ_BE_UINT16(feature + 2) == kFullWidthKana)
+			flags |= READ_BE_UINT32(feature + 4);
+	}
+
+	uint32 pos = 24 + 12 * numFeatures;
+	for (uint32 i = 0; i < numSubtables && morxSize - pos >= 14; i++) {
+		const byte *subtable = data + morx + pos;
+		const uint32 length = READ_BE_UINT32(subtable);
+		if (length < 14 || length > morxSize - pos)
+			break;
+		if ((READ_BE_UINT32(subtable + 8) & flags) && (READ_BE_UINT32(subtable + 4) & 0xff) == kNonContextual &&
+				READ_BE_UINT16(subtable + 12) == 0 && length >= 14 + 2 * numGlyphs)
+			return morx + pos + 14;
+		pos += length;
+	}
+
+	return 0;
+}
+
+/**
+ * Let the characters of a Mac TrueType font lead to the full-width glyphs.
+ */
+static void useFullWidthKana(byte *data, uint32 cmap, uint32 cmapSize, const byte *fullWidth, uint numGlyphs) {
+	const uint numTables = cmapSize >= 4 ? READ_BE_UINT16(data + cmap + 2) : 0;
+	for (uint i = 0; i < numTables && 12 + 8 * i <= cmapSize; i++) {
+		const uint32 offset = READ_BE_UINT32(data + cmap + 8 + 8 * i);
+		if (offset >= cmapSize || cmapSize - offset < 16 || READ_BE_UINT16(data + cmap + offset) != 4)
+			continue;
+
+		byte *table = data + cmap + offset;
+		const uint32 size = cmapSize - offset;
+		const uint segX2 = READ_BE_UINT16(table + 6) & ~1;
+		if (16 + 4 * segX2 > size)
+			continue;
+
+		for (uint seg = 0; seg < segX2; seg += 2) {
+			const uint last = READ_BE_UINT16(table + 14 + seg), first = READ_BE_UINT16(table + 16 + segX2 + seg);
+			byte *deltaPtr = table + 16 + 2 * segX2 + seg;
+			const uint16 delta = READ_BE_UINT16(deltaPtr);
+			const uint32 rangePos = 16 + 3 * segX2 + seg;
+			const uint range = READ_BE_UINT16(table + rangePos);
+			if (last < first || first == 0xffff)
+				continue;
+
+			if (range == 0) {
+				// The glyphs follow each other, and in Osaka so do the full-width ones
+				const uint16 glyph = first + delta;
+				if (glyph < numGlyphs)
+					WRITE_BE_UINT16(deltaPtr, READ_BE_UINT16(fullWidth + 2 * glyph) - first);
+				continue;
+			}
+
+			for (uint chr = first; chr <= last; chr++) {
+				const uint32 pos = rangePos + range + 2 * (chr - first);
+				if (pos + 2 > size)
+					break;
+				const uint16 value = READ_BE_UINT16(table + pos);
+				const uint16 glyph = value + delta;
+				if (value && glyph < numGlyphs)
+					WRITE_BE_UINT16(table + pos, READ_BE_UINT16(fullWidth + 2 * glyph) - delta);
+			}
+		}
+	}
+}
+
+/**
+ * Read a TrueType font of the Mac into memory, and make its bitmaps readable for
+ * FreeType.
+ *
+ * The rows of the bitmaps in Osaka follow each other without a gap, and each
+ * glyph is filled up to an even number of bytes. If that happens to be the size
+ * that the glyph would have with rows of whole bytes, FreeType takes it for such
+ * a glyph (see tt_sbit_decoder_load_bitmap()) and garbles it. Store these with
+ * rows of whole bytes, and a width that is a multiple of eight, so that there is
+ * only one way to read them.
+ *
+ * Kana and punctuation are proportional in the current Osaka. That of the classic
+ * Mac OS had them as wide as kanji, which the font still contains.
+ */
+static Common::SeekableReadStream *readMacTTF(Common::SeekableReadStream &stream) {
+	const uint32 size = stream.size();
+	byte *data = (byte *)malloc(size);
+	stream.seek(0);
+	if (!data || stream.read(data, size) != size) {
+		free(data);
+		return nullptr;
+	}
+
+	uint32 bloc = 0, blocSize = 0, bdat = 0, bdatSize = 0;
+	uint32 cmap = 0, cmapSize = 0, morx = 0, morxSize = 0, maxp = 0;
+	const uint numTables = size >= 12 ? READ_BE_UINT16(data + 4) : 0;
+	for (uint i = 0; i < numTables && 28 + 16 * i <= size; i++) {
+		const byte *entry = data + 12 + 16 * i;
+		const uint32 tag = READ_BE_UINT32(entry);
+		const uint32 offset = READ_BE_UINT32(entry + 8), length = READ_BE_UINT32(entry + 12);
+		if (offset > size || length > size - offset)
+			continue;
+		if (tag == MKTAG('b', 'l', 'o', 'c')) {
+			bloc = offset;
+			blocSize = length;
+		} else if (tag == MKTAG('b', 'd', 'a', 't')) {
+			bdat = offset;
+			bdatSize = length;
+		} else if (tag == MKTAG('c', 'm', 'a', 'p')) {
+			cmap = offset;
+			cmapSize = length;
+		} else if (tag == MKTAG('m', 'o', 'r', 'x')) {
+			morx = offset;
+			morxSize = length;
+		} else if (tag == MKTAG('m', 'a', 'x', 'p') && length >= 6) {
+			maxp = offset;
+		}
+	}
+
+	const uint numGlyphs = maxp ? READ_BE_UINT16(data + maxp + 4) : 0;
+	const uint32 fullWidth = morx ? findFullWidthKana(data, morx, morxSize, numGlyphs) : 0;
+	if (cmap && fullWidth)
+		useFullWidthKana(data, cmap, cmapSize, data + fullWidth, numGlyphs);
+
+	const uint numStrikes = bloc && bdat && blocSize >= 8 ? READ_BE_UINT32(data + bloc + 4) : 0;
+	for (uint i = 0; i < numStrikes && 56 + 48 * i <= blocSize; i++) {
+		const byte *strike = data + bloc + 8 + 48 * i;
+		const uint32 tables = READ_BE_UINT32(strike), numTablesInStrike = READ_BE_UINT32(strike + 8);
+		if (strike[46] != 1)
+			continue;
+
+		Common::Array<byte *> unclear;
+		bool packed = false;
+
+		for (uint32 j = 0; j < numTablesInStrike && tables < blocSize && (j + 1) * 8 <= blocSize - tables; j++) {
+			const byte *range = data + bloc + tables + 8 * j;
+			const uint first = READ_BE_UINT16(range), last = READ_BE_UINT16(range + 2);
+			const uint32 additional = READ_BE_UINT32(range + 4);
+			if (last < first || additional >= blocSize || tables + additional + 8 > blocSize)
+				continue;
+
+			const byte *index = data + bloc + tables + additional;
+			const uint indexFormat = READ_BE_UINT16(index), imageFormat = READ_BE_UINT16(index + 2);
+			const uint32 images = READ_BE_UINT32(index + 4);
+			const uint entrySize = indexFormat == 1 ? 4 : 2;
+			if ((indexFormat != 1 && indexFormat != 3) || imageFormat != 7 ||
+					tables + additional + 8 + (last - first + 2) * entrySize > blocSize)
+				continue;
+
+			for (uint glyph = 0; glyph <= last - first; glyph++) {
+				const byte *entry = index + 8 + glyph * entrySize;
+				const uint32 start = images + (entrySize == 4 ? READ_BE_UINT32(entry) : READ_BE_UINT16(entry));
+				const uint32 end = images + (entrySize == 4 ? READ_BE_UINT32(entry + 4) : READ_BE_UINT16(entry + 2));
+				if (end > bdatSize || start > end || end - start < 8)
+					continue;
+
+				// The big metrics (height, width, ...) come first
+				byte *image = data + bdat + start;
+				const uint height = image[0], width = image[1];
+				const uint32 packedSize = (height * width + 7) / 8, unpackedSize = height * ((width + 7) / 8);
+				if (width % 8 == 0 || packedSize > end - start - 8)
+					continue;
+				if (end - start - 8 < unpackedSize)
+					packed = true;
+				else if (end - start - 8 == unpackedSize)
+					unclear.push_back(image);
+			}
+		}
+
+		// Other fonts do have rows of whole bytes in this format
+		if (!packed)
+			continue;
+
+		for (byte *image : unclear) {
+			const uint height = image[0], width = image[1], pitch = (width + 7) / 8;
+			// Glyphs may share an image
+			if (width % 8 == 0)
+				continue;
+
+			Common::Array<byte> rows(height * pitch, 0);
+			for (uint bit = 0; bit < height * width; bit++) {
+				if (image[8 + bit / 8] & (0x80 >> (bit % 8)))
+					rows[bit / width * pitch + bit % width / 8] |= 0x80 >> (bit % width % 8);
+			}
+			Common::copy(rows.begin(), rows.end(), image + 8);
+			image[1] = pitch * 8;
+		}
+	}
+
+	return new Common::MemoryReadStream(data, size, DisposeAfterUse::YES);
+}
+#endif
+
 void MacFontManager::loadJapaneseFonts() {
 	if (_japaneseFontsLoaded)
 		return;
@@ -354,9 +578,24 @@ void MacFontManager::loadJapaneseFonts() {
 	dat = Common::makeZipArchive("japanesemacfonts.dat");
 
 	if (!dat) {
-		warning("Could not find japanesemacfonts.dat");
 		// Don't look for it again each time a Japanese font is drawn
 		_japaneseFontsLoaded = true;
+
+		// Draw Osaka in the font that comes with ScummVM
+		Common::SeekableReadStream *cjk = SearchMan.createReadStreamForMember("fonts-cjk.dat");
+		dat = cjk ? Common::makeZipArchive(cjk) : nullptr;
+		for (int id : { (int)kMacFontOsaka, (int)kMacFontOsakaMono }) {
+			Common::SeekableReadStream *file = dat ? dat->createReadStreamForMember("VL-Gothic-Regular.ttf") : nullptr;
+			const Common::String key = getFontName(id, 0, kMacFontRegular);
+			if (file && !_ttfData.contains(key))
+				_ttfData[key] = file->readStream(file->size());
+			delete file;
+		}
+		if (dat)
+			warning("Could not find japanesemacfonts.dat, using VL Gothic");
+		else
+			warning("Could not find japanesemacfonts.dat or fonts-cjk.dat, Japanese text will not show");
+		delete dat;
 		return;
 	}
 
@@ -364,7 +603,11 @@ void MacFontManager::loadJapaneseFonts() {
 	dat->listMembers(list);
 
 	for (auto &archive : list) {
-		Common::SeekableReadStream *stream = dat->createReadStreamForMember(archive->getPathInArchive());
+		Common::ScopedPtr<Common::SeekableReadStream> file(dat->createReadStreamForMember(archive->getPathInArchive()));
+		Common::SeekableReadStream *stream = file ? readMacTTF(*file) : nullptr;
+		if (!stream)
+			continue;
+
 		Common::String fontName = archive->getName();
 
 		// Trim the .ttf extension
@@ -376,6 +619,10 @@ void MacFontManager::loadJapaneseFonts() {
 				break;
 			}
 		}
+
+		// The file of the fixed-width Osaka has the font's English name
+		if (_fontIds.contains(fontName))
+			fontName = getFontName(_fontIds[fontName]);
 
 		_ttfData[fontName + "-0-0"] = stream;
 	}
@@ -1004,20 +1251,19 @@ void MacFontManager::generateFontSubstitute(MacFont &macFont) {
 	}
 #endif
 
-	// Now try twice size
-	name = getFontName(macFont.getId(), macFont.getSize() * 2, macFont.getSlant());
-	if (_fontRegistry.contains(name) && !_fontRegistry[name]->isGenerated()) {
-		generateFONTFont(macFont, *_fontRegistry[name]);
+	// Now try twice the size, then half the size. Fonts seldom have styled
+	// versions of their own, so the plain ones count as well: Geneva 36 bold is
+	// made from the plain Geneva 18, not from the nearest size (System 6).
+	const int slants[2] = { macFont.getSlant(), kMacFontRegular };
+	for (int i = 0; i < (macFont.getSlant() == kMacFontRegular ? 1 : 2); i++) {
+		for (int size : { macFont.getSize() * 2, macFont.getSize() / 2 }) {
+			name = getFontName(macFont.getId(), size, slants[i]);
+			if (_fontRegistry.contains(name) && !_fontRegistry[name]->isGenerated()) {
+				generateFONTFont(macFont, *_fontRegistry[name]);
 
-		return;
-	}
-
-	// Now half size
-	name = getFontName(macFont.getId(), macFont.getSize() / 2, macFont.getSlant());
-	if (_fontRegistry.contains(name) && !_fontRegistry[name]->isGenerated()) {
-		generateFONTFont(macFont, *_fontRegistry[name]);
-
-		return;
+				return;
+			}
+		}
 	}
 
 	// No simple substitute was found. Looking for neighborhood fonts
@@ -1031,6 +1277,15 @@ void MacFontManager::generateFontSubstitute(MacFont &macFont) {
 
 	if (sizes.empty()) {
 		if (macFont.getSlant() == kMacFontRegular) {
+#ifdef USE_FREETYPE2
+			// A Japanese font that we don't know is drawn as Osaka
+			name = getFontName(kMacFontOsaka, 0, kMacFontRegular);
+			if (!(_mode & MacGUIConstants::kWMModeForceMacFonts) && getFontLanguage(macFont.getId()) == Common::JA_JPN &&
+					_ttfData.contains(name)) {
+				generateTTFFont(macFont, _ttfData[name]);
+				return;
+			}
+#endif
 			debugC(1, kDebugLevelMacGUI, "No viable substitute found (1) for font %s", toPrintable(getFontName(macFont)).c_str());
 			return;
 		}
@@ -1046,6 +1301,8 @@ void MacFontManager::generateFontSubstitute(MacFont &macFont) {
 			// A styled font that only has regular TrueType data, such as
 			// a font that a game embeds, draws with the regular one
 			name = getFontName(macFont.getId(), 0, kMacFontRegular);
+			if (!_ttfData.contains(name) && getFontLanguage(macFont.getId()) == Common::JA_JPN)
+				name = getFontName(kMacFontOsaka, 0, kMacFontRegular);
 			if (!(_mode & MacGUIConstants::kWMModeForceMacFonts) && _ttfData.contains(name)) {
 				generateTTFFont(macFont, _ttfData[name]);
 				return;
@@ -1094,6 +1351,20 @@ void MacFontManager::generateTTFFont(MacFont &toFont, Common::SeekableReadStream
 	if (!font) {
 		warning("Failed to generate font '%s'", toPrintable(getFontName(toFont)).c_str());
 		return;
+	}
+
+	// The Mac's Osaka has tighter lines than its TrueType version says. These
+	// are the line heights in the text members of Japanese Director movies,
+	// (9, 12, 14, 24, 30, 36, 48 and 72 points; the others are a guess). The
+	// small sizes had bitmaps of their own.
+	if (stream == _ttfData.getValOrDefault(getFontName(kMacFontOsaka, 0, kMacFontRegular), nullptr)) {
+		const int size = toFont.getSize();
+		if (size == 9 || size == 10)
+			Graphics::setTTFFontMetrics(font, size + 1, size + 3);
+		else if (size == 12)
+			Graphics::setTTFFontMetrics(font, 12, 16);
+		else
+			Graphics::setTTFFontMetrics(font, size, size + size / 4 + size * 43 / 256);
 	}
 
 	toFont.setGenerated(true);

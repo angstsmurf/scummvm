@@ -178,6 +178,60 @@ struct WordWrapper {
 	}
 };
 
+// Whether this is a digit or a Latin letter, half-width or full-width
+bool isWideOrPlainAlnum(uint32 c) {
+	if (c >= 0xFF01 && c <= 0xFF5E)
+		c -= 0xFEE0;
+	return c < 0x80 && Common::isAlnum(c);
+}
+
+// Whether a line can end between two characters without a space. These are the
+// rules of KanjiTalk 7.5
+bool isCJKWrapPoint(uint32 before, uint32 after) {
+	static const uint16 closing[] = {
+		0x2010, 0x2014, 0x2015, 0x2019, 0x201D, 0x3001, 0x3002, 0x3005, 0x3009, 0x300B, 0x300D, 0x300F,
+		0x3011, 0x3015,
+		// Small kana, but not the small ka and ke
+		0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308E,
+		0x30A1, 0x30A3, 0x30A5, 0x30A7, 0x30A9, 0x30C3, 0x30E3, 0x30E5, 0x30E7, 0x30EE,
+		0xFF67, 0xFF68, 0xFF69, 0xFF6A, 0xFF6B, 0xFF6C, 0xFF6D, 0xFF6E, 0xFF6F,
+		0x309B, 0x309C, 0x309D, 0x309E, 0x30FB, 0x30FC, 0x30FD, 0x30FE,
+		0xFF01, 0xFF09, 0xFF0C, 0xFF0E, 0xFF1A, 0xFF1B, 0xFF1F, 0xFF3D, 0xFF5D,
+		0xFF61, 0xFF63, 0xFF64, 0xFF65, 0xFF70, 0xFF9E, 0xFF9F
+	};
+	static const uint16 opening[] = {
+		0x2018, 0x201C, 0x3008, 0x300A, 0x300C, 0x300E, 0x3010, 0x3014, 0xFF08,
+		0xFF3B, 0xFF5B, 0xFF62
+	};
+
+	bool cjk = false;
+	for (uint32 c : { before, after })
+		cjk |= (c >= 0x3001 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF01 && c <= 0xFF9F);
+	// Dots of an ellipsis
+	cjk |= (before == 0x2025 || before == 0x2026) && before == after;
+	if (!cjk || !before || Common::isSpace(before) || Common::isSpace(after))
+		return false;
+
+	// Words and numbers, with a currency sign before or one like + behind them
+	if (isWideOrPlainAlnum(after) && (isWideOrPlainAlnum(before) ||
+			before == 0xFF04 || before == 0xFFE1 || before == 0xFFE5))
+		return false;
+	if (isWideOrPlainAlnum(before) && (after == 0xFF06 || after == 0xFF0B || after == 0xFF0D ||
+			after == 0xFF1D || after == 0x2212))
+		return false;
+
+	for (uint16 c : closing) {
+		if (after == c)
+			return false;
+	}
+	for (uint16 c : opening) {
+		if (before == c)
+			return false;
+	}
+	// Plain closing punctuation behind Japanese text
+	return !(after < 0x80 && strchr("!),.:;?]}", after)) && !(before < 0x80 && strchr("([{", before));
+}
+
 template<class StringType>
 int wordWrapTextImpl(const Font &font, const StringType &str, int maxWidth, Common::Array<StringType> &lines, Common::Array<bool> &lineContinuation, int initWidth, uint32 mode) {
 	WordWrapper<StringType> wrapper(lines, lineContinuation);
@@ -278,6 +332,12 @@ int wordWrapTextImpl(const Font &font, const StringType &str, int maxWidth, Comm
 
 			const int currentCharWidth = font.getCharWidth(c);
 			const int w = currentCharWidth + font.getKerningOffset(last, c);
+			if ((mode & kWordWrapBetweenCJK) && isCJKWrapPoint(last, c)) {
+				line += tmpStr;
+				lineWidth += tmpWidth;
+				tmpStr.clear();
+				tmpWidth = 0;
+			}
 			last = c;
 			const bool wouldExceedWidth =
 				(lineWidth + tmpWidth + w >= targetMaxLineWidth) &&
@@ -293,6 +353,14 @@ int wordWrapTextImpl(const Font &font, const StringType &str, int maxWidth, Comm
 
 				tmpStr.clear();
 				tmpWidth = 0;
+
+				// Spaces which do not fit stay at the end of the line, up to
+				// the last one, which is replaced by the line break
+				if (wouldExceedWidth && (mode & kWordWrapHangingSpaces) && c == ' ' && x + 1 != str.end() && *(x + 1) == ' ') {
+					line += c;
+					lineWidth += w;
+					continue;
+				}
 
 				// If we encounter a line break (\n), or if the new space would
 				// cause the line to overflow: start a new line
@@ -313,6 +381,9 @@ int wordWrapTextImpl(const Font &font, const StringType &str, int maxWidth, Comm
 					// without a space
 					if ((mode & kWordWrapAfterHyphens) && line.size() && line.lastChar() == '-' && !(tmpStr.size() && Common::isSpace(tmpStr[0])))
 						wordContinuation = true;
+					// So does Chinese and Japanese text
+					if ((mode & kWordWrapBetweenCJK) && line.size() && isCJKWrapPoint(line.lastChar(), tmpStr.size() ? tmpStr[0] : c))
+						wordContinuation = true;
 					wrapper.add(line, wordContinuation, lineWidth);
 					// Trim left side
 					while (tmpStr.size() && Common::isSpace(tmpStr[0])) {
@@ -332,6 +403,14 @@ int wordWrapTextImpl(const Font &font, const StringType &str, int maxWidth, Comm
 					}
 				} else {
 					wordContinuation = true;
+					// Mac TextEdit keeps the character at the edge if more
+					// than half of it is inside
+					if ((mode & kWordWrapRoundLongWords) && !Common::isSpace(c) && 2 * (targetMaxLineWidth - 1) > 2 * tmpWidth + w) {
+						tmpStr += c;
+						tmpWidth += w;
+						wrapper.add(tmpStr, wordContinuation, tmpWidth);
+						continue;
+					}
 					wrapper.add(tmpStr, wordContinuation, tmpWidth);
 				}
 			}

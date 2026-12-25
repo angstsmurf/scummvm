@@ -60,7 +60,10 @@ enum WordWrapMode {
 	kWordWrapEvenWidthLines 		 = 1 << 0,	///< Make the resulting line segments close to the same width.
 	kWordWrapOnExplicitNewLines		 = 1 << 1,	///< Text is wrapped on new lines. Otherwise, treats them as single whitespace.
 	kWordWrapAllowTrailingWhitespace = 1 << 2,	///< Allow any amount of trailing whitespace before wrapping as it won't be drawn.
-	kWordWrapAfterHyphens			 = 1 << 3	///< A hyphen inside a word is a wrap point too. It stays at the end of its line.
+	kWordWrapAfterHyphens			 = 1 << 3,	///< A hyphen inside a word is a wrap point too. It stays at the end of its line.
+	kWordWrapHangingSpaces			 = 1 << 4,	///< When a line is wrapped inside a run of spaces, only the last one is dropped and the others stay at the end of the line.
+	kWordWrapRoundLongWords			 = 1 << 5,	///< When a word is too long for a line, the character at the edge stays on the line if more than half of it is inside, as in Mac TextEdit.
+	kWordWrapBetweenCJK				 = 1 << 6	///< Chinese and Japanese text can be wrapped between any two characters, except before closing and after opening punctuation, before small kana, and inside words and numbers.
 };
 
 /**

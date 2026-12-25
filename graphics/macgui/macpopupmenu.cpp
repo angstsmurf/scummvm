@@ -19,6 +19,9 @@
  *
  */
 
+#include "common/events.h"
+#include "common/system.h"
+
 #include "graphics/macgui/macpopupmenu.h"
 #include "graphics/macgui/macwindowmanager.h"
 
@@ -86,10 +89,12 @@ uint32 MacPopUp::drawAndSelectMenu(int x, int y, int item) {
 	_mouseX = x;
 	_mouseY = y;
 
-	// If menu is not active, then activate it!
-	if (!_active)
-		_wm->activateMenu();
+	// The modal menu is drawn over a copy of the screen. It does not need a
+	// menu bar: there is none in many movies.
+	if (!_active && (_wm->_mode & kWMModalMenuMode))
+		_wm->activateScreenCopy();
 	setActive(true);
+	setVisible(true);
 
 	_contentIsDirty = true; // Set true to force refresh menu open changes
 	_dimensionsDirty = true;
@@ -109,7 +114,11 @@ uint32 MacPopUp::drawAndSelectMenu(int x, int y, int item) {
 	submenu->visStart = 0;
 	submenu->visEnd = 0;
 	submenu->scroll = 0;
-	_offsetY = -index * itemHeight;
+	submenu->ownHeights = true;
+	_offsetY = -getItemTop(submenu, index);
+	chooseItemHeights(submenu, _mouseY + _offsetY);
+	if (!submenu->ownHeights)
+		_offsetY = -index * itemHeight;
 
 	// Items that would be above the screen are scrolled out of view
 	while (_offsetY + _mouseY < 0 && submenu->visStart < index) {
@@ -121,7 +130,7 @@ uint32 MacPopUp::drawAndSelectMenu(int x, int y, int item) {
 
 	int itemsLeft = numItems - submenu->visStart;
 	int spaceLeft = _composeSurface->h - (_mouseY + _offsetY);
-	submenu->visEnd = MAX(0, itemsLeft - spaceLeft / itemHeight);
+	submenu->visEnd = submenu->ownHeights ? 0 : MAX(0, itemsLeft - spaceLeft / itemHeight);
 
 	// The submenu is the active one, so leaving it clears the selection
 	_activeItem = 0;
@@ -134,6 +143,14 @@ uint32 MacPopUp::drawAndSelectMenu(int x, int y, int item) {
 
 	// Display menu and update according to events
 	this->draw(_wm->_screen);
+
+	// The item under the mouse is highlighted at once, not at the first move
+	Common::Event event;
+	event.type = Common::EVENT_MOUSEMOVE;
+	event.mouse = g_system->getEventManager()->getMousePos();
+	processEvent(event);
+	this->draw(_wm->_screen);
+
 	eventLoop();
 
 	int activeSubItem = getLastSelectedSubmenuItem();

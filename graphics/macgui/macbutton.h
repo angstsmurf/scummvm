@@ -74,9 +74,16 @@ protected:
 	// The frame of a push button. r is the box of the frame, its right and
 	// bottom being the last column and row.
 	virtual void drawRoundFrame(const Common::Rect &r, MacPlotData &pd);
+	// Where the box of a check box or radio button is, from the top left
+	// corner of the button, and the size of the box of a check box
+	virtual Common::Point getBoxOffset() const { return Common::Point(0, 2); }
+	virtual int getBoxSize() const { return 12; }
+	// The circle and the dot of a radio button, both inside r
+	virtual void drawOval(const Common::Rect &r, bool filled, uint32 color, MacPlotData &pd);
 
 private:
 	void init();
+	void invertOval(const Common::Rect &r, bool filled);
 
 private:
 	MacButtonType _buttonType;

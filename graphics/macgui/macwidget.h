@@ -75,6 +75,7 @@ public:
 	 * the mouse until the release, wherever it goes.
 	 */
 	virtual bool isTrackingClick() const { return false; }
+	virtual bool isTrackingScrollBar() const { return false; }
 
 	/**
 	 * Whether only the active widget gets the mouse wheel. Otherwise it is

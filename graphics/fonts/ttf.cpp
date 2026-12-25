@@ -173,6 +173,8 @@ public:
 	Common::String getFontName() const override;
 	int getFontAscent() const override;
 
+	void setMetrics(int ascent, int height);
+
 	int getMaxCharWidth() const override;
 
 	int getCharWidth(uint32 chr) const override;
@@ -805,6 +807,16 @@ void TTFFont::drawCharIntern(Surface * dst, uint32 chr, int x, int y, uint32 col
 	}
 }
 
+void TTFFont::setMetrics(int ascent, int height) {
+	// Glyphs keep their distance from the top of the line
+	for (auto &glyph : _glyphs)
+		glyph._value.yOffset += ascent - _ascent;
+
+	_ascent = ascent;
+	_descent = ascent - height;
+	_height = height;
+}
+
 bool TTFFont::cacheGlyph(Glyph &glyph, uint32 chr) const {
 	FT_UInt slot = FT_Get_Char_Index(_face, chr);
 	if (!slot)
@@ -945,6 +957,10 @@ Font *loadTTFFont(Common::SeekableReadStream *stream, DisposeAfterUse::Flag disp
 	}
 
 	return font;
+}
+
+void setTTFFontMetrics(Font *font, int ascent, int height) {
+	static_cast<TTFFont *>(font)->setMetrics(ascent, height);
 }
 
 Font *loadTTFFontFromArchive(const Common::String &filename, int size, TTFSizeMode sizeMode, uint xdpi, uint ydpi, TTFRenderMode renderMode, const uint32 *mapping) {

@@ -46,15 +46,13 @@ struct MacMenuSubMenu {
 	int visStart; // Visible start
 	int visEnd; // Visible end
 	int scroll;
-	int itemHeight; // 0 = the menu's default item height
+	bool ownHeights; // Items without an icon are lower than the ones with an icon
 
-	MacMenuSubMenu() : highlight(-1), visStart(0), visEnd(0), scroll(0), itemHeight(0) {}
+	MacMenuSubMenu() : highlight(-1), visStart(0), visEnd(0), scroll(0), ownHeights(false) {}
 
 	~MacMenuSubMenu();
 
 	void enableAllItems();
-
-	int ytoItem(int y, int h) { return MIN<int>((y - bbox.top) / h, items.size() - 1); }
 };
 
 struct MacMenuItem {
@@ -69,7 +67,7 @@ struct MacMenuItem {
 	bool enabled;
 	bool checked;
 	int checkSymbol;
-	ManagedSurface *icon; // owned, CLUT8 with nonzero pixels set
+	ManagedSurface *icon; // owned; CLUT8 with nonzero pixels set, or a colour icon with alpha
 	Common::Rect bbox;
 
 	MacMenuSubMenu *submenu;
@@ -167,6 +165,9 @@ public:
 	void setEnabled(MacMenuItem *menuItem, bool enabled);
 	bool getEnabled(MacMenuItem *menuItem);
 
+	// The encoding of the item texts that are not Unicode
+	Common::CodePage getMenuEncoding() const;
+
 	void setName(MacMenuItem *menuItem, const Common::String &name);
 	Common::String getName(MacMenuItem *menuItem);
 
@@ -186,11 +187,16 @@ public:
 	int getScrollDirection() { return _scrollDirection; }
 
 	int getDropdownItemHeight() { return _menuDropdownItemHeight; }
-	int getItemHeight(const MacMenuSubMenu *submenu) const {
-		return submenu && submenu->itemHeight ? submenu->itemHeight : _menuDropdownItemHeight;
-	}
-	// Show a 1-bit icon left of the item text, taking ownership of it.
-	// The items of the submenu all grow to the icon's height.
+	int getItemHeight(const MacMenuSubMenu *submenu) const; // The highest item
+	int getItemHeight(const MacMenuSubMenu *submenu, int item) const;
+	int getItemTop(const MacMenuSubMenu *submenu, int item) const; // From the first visible item
+	int getItemAt(const MacMenuSubMenu *submenu, int y) const; // Counted from the first visible item
+	int getMaxVisibleItems(const MacMenuSubMenu *submenu) const;
+	// Use the items' own heights in a menu that shows at y without scrolling.
+	// One that scrolls gives all items the height of the highest one.
+	void chooseItemHeights(MacMenuSubMenu *submenu, int y);
+	// Show an icon left of the item text, taking ownership of it. The item
+	// grows to the icon's height.
 	void setItemIcon(MacMenuSubMenu *submenu, int item, ManagedSurface *icon);
 
 	void setOverlayDirty(bool dirty) { _overlayDirty = dirty; _contentIsDirty |= dirty; }
@@ -222,7 +228,9 @@ private:
 private:
 	bool checkCallback(bool unicode = false);
 	const Font *getMenuFont(int slant = kMacFontRegular);
-	Common::CodePage getMenuEncoding() const;
+	bool isMultiByteText() const;
+	int getTextWidth(const Font *font, const Common::String &text) const;
+	void drawText(ManagedSurface *dst, const Font *font, const Common::String &text, int x, int y, int w, uint32 color) const;
 	const Common::String getAcceleratorString(MacMenuItem *item, const char *prefix);
 	void processTabs();
 	void processSubmenuTabs(MacMenuSubMenu *submenu);

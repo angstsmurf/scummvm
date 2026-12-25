@@ -397,7 +397,7 @@ uint32 MacWindow::getBorderFlags() const {
 	uint32 flags = 0;
 	if (_active)
 		flags |= kWindowBorderActive;
-	if (!_title.empty() && _borderType != 0x02 && _borderType != 0x03 && _borderType != 0x0a && _borderType != 0x0b)
+	if (!_title.empty() && _borderType != 0x01 && _borderType != 0x02 && _borderType != 0x03 && _borderType != 0x0a && _borderType != 0x0b)
 		flags |= kWindowBorderTitle;
 	if (_hasScrollBar)
 		flags |= kWindowBorderScrollbar;
@@ -709,7 +709,7 @@ bool MacWindow::processEvent(Common::Event &event) {
 
 	switch (event.type) {
 	case Common::EVENT_MOUSEMOVE:
-		if (_wm->_mouseDown && _wm->_hoveredWidget && !_wm->_hoveredWidget->isTrackingClick() && !_wm->_hoveredWidget->_dims.contains(event.mouse.x - _innerDims.left, event.mouse.y - _innerDims.top)) {
+		if (_wm->_mouseDown && _wm->_hoveredWidget && !_wm->_hoveredWidget->isTrackingClick() && !_wm->_hoveredWidget->isTrackingScrollBar() && !_wm->_hoveredWidget->_dims.contains(event.mouse.x - _innerDims.left, event.mouse.y - _innerDims.top)) {
 			_wm->_hoveredWidget->setActive(false);
 			// since we de-active the hoveredWidget, so we need to check whether it's the activeWidget of wm
 			if (_wm->getActiveWidget() == _wm->_hoveredWidget)
@@ -848,6 +848,9 @@ bool MacWindow::processEvent(Common::Event &event) {
 		MacWidget *active = _wm->getActiveWidget();
 		if (active && active->_parent == this && active->isTrackingClick())
 			w = active;
+		MacWidget *scrolling = _wm->getScrollingWidget();
+		if (scrolling && scrolling->_parent == this && scrolling->isTrackingScrollBar())
+			w = scrolling;
 	}
 	if (w && w != this) {
 		_wm->_hoveredWidget = w;
